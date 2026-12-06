@@ -198,7 +198,8 @@ scripts/
 
 Plan complet et avancement : `docs/PLAN_MULTIJOUEUR.md`. L'hôte simule toute la partie (il joue aussi) ; les clients
 affichent des marionnettes interpolées et envoient les ordres de leur héros à l'hôte. Si un joueur se déconnecte, un
-bot reprend aussitôt son héros (annonce à tous).
+bot reprend aussitôt son héros (annonce à tous) et la partie se met en pause 30 s au plus ; s'il revient (même jeton
+de session, ou à défaut même nom), il retrouve son héros avec son or, ses objets, ses niveaux et ses rangs.
 
 ### Menu principal
 
@@ -222,7 +223,9 @@ Deux colonnes, **Équipe bleue** et **Équipe rouge** : portrait, nom, héros et
 joueur ; les places libres indiquent le bot qui les tiendra (et sa voie). Au centre, les cartes des héros : pas deux
 fois le même héros dans une équipe (« Pris par … »). Actions : **Changer d'équipe**, **Voie** (haut, milieu, bas),
 **Prêt** / **Plus prêt**, **Lancer la partie** (hôte seulement, actif quand tous les joueurs sont prêts),
-**Quitter le salon**. Discussion en bas à gauche (Entrée pour envoyer).
+**Quitter le salon**. Discussion en bas à gauche (Entrée pour envoyer). L'hôte a aussi **Réglages de la partie**
+(format 1 contre 1 à 5 contre 5, « Compléter avec des bots » ; un changement retire le sceau « Prêt » de chacun) et
+une plaque **Expulser** sur la case de chaque joueur.
 
 Au lancement : écran « Chargement de la carte » (les deux équipes face à face, jauge des joueurs prêts) ; la partie
 démarre quand toutes les cartes sont construites (60 s au plus). Les places libres sont complétées par des bots si
@@ -234,9 +237,18 @@ l'option est cochée.
 - **Entrée** ouvre la discussion (Entrée envoie, Échap referme) ; les messages s'effacent après 10 s.
 - **Échap** ouvre le menu sans arrêter le jeu : « Proposer l'abandon » lance un vote dans l'équipe (Pour / Contre, à
   la majorité des joueurs humains, 30 s au plus), « Menu principal » quitte la partie.
+- **Pause** : l'hôte seul arrête la partie pour tous (Échap, « Pause pour tous », puis « Reprendre la partie ») ; un
+  client « Demande une pause » que l'hôte accorde ou refuse (accordée d'office par un hôte sans joueur ; le client
+  auteur de la pause peut demander la reprise). Bandeau « Partie en pause par X » chez tous, reprise après un compte
+  à rebours de 3 s. Quand un humain se déconnecte, pause automatique de 30 s au plus, levée à son retour. Le temps de
+  jeu est figé partout et reprend sans dérive ; les ordres reçus pendant la pause sont ignorés.
 - Fin de partie : tableau de tous les héros (niveau, tués / morts / aides, sbires, dégâts infligés aux héros) ;
   **Retour au salon** ramène tous les joueurs au salon (l'hôte décide, un client le demande) pour rejouer.
-- Si l'hôte disparaît, le client affiche « Connexion perdue » et propose le menu principal.
+- Si la liaison avec l'hôte est perdue, le client affiche « Connexion perdue » et tente de se reconnecter seul (10
+  essais, toutes les 3 s), ou tout de suite avec **Se reconnecter** ; la partie est alors reconstruite (carte,
+  marionnettes, interface) et le joueur reprend son héros. Le jeton de session est donné par l'hôte à l'arrivée et
+  mémorisé dans `user://settings.cfg` (section `session`, par nom de joueur) : relancer le jeu et rejoindre la même
+  partie suffit. Chez tous : « X s'est reconnecté·e ».
 
 Ce qui passe par le réseau : déplacements, PV, morts et réapparitions, états (étourdi, immobilisé, ralenti, bouclier,
 invulnérable, rappel), niveau, mana, or, XP et scores des héros ; pour l'équipe du joueur, rangs des sorts, recharges,
@@ -245,6 +257,19 @@ visé »). Les ordres partent en commandes validées par l'hôte. Effets, animat
 (cachés à l'équipe adverse, leur déclenchement montré à qui voit l'endroit), cercle du rappel, textes « +or » (au seul
 joueur concerné), fil des éliminations, annonces et fin de partie sont rejoués chez les clients ; les effets liés à
 une unité ne s'affichent que si le client la voit.
+
+Brouillard filtré par l'hôte (v4, anti-triche en réseau local) : un client ne reçoit la position, les PV et l'état
+d'une unité que si son équipe la voit (alliés et bâtiments toujours). Quand une unité sort de la vue, un drapeau
+« caché » part une fois (répété 3 fois, les instantanés n'étant pas fiables) et le client la masque ; elle reparaît
+d'un coup à sa nouvelle position, sans traînée. L'existence des sbires, monstres et tourelles peut fuiter (annonce
+d'apparition sans position), pas leur position. Effets, animations, projectiles et zones ne partent qu'aux équipes
+qui voient l'endroit (ou l'unité), et à l'équipe de l'auteur d'un sort ; une zone posée dans le brouillard est
+annoncée plus tard à qui finit par la voir. L'or et les points de compétence des héros ennemis ne sont jamais
+envoyés. L'hôte refuse l'attaque d'une unité que l'équipe ne voit pas (« Cible hors de vue »).
+
+Instantanés : un par équipe, découpés en morceaux de 1 150 octets utiles au plus (paquets sous 1 200 octets, jamais
+fragmentés), chacun décodable seul ; l'état privé de l'équipe part en paquets remplis jusqu'à la même taille.
+Mesures (127.0.0.1, 5 contre 5 de fin de partie, 3 clients) : voir `docs/PLAN_MULTIJOUEUR.md`.
 
 ### Lignes de commande
 
@@ -264,14 +289,26 @@ Sur deux machines du même réseau, remplacer `127.0.0.1` par l'adresse IP de l'
 `Godot --headless --path . -- --host --lobby --team-size=5` (son héros est confié à un bot).
 
 Arguments : `--host`, `--join=adresse`, `--lobby`, `--no-bots`, `--port=N` (7350 par défaut), `--name=nom`,
-`--windowed` (fenêtre sur une moitié d'écran), `--dedicated` (hôte sans joueur), `--team-size=N`, `--net-stats` (débit
-toutes les 5 s), `--net-loopback` (solo : chaque commande passe par la sérialisation), `--open=menu|join|host`.
+`--windowed` (fenêtre sur une moitié d'écran), `--dedicated` (hôte sans joueur : au salon il n'a pas de place, toutes
+vont aux clients et aux bots), `--team-size=N`, `--net-stats` (débit dans le journal toutes les 5 s, et cadre en jeu
+au-dessus de la mini-carte : reçu, émis, ping, pertes simulées), `--net-loopback` (solo : chaque commande passe par la
+sérialisation), `--open=menu|join|host`.
+
+Conditions réseau simulées (v4, `NetSimPeer` enveloppe le pair ENet : chaque paquet entrant et sortant est retenu
+avant d'être livré) : `--net-lag=ms` (délai ajouté dans chaque sens : l'aller-retour augmente de deux fois ce délai),
+`--net-jitter=ms` (variation aléatoire), `--net-loss=pourcent` (un paquet non fiable perdu disparaît ; un fiable est
+« réémis » après un aller-retour et retient les suivants du même canal). Par exemple :
+`Godot --path . -- --join=127.0.0.1 --name=Bob --windowed --net-lag=120 --net-jitter=20 --net-loss=5 --net-stats`.
+Autres : `--net-audit` (l'hôte vérifie chaque envoi, le client renvoie chaque position ennemie reçue, contrôlée contre
+la vue de son équipe), `--net-autopause=s` (durée de la pause automatique, 30 par défaut), `--token=jeton` (jeton de
+session imposé).
 
 Pilote automatique du menu et du salon (essais, voir `scripts/net/lobby_bot.gd`) : `--discover` (rejoint la première
 partie trouvée), `--auto-hero=id`, `--auto-team`, `--auto-ready[=s]`, `--auto-launch=N` (hôte : lance dès que N
 joueurs sont là et prêts), `--auto-end=s`, `--auto-replay=N`, `--auto-chat=texte`, `--auto-surrender`,
 `--auto-quit=s`, `--ui-shot=chemin@s[,…]` (captures en temps réel, menus compris), `--protocol=…` (version annoncée,
-pour l'essai de refus), `--load-hold=s` (écran de chargement tenu au moins s secondes).
+pour l'essai de refus), `--load-hold=s` (écran de chargement tenu au moins s secondes), `--auto-settings=N,b` (hôte :
+format et bots), `--auto-kick=nom` (hôte : expulse ce joueur), `--auto-open=settings` (ouvre les réglages du salon).
 
 ### Essais automatiques
 
@@ -281,7 +318,17 @@ tools/net_spell_test.sh   # Q W E R des 6 héros et actifs d'objets lancés par 
 SHOTS=/tmp/sorts tools/net_spell_test.sh mage soldier   # même chose, client avec fenêtre et captures
 tools/net_lobby_test.sh   # salon à 4 (découverte + IP), 2 contre 2 complété en 5 contre 5, Rejouer,
                           # refus « Version différente » et « Partie pleine » ; « [lobby-test] OK »
+tools/net_v4_test.sh      # v4 : audit du brouillard, reconnexion, pause, 120 ms et 5 % de pertes, débit en 5 contre 5
+tools/net_v4_test.sh pause reconnect   # scénarios choisis ; SHOTS=dossier : captures v4_*.png (clients avec fenêtre)
 ```
+
+`tools/net_v4_test.sh` (`NetV4Test`, `--net-v4-test=mode`) : **audit** (salon 3 contre 3, hôte `--dedicated`, trois
+clients pilotés avec `--net-audit` : aucune position ennemie hors de vue envoyée ni reçue, attaque d'une unité cachée
+refusée) ; **reconnect** (coupure puis reconnexion automatique, puis client tué, repris par un bot, relancé avec son
+jeton : même héros, or, objets, niveau et rangs, annonce vue par un autre joueur) ; **pause** (Game.time figé chez
+l'hôte et le client, reprise sans dérive d'horloge, pause demandée par le client, pause automatique levée seule) ;
+**lag** (test de fumée à 120 ms dans chaque sens, 20 ms de gigue, 5 % de pertes) ; **bandwidth** (débit reçu par
+client et taille des paquets en 5 contre 5 de fin de partie).
 
 `tools/net_smoke.sh` : le client, piloté par `NetSmokeDriver` qui n'utilise que l'état répliqué et de vraies
 commandes (déplacement, sbire tué, apprentissage, revente et achat, sort, mort sous une tour, réapparition, rappel) ;

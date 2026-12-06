@@ -4,6 +4,8 @@ extends CanvasLayer
 ## héros, voie, sceau « Prêt », ping ; places libres tenues par un bot), grille des héros (les
 ## cartouches de HeroSelect, un héros déjà pris par un coéquipier est voilé), discussion, et les
 ## actions : Changer d'équipe, Voie, Prêt, Lancer (hôte, quand tous sont prêts), Quitter.
+## L'hôte a aussi « Réglages de la partie » (format et bots en renfort) et « Expulser » sur la case
+## de chaque joueur (v4).
 ## Tout l'état vient de Net.lobby (NetLobby), que l'hôte tient à jour chez tous.
 
 const CARD_SCALE := 0.66
@@ -19,6 +21,10 @@ var _lane_btn: OrnateButton
 var _subtitle := ""
 var _banner: MenuKit.StatusBanner
 var _header: Control
+var _settings_btn: OrnateButton
+var _settings_panel: Control
+var _format: MenuKit.Choice
+var _bots: MenuKit.Seal
 static var _colors := {}
 
 
@@ -89,6 +95,9 @@ func _ready() -> void:
 	_banner.offset_bottom = 174
 	root.add_child(_banner)
 
+	_settings_panel = _build_settings()
+	root.add_child(_settings_panel)
+
 	Net.lobby.changed.connect(_refresh)
 	Net.connection_failed.connect(_on_connection_failed)
 	_refresh()
@@ -152,8 +161,64 @@ func _build_actions() -> Control:
 	grid.add_child(_lane_btn)
 	grid.add_child(_ready_btn)
 	grid.add_child(_launch_btn)
-	box.add_child(MenuKit.button("Quitter le salon", func() -> void: Net.leave(), false, 300, 40))
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 12)
+	box.add_child(row)
+	_settings_btn = MenuKit.button("Réglages de la partie", open_settings, false, 270, 40)
+	row.add_child(_settings_btn)
+	row.add_child(MenuKit.button("Quitter le salon", func() -> void: Net.leave(), false, 270, 40))
 	return panel
+
+
+## Réglages de l'hôte : format (1 contre 1 à 5 contre 5) et bots en renfort.
+func _build_settings() -> Control:
+	var holder := Control.new()
+	holder.set_anchors_preset(Control.PRESET_FULL_RECT)
+	holder.visible = false
+	holder.draw.connect(func() -> void:
+		var r := Rect2(Vector2.ZERO, holder.size)
+		holder.draw_rect(r, Color(0.04, 0.03, 0.02, 0.62))
+		UiStyle.draw_edge_shade(holder, r, 260.0, Color(0, 0, 0, 0.55)))
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	holder.add_child(center)
+	var panel := OrnatePanel.new(false, 40)
+	panel.custom_minimum_size.x = 560
+	center.add_child(panel)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 14)
+	panel.add_child(box)
+	box.add_child(MenuKit.label("Réglages de la partie", 38, UiStyle.GOLD, UiStyle.title(), HORIZONTAL_ALIGNMENT_CENTER, 6))
+	box.add_child(MenuKit.divider(300.0))
+	box.add_child(MenuKit.rubric("Format", 460))
+	_format = MenuKit.Choice.new(["1 c. 1", "2 c. 2", "3 c. 3", "4 c. 4", "5 c. 5"], Net.lobby.team_size - 1)
+	_format.selected.connect(func(k: int) -> void: _apply_settings(k + 1, _bots.button_pressed))
+	box.add_child(_format)
+	box.add_child(MenuKit.rubric("Places libres", 460))
+	_bots = MenuKit.Seal.new("Compléter avec des bots", Net.lobby.fill_bots)
+	_bots.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_bots.toggled.connect(func(on: bool) -> void: _apply_settings(_format.index + 1, on))
+	box.add_child(_bots)
+	box.add_child(MenuKit.label("Changer un réglage retire le sceau « Prêt » de chacun.", 16, UiStyle.MUTED, UiStyle.italic(), HORIZONTAL_ALIGNMENT_CENTER, 3))
+	box.add_child(MenuKit.button("Fermer", func() -> void: holder.visible = false, true, 260, 46))
+	return holder
+
+
+func open_settings() -> void:
+	_format.select(Net.lobby.team_size - 1, false)
+	_bots.set_pressed_no_signal(Net.lobby.fill_bots)
+	_bots.queue_redraw()
+	_settings_panel.visible = true
+
+
+func _apply_settings(size: int, bots: bool) -> void:
+	var lb := Net.lobby
+	if lb.count(Game.BLUE) > size or lb.count(Game.RED) > size:
+		_banner.show_message("Trop de joueurs dans une équipe pour %d contre %d" % [size, size], true)
+		_format.select(lb.team_size - 1, false)
+		return
+	lb.action("settings", [size, bots])
 
 
 func _me() -> Dictionary:
@@ -201,6 +266,7 @@ func _refresh() -> void:
 		_lane_btn.disabled = bool(me.ready)
 	var host := Net.mode == Net.Mode.HOST
 	_launch_btn.visible = host
+	_settings_btn.visible = host
 	var why := lb.launch_blocker()
 	_launch_btn.disabled = why != ""
 	if why == "":
@@ -244,16 +310,28 @@ class TeamColumn extends Control:
 	const W := 420.0
 	const ROW_H := 76.0
 	var team := 0
+	var _kick_rects := {} ## pair -> zone du bouton « Expulser » (hôte)
+	var _hover := Vector2(-1, -1)
 
 	func _init(t: int) -> void:
 		team = t
 		custom_minimum_size = Vector2(W, 64 + ROW_H * 5 + 10)
 		texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
 		HeroPortraits.setup_canvas(self)
-		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		mouse_filter = Control.MOUSE_FILTER_PASS
 
 	func _process(_delta: float) -> void:
 		queue_redraw() # portraits qui arrivent, pings
+
+	func _gui_input(event: InputEvent) -> void:
+		if event is InputEventMouseMotion:
+			_hover = (event as InputEventMouseMotion).position
+		elif event is InputEventMouseButton and event.pressed and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
+			for peer: int in _kick_rects:
+				if (_kick_rects[peer] as Rect2).has_point((event as InputEventMouseButton).position):
+					Net.kick(peer)
+					accept_event()
+					return
 
 	func _draw() -> void:
 		var lb := Net.lobby
@@ -267,6 +345,7 @@ class TeamColumn extends Control:
 		UiStyle.draw_text(self, Vector2(0, 34), "%d / %d" % [lb.count(team), lb.team_size], 20, UiStyle.GOLD_LIGHT, size.x - 18, HORIZONTAL_ALIGNMENT_RIGHT, 3, UiStyle.numeric())
 		var humans := lb.team_players(team)
 		var lanes := lb.bot_lanes(team)
+		_kick_rects.clear()
 		for k in lb.team_size:
 			var r := Rect2(0, 62 + k * ROW_H, size.x, ROW_H - 8)
 			if k < humans.size():
@@ -297,6 +376,14 @@ class TeamColumn extends Control:
 			UiStyle.draw_text(self, Vector2(r.end.x - 160, r.end.y - 14), "HÔTE", 11, UiStyle.GOLD, -1, HORIZONTAL_ALIGNMENT_LEFT, 2)
 		else:
 			MenuKit.draw_ping(self, Vector2(r.end.x - 160, r.end.y - 14), int(Net.lobby.pings.get(int(p.peer), -1)), 12)
+			if Net.mode == Net.Mode.HOST:
+				# Expulser (hôte) : petite plaque sang-de-bœuf en haut de la case
+				var kr := Rect2(r.end.x - 160, r.position.y + 5, 74, 18)
+				_kick_rects[int(p.peer)] = kr
+				var hot := kr.has_point(_hover)
+				UiStyle.draw_plate(self, kr, UiStyle.OXBLOOD.lightened(0.15 if hot else 0.0), UiStyle.OXBLOOD.darkened(0.5), 3.0,
+					UiStyle.GOLD if hot else UiStyle.GOLD_DARK, 1.0)
+				UiStyle.draw_text(self, Vector2(kr.position.x, kr.end.y - 5), "EXPULSER", 9, UiStyle.GOLD_LIGHT, kr.size.x, HORIZONTAL_ALIGNMENT_CENTER, 2)
 		MenuKit.draw_seal(self, Vector2(r.end.x - 34, r.get_center().y), 16.0, bool(p.ready))
 		UiStyle.draw_text(self, Vector2(r.end.x - 70, r.end.y - 2), "PRÊT" if bool(p.ready) else "", 9, UiStyle.GOLD_LIGHT, 72, HORIZONTAL_ALIGNMENT_CENTER, 2)
 

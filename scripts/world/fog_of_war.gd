@@ -125,10 +125,16 @@ func _update() -> void:
 		sources[u.team].append([p.x, p.z, u.vision_radius, JungleLayout.clearance(p.x, p.z)])
 
 	_sources = sources
+	# Chez un client, l'hôte fait foi pour ce que voit l'équipe du joueur (il ne transmet pas la
+	# position des unités cachées : leur marionnette garde une position périmée).
+	var client := Net.is_client()
 	for u in Game.units:
 		for t in 2:
 			if u.team == t or u.kind == Unit.Kind.TOWER or u.kind == Unit.Kind.NEXUS:
 				u.visible_to[t] = true
+				continue
+			if client and t == Game.local_team:
+				u.visible_to[t] = not u.net_hidden
 				continue
 			u.visible_to[t] = _seen(u.global_position, u.radius, sources[t])
 

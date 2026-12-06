@@ -21,6 +21,16 @@ var chat: ChatBox = null
 var vote_panel: Control = null
 var lost_panel: Control = null
 var game_over_table: Control
+var pause_banner: Control = null
+var _pause_title: Label
+var _pause_sub: Label
+var _pause_resume_btn: OrnateButton
+var _pause_btn: OrnateButton = null
+var _request_panel: Control = null
+var _request_label: Label
+var _request_peer := 0
+var _lost_status: Label = null
+var _stats_label: Label = null
 
 var _vote := {}
 var _vote_seen := 0.0
@@ -189,6 +199,10 @@ func _build_pause_menu(root: Control) -> void:
 	box.add_child(sub)
 	box.add_child(_divider(300.0))
 	box.add_child(_button("Reprendre", close_pause_menu, true))
+	if Net.is_online():
+		# Pause pour tous (hôte) ou demande de pause (client) : décision 5 du plan.
+		_pause_btn = _button("Pause pour tous" if Net.is_host_online() else "Demander une pause", _toggle_global_pause)
+		box.add_child(_pause_btn)
 	box.add_child(_button("Plein écran / fenêtre", Game.toggle_fullscreen))
 	box.add_child(_button("Proposer l'abandon" if Net.is_online() else "Abandonner la partie", _surrender))
 	box.add_child(_button("Menu principal", _to_menu))
@@ -199,6 +213,7 @@ func _build_pause_menu(root: Control) -> void:
 func open_pause_menu() -> void:
 	shop.visible = false
 	pause_panel.visible = true
+	_update_pause_button()
 	# En réseau, Échap n'arrête pas le jeu (la partie continue chez les autres).
 	if not Net.is_online():
 		get_tree().paused = true
@@ -208,6 +223,30 @@ func close_pause_menu() -> void:
 	pause_panel.visible = false
 	if not Net.is_online():
 		get_tree().paused = false
+
+
+func _update_pause_button() -> void:
+	if _pause_btn == null:
+		return
+	var paused := Net.is_paused()
+	if Net.is_host_online():
+		_pause_btn.label = "Reprendre la partie" if paused else "Pause pour tous"
+		_pause_btn.disabled = false
+	else:
+		var mine := int(Net.pause.get("peer", 0)) == Net.local_peer_id()
+		_pause_btn.label = "Demander la reprise" if paused else "Demander une pause"
+		_pause_btn.disabled = paused and not mine
+	_pause_btn.queue_redraw()
+
+
+func _toggle_global_pause() -> void:
+	if Net.is_paused():
+		Net.request_resume()
+	else:
+		Net.request_pause()
+		if Net.is_client():
+			announce("Demande de pause envoyée à l'hôte", UiStyle.GOLD_LIGHT)
+	close_pause_menu()
 
 
 func _surrender() -> void:
@@ -306,6 +345,10 @@ func _stat_block(value: String, caption: String) -> VBoxContainer:
 
 
 func _process(_delta: float) -> void:
+	if pause_banner != null and pause_banner.visible:
+		_update_pause_banner()
+	if _stats_label != null:
+		_stats_label.text = Net.stats_text
 	if vote_panel != null and vote_panel.visible:
 		_update_vote_label()
 		if Game.ended:
@@ -501,6 +544,13 @@ func _build_online(root: Control) -> void:
 	box.add_child(_vote_buttons)
 	root.add_child(vote_panel)
 	Net.lobby.vote_changed.connect(_on_vote)
+	_build_pause_banner(root)
+	if Net.show_stats:
+		_stats_label = _label(15, UiStyle.CREAM, UiStyle.body_bold())
+		_stats_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		_stats_label.label_settings.outline_size = 4
+		_place_rect(_stats_label, 1.0, 1.0, 1.0, 1.0, -760, -310, -18, -254)
+		root.add_child(_stats_label)
 	# perte de la connexion (client)
 	if Net.is_client():
 		lost_panel = Control.new()
@@ -513,16 +563,137 @@ func _build_online(root: Control) -> void:
 		sub.text = "L'hôte a quitté la partie ou ne répond plus."
 		sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		lbox.add_child(sub)
+		_lost_status = _label(18, UiStyle.GOLD_LIGHT, UiStyle.body_bold())
+		_lost_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_lost_status.custom_minimum_size.x = 420
+		_lost_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		lbox.add_child(_lost_status)
 		lbox.add_child(_divider(300.0))
-		lbox.add_child(_button("Menu principal", func() -> void: Net.go_to_menu(), true))
+		lbox.add_child(_button("Se reconnecter", func() -> void: Net.reconnect_now(), true))
+		lbox.add_child(_button("Menu principal", func() -> void: Net.go_to_menu()))
 		lbox.add_child(_button("Quitter le jeu", _quit))
 		root.add_child(lost_panel)
 		Net.connection_failed.connect(_on_connection_lost)
+		Net.reconnect_status.connect(func(text: String) -> void:
+			if is_instance_valid(_lost_status):
+				_lost_status.text = text)
 
 
 func _on_connection_lost(_reason: String) -> void:
 	if not Game.ended and is_instance_valid(lost_panel):
 		lost_panel.visible = true
+		if pause_banner != null:
+			pause_banner.visible = false
+		if Net.reconnecting and _lost_status.text == "":
+			_lost_status.text = "Reconnexion automatique en cours…"
+
+
+# --- Pause pour tous (v4) ------------------------------------------------------------
+
+## Bandeau « Partie en pause par X » (voile léger sur la partie) et demande de pause d'un client
+## (hôte : Accorder / Refuser).
+func _build_pause_banner(root: Control) -> void:
+	pause_banner = Control.new()
+	pause_banner.set_anchors_preset(Control.PRESET_FULL_RECT)
+	pause_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pause_banner.visible = false
+	pause_banner.draw.connect(func() -> void:
+		var r := Rect2(Vector2.ZERO, pause_banner.size)
+		pause_banner.draw_rect(r, Color(0.05, 0.04, 0.03, 0.35))
+		UiStyle.draw_edge_shade(pause_banner, r, 220.0, Color(0, 0, 0, 0.45)))
+	root.add_child(pause_banner)
+	var holder := PanelContainer.new()
+	holder.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+	_place(holder, 0.5, 0.0, -300, 96, 300, 250)
+	pause_banner.add_child(holder)
+	var plate := OrnatePanel.new(false, 22)
+	holder.add_child(plate)
+	var box := VBoxContainer.new()
+	box.alignment = BoxContainer.ALIGNMENT_CENTER
+	box.add_theme_constant_override("separation", 6)
+	plate.add_child(box)
+	_pause_title = _label(30, UiStyle.GOLD, UiStyle.title())
+	_pause_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_pause_title.custom_minimum_size.x = 540
+	box.add_child(_pause_title)
+	box.add_child(_divider(260.0))
+	_pause_sub = _label(19, UiStyle.CREAM, UiStyle.italic())
+	_pause_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(_pause_sub)
+	_pause_resume_btn = _button("Reprendre la partie" if Net.is_host_online() else "Demander la reprise", func() -> void: Net.request_resume(), true)
+	_pause_resume_btn.custom_minimum_size = Vector2(260, 42)
+	box.add_child(_pause_resume_btn)
+	# demande de pause d'un client, montrée à l'hôte
+	_request_panel = PanelContainer.new()
+	_request_panel.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+	_place(_request_panel, 0.5, 0.0, -250, 210, 250, 320)
+	_request_panel.visible = false
+	var rplate := OrnatePanel.new(true, 18)
+	_request_panel.add_child(rplate)
+	var rbox := VBoxContainer.new()
+	rbox.add_theme_constant_override("separation", 8)
+	rplate.add_child(rbox)
+	_request_label = _label(18, UiStyle.INK, UiStyle.body_bold())
+	_request_label.label_settings.outline_size = 0
+	_request_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_request_label.custom_minimum_size.x = 420
+	rbox.add_child(_request_label)
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 14)
+	var yes := _button("Accorder", func() -> void:
+		_request_panel.visible = false
+		Net.grant_pause(_request_peer), true)
+	var no := _button("Refuser", func() -> void: _request_panel.visible = false)
+	for b: OrnateButton in [yes, no]:
+		b.custom_minimum_size = Vector2(150, 40)
+		row.add_child(b)
+	rbox.add_child(row)
+	root.add_child(_request_panel)
+	Net.pause_changed.connect(_on_pause_changed)
+	Net.pause_requested.connect(func(peer: int, pname: String) -> void:
+		_request_peer = peer
+		_request_label.text = "%s demande une pause" % pname
+		_request_panel.visible = true)
+	if Net.is_paused():
+		_on_pause_changed(Net.pause)
+
+
+func _on_pause_changed(st: Dictionary) -> void:
+	var on := bool(st.get("on", false))
+	pause_banner.visible = on and not Game.ended
+	if on:
+		_request_panel.visible = false
+		_update_pause_banner()
+		pause_banner.queue_redraw()
+	_update_pause_button()
+
+
+func _update_pause_banner() -> void:
+	var st := Net.pause
+	var by := String(st.get("by", "?"))
+	var auto := bool(st.get("auto", false))
+	_pause_title.text = ("Partie en pause : %s s'est déconnecté·e" if auto else "Partie en pause par %s") % by
+	var el := Net.pause_elapsed()
+	var resume_in := float(st.get("resume_in", -1.0))
+	var left := float(st.get("left", -1.0))
+	if resume_in >= 0.0:
+		_pause_sub.text = "Reprise dans %d…" % maxi(ceili(resume_in - el), 1)
+		_pause_sub.label_settings.font_color = UiStyle.GOLD_LIGHT
+	elif auto and left >= 0.0:
+		_pause_sub.text = "Reprise automatique dans %d s, ou à son retour" % maxi(ceili(left - el), 0)
+		_pause_sub.label_settings.font_color = UiStyle.CREAM
+	else:
+		var own := int(st.get("peer", 0)) == Net.local_peer_id()
+		if Net.is_host_online():
+			_pause_sub.text = "La bataille retient son souffle"
+		elif own:
+			_pause_sub.text = "Pause accordée : demandez la reprise quand vous êtes prêt·e"
+		else:
+			_pause_sub.text = "Seul l'hôte peut reprendre la partie"
+		_pause_sub.label_settings.font_color = UiStyle.CREAM
+	var mine := int(st.get("peer", 0)) == Net.local_peer_id()
+	_pause_resume_btn.visible = resume_in < 0.0 and (Net.is_host_online() or mine)
 
 
 func _tick_ping(ping: Control) -> void:

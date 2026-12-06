@@ -57,9 +57,44 @@ Plan établi après lecture du code (décembre 2026). Les numéros de ligne cit�
   2 contre 2 humains complétés par 6 bots en 5 contre 5, lancement refusé tant qu'un joueur n'est pas prêt, héros
   sans doublon, discussion au salon et en partie, vote d'abandon, Rejouer puis seconde manche ; refus de version et
   de partie pleine : OK.
-- [ ] **v4** : filtrage du brouillard côté hôte (positions des unités cachées), reconnexion avec jeton de session,
-  pause de l'hôte et pause automatique à la déconnexion, latence et pertes simulées, réglages de l'hôte modifiables
-  depuis le salon (format, bots : l'action `settings` existe côté réseau, sans bouton), expulsion d'un joueur.
+- [x] **v4** : brouillard filtré par l'hôte : un instantané par équipe (positions, PV, état et bloc héros des seules
+  unités que l'équipe voit, alliés et bâtiments toujours ; or et points de compétence des ennemis jamais envoyés),
+  drapeau `F_HIDDEN` envoyé quand une unité sort de la vue (répété 3 fois) et masquage chez le client, retour dans la
+  vue à la nouvelle position sans traînée (`Unit.net_hidden`, le brouillard du client suit l'hôte pour son équipe) ;
+  apparitions des sbires, monstres et tourelles annoncées à tous sans position hors de vue (décision 9) ; effets,
+  animations, projectiles et zones envoyés aux seules équipes qui voient le lieu ou l'unité, et à l'équipe de l'auteur
+  (`NetEvents.actor_team`, posé pendant un sort ou un objet) ; projectile venu du brouillard montré à partir du premier
+  point visible ; zone posée dans le brouillard annoncée quand l'équipe finit par la voir ; attaque d'une unité non
+  vue refusée (« Cible hors de vue ») ; mode `--net-audit` (l'hôte vérifie chaque envoi, le client renvoie chaque
+  position ennemie reçue, contrôlée contre la vue de son équipe à cet instantané). Reconnexion : jeton de session
+  donné à l'arrivée (salon ou partie) et mémorisé dans `user://settings.cfg` (par nom de joueur), place gardée à la
+  déconnexion (`Net.departed`), retour par jeton ou à défaut par nom : le bot s'efface, le joueur retrouve son héros
+  (or, objets, niveaux, rangs), état complet renvoyé (unités, zones, pièges de l'équipe, propriétaires, pause), carte
+  reconstruite et interface liée ; « X s'est reconnecté·e » chez tous ; écran « Connexion perdue » avec « Se
+  reconnecter » et tentatives automatiques (10, toutes les 3 s). Pause : « Pause pour tous » (hôte), « Demander une
+  pause » (client, l'hôte accorde ou refuse, d'office s'il n'a pas de joueur), bandeau « Partie en pause par X »,
+  reprise après 3 s de compte à rebours, pause automatique de 30 s au plus à la déconnexion d'un humain (levée à son
+  retour) ; Game.time figé chez l'hôte (arbre en pause) et chez les clients (horloge estimée gelée puis décalée de la
+  durée de la pause : pas de dérive). Conditions simulées `--net-lag`, `--net-jitter`, `--net-loss` (`NetSimPeer`,
+  enveloppe du pair ENet, paquets entrants et sortants retenus) et cadre `--net-stats` en jeu. Instantanés découpés en
+  morceaux de 1 150 octets utiles au plus, chacun décodable seul ; état privé en partie rapide (recharges) et partie
+  lente (rangs, objets, statistiques, buffs, bonus) envoyée seulement quand elle change ou toutes les 2 s. Salon :
+  « Réglages de la partie » de l'hôte (format, bots) et « Expulser ». `--dedicated` : l'hôte n'a pas de héros, toutes
+  les places vont aux clients et aux bots (au salon comme en ligne de commande).
+  Acceptation `tools/net_v4_test.sh` (`NetV4Test`) : **audit** salon 3 contre 3, hôte `--dedicated`, 3 clients
+  pilotés : 4 930 positions ennemies envoyées, 7 049 reçues et vérifiées, 0 hors de la vue, 75 drapeaux « caché »,
+  attaque d'une unité cachée refusée chez les 3 clients ; **reconnect** coupure de la liaison puis reconnexion
+  automatique (même héros, or 68 / 68, objets, niveau, rangs), puis client tué, repris par un bot, pause automatique
+  expirée, client relancé avec le jeton de settings.cfg : même héros, objets conservés, état identique chez l'hôte
+  et le client (or 96 / 94), annonce vue par un autre joueur ; **pause** Game.time figé (12,000 puis 12,000 après
+  4 s chez l'hôte, écart 0 chez le client), écart d'horloge du client 0,004 s avant et 0,004 s après la reprise, pause
+  demandée par le client puis reprise, pause automatique levée seule ; **lag** 120 ms dans chaque sens, 20 ms de
+  gigue, 5 % de pertes : écart de position moyen 0,002 m, max 0,065 m, écart de PV max 0,01, commandes v2 appliquées ;
+  **bandwidth** 5 contre 5 de fin de partie (niveau 16, six objets), 3 clients : débit reçu par client 16 Ko/s en
+  moyenne, 23,6 Ko/s au plus sur 5 s (45 à 50 Ko/s avant la partie lente de l'état privé), plus gros morceau
+  d'instantané 591 octets, plus gros paquet d'état privé 1 120 octets ; **lobby** réglages de l'hôte et expulsion.
+  Reste : pas d'essai de la reconnexion par le seul nom (même code que le jeton) ; un écart de position isolé de
+  4,4 m vu une fois en 3 contre 3 (glissade rapide prise pour une téléportation), journalisé désormais par l'hôte.
 
 ## 1. Objectif et périmètre
 

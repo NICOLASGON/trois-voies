@@ -95,6 +95,27 @@ func remove_peer(peer: int) -> void:
 	_broadcast()
 
 
+## Reconnexion en cours de partie : le joueur garde sa place au salon sous son nouveau pair.
+func rename_peer(old_peer: int, new_peer: int) -> void:
+	var p := player(old_peer)
+	if not p.is_empty():
+		p.peer = new_peer
+	pings.erase(old_peer)
+
+
+## Retour au salon : on retire les joueurs partis pendant la partie (et jamais revenus).
+func prune(connected: Dictionary) -> void:
+	for p: Dictionary in players.duplicate():
+		if int(p.peer) != 1 and not connected.has(int(p.peer)):
+			players.erase(p)
+			pings.erase(int(p.peer))
+
+
+## Message du salon (hôte), sans auteur.
+func announce(text: String) -> void:
+	_system_message(text)
+
+
 func _unique_name(pname: String) -> String:
 	pname = pname.strip_edges().left(24)
 	if pname == "":
@@ -188,8 +209,12 @@ func _s_state(st: Dictionary) -> void:
 
 func apply_state(st: Dictionary) -> void:
 	host_name = String(st.get("host", ""))
-	team_size = int(st.get("team_size", 2))
-	fill_bots = bool(st.get("fill_bots", true))
+	var size := int(st.get("team_size", 2))
+	var bots := bool(st.get("fill_bots", true))
+	if not players.is_empty() and (size != team_size or bots != fill_bots):
+		print("[lobby] réglages de l'hôte : %d contre %d, %s" % [size, size, "bots en renfort" if bots else "sans bots"])
+	team_size = size
+	fill_bots = bots
 	players = st.get("players", [])
 	pings = st.get("pings", {})
 	changed.emit()
@@ -247,6 +272,8 @@ func _apply(peer: int, act: String, value: Variant) -> void:
 			fill_bots = bool(value[1])
 			for q: Dictionary in players:
 				q.ready = false
+			print("[lobby] réglages : %d contre %d, %s" % [size, size, "bots en renfort" if fill_bots else "sans bots"])
+			_system_message("L'hôte passe la partie en %d contre %d, %s" % [size, size, "avec des bots en renfort" if fill_bots else "sans bots"])
 		_:
 			return
 	_broadcast()
@@ -318,14 +345,14 @@ func _process(delta: float) -> void:
 
 
 func _measure_pings() -> void:
-	var mp := multiplayer.multiplayer_peer as ENetMultiplayerPeer
+	var mp := Net.enet_peer()
 	if mp == null:
 		return
 	pings[1] = 0
 	for id in multiplayer.get_peers():
 		var pp := mp.get_peer(id)
 		if pp != null:
-			pings[id] = int(pp.get_statistic(ENetPacketPeer.PEER_ROUND_TRIP_TIME))
+			pings[id] = int(pp.get_statistic(ENetPacketPeer.PEER_ROUND_TRIP_TIME)) + Net.sim_extra_rtt()
 	_s_pings.rpc(pings)
 	changed.emit()
 
@@ -340,7 +367,8 @@ func _s_pings(p: Dictionary) -> void:
 func my_ping() -> int:
 	if Net.mode == Net.Mode.HOST:
 		return 0
-	return int(pings.get(Net.local_peer_id(), -1))
+	var p := int(pings.get(Net.local_peer_id(), -1))
+	return p + Net.sim_extra_rtt() if p >= 0 else p
 
 
 # =====================================================================================

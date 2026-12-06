@@ -94,9 +94,11 @@ static func apply(hero: Hero, cmd: Dictionary) -> Dictionary:
 			var u := Game.unit_by_id(int(cmd.unit_id))
 			if u == null:
 				return _result(false)
+			if u.team != hero.team and not hero.can_see(u):
+				return _result(false, "Cible hors de vue") # brouillard : ordre refusé (v4)
 			if u.invulnerable and u.team != hero.team:
 				return _result(false, "%s est invulnérable pour l'instant" % u.display_name)
-			if not hero.is_valid_target(u) or not hero.can_see(u):
+			if not hero.is_valid_target(u):
 				return _result(false)
 			hero.command_attack(u)
 		"stop":

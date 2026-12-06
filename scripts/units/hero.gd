@@ -249,7 +249,10 @@ func cast(i: int, point: Vector3) -> bool:
 	dir = dir.normalized()
 	cancel_recall()
 	face(global_position + dir)
-	if not _cast_ability(String(a.id), dir, dist, point):
+	NetEvents.actor_team = team
+	var cast_ok := _cast_ability(String(a.id), dir, dist, point)
+	NetEvents.actor_team = -1
+	if not cast_ok:
 		return false
 	a.cd = a.cooldown * Game.PACE_COOLDOWN * (1.0 - passive_value("cdr", "pct"))
 	mana -= a.mana
@@ -807,6 +810,13 @@ func can_use_item(slot: int) -> bool:
 
 ## Déclenche l'actif de l'objet de l'emplacement `slot`, vers `point` pour ceux qui se visent.
 func use_item(slot: int, point: Vector3) -> bool:
+	NetEvents.actor_team = team
+	var ok := _trigger_item(slot, point)
+	NetEvents.actor_team = -1
+	return ok
+
+
+func _trigger_item(slot: int, point: Vector3) -> bool:
 	if not can_use_item(slot):
 		return false
 	var it := items[slot]

@@ -89,6 +89,15 @@ func _ready() -> void:
 	_setup_window()
 	if Net.loopback:
 		Net.loopback_self_test()
+	# Reconnexion à une partie en cours (scène rechargée après « Connexion perdue »).
+	if not Net.pending_rejoin.is_empty():
+		var w := Net.pending_rejoin
+		Net.pending_rejoin = {}
+		Game.autotest = false
+		Engine.time_scale = 1.0
+		Net.connection_failed.connect(_on_connection_failed)
+		_join_running_game(w)
+		return
 	# Retour du salon ou départ d'une partie lancée depuis le salon (scène rechargée).
 	if Net.phase == Net.Phase.LOADING and not Net.pending_setup.is_empty():
 		_run_lobby_game()
@@ -145,7 +154,7 @@ func _ready() -> void:
 	_spawn_heroes()
 	if cli_host:
 		_start_host()
-	_build_presentation(player)
+	_build_presentation(player, not (cli_host and Net.dedicated)) # --dedicated : le héros de l'hôte peut revenir à un client
 	if Game.autotest or Net.dedicated or (cli_host and DisplayServer.get_name() == "headless"):
 		# En test automatique (ou sur un hôte sans joueur), le héros du joueur est piloté par l'IA.
 		var bot := BotController.new()
@@ -201,7 +210,8 @@ func _build_world(simulate: bool) -> void:
 
 
 ## Caméra, brouillard affiché, contrôles et interface, liés au héros du joueur de cette instance.
-func _build_presentation(local: Hero) -> void:
+## `control` faux : hôte sans joueur (--dedicated), qui regarde un héros sans le commander.
+func _build_presentation(local: Hero, control := true) -> void:
 	Game.set_local_hero(local)
 	local.add_local_marker()
 	camera_rig = CameraRig.new()
@@ -218,11 +228,12 @@ func _build_presentation(local: Hero) -> void:
 	fog.set_veil_visible(not no_fog)
 	Game.fog = fog
 
-	player_controller = PlayerController.new()
-	player_controller.name = "PlayerController"
-	player_controller.hero = local
-	player_controller.rig = camera_rig
-	add_child(player_controller)
+	if control:
+		player_controller = PlayerController.new()
+		player_controller.name = "PlayerController"
+		player_controller.hero = local
+		player_controller.rig = camera_rig
+		add_child(player_controller)
 
 	hud = Hud.new()
 	hud.name = "Hud"
@@ -313,7 +324,7 @@ func _join_running_game(welcome: Dictionary) -> void:
 	_build_presentation(h)
 	if Net.net_bot or spell_test:
 		camera_rig.locked = true # test piloté : la caméra suit le héros
-	print("[net] partie rejointe : %s (équipe %s)" % [h.display_name, Game.TEAM_NAMES[h.team]])
+	print("[net] partie rejointe : %s (équipe %s)%s" % [h.display_name, Game.TEAM_NAMES[h.team], " après reconnexion" if Net.rejoined else ""])
 	started = true
 
 
@@ -347,16 +358,24 @@ func _run_lobby_game() -> void:
 		for h in Game.heroes:
 			if h.controller_peer > 1 and Net.peers.has(h.controller_peer):
 				Net.peers[h.controller_peer].hero = h.net_id
-		if player == null:
-			player = Game.heroes[0]
-		if DisplayServer.get_name() == "headless" or Net.dedicated:
+		var spectator := player == null
+		if spectator:
+			# --dedicated : pas de héros pour l'hôte ; il regarde un bot (ou le premier héros) sans
+			# le commander, toutes les places allant aux clients et aux bots.
+			for h in Game.heroes:
+				if not h.is_human():
+					player = h
+					break
+			if player == null:
+				player = Game.heroes[0]
+		elif DisplayServer.get_name() == "headless" or Net.dedicated:
 			# hôte sans écran : son héros est confié à l'IA
 			var bot := BotController.new()
 			bot.name = "Bot"
 			bot.hero = player
 			player.add_child(bot)
 			player.set_controller(0)
-		_build_presentation(player)
+		_build_presentation(player, not spectator)
 		started = true
 		loading_ui.set_step("En attente des autres joueurs…")
 		Net.host_loaded()
@@ -371,6 +390,7 @@ func _run_lobby_game() -> void:
 		_build_world(false)
 		loading_ui.set_step("En attente des autres joueurs…")
 		Net._c_ready.rpc_id(1)
+		_add_test_drivers()
 		var h: Hero = await net_world.local_hero_spawned
 		player = h
 		_build_presentation(h)
@@ -382,6 +402,8 @@ func _on_connection_failed(reason: String) -> void:
 	print("[net] ", reason)
 	if hud != null:
 		Game.announcement.emit(reason, Color(1, 0.5, 0.4))
+	if Net.reconnecting:
+		return # « Connexion perdue » : tentatives de reconnexion en cours
 	if DisplayServer.get_name() == "headless":
 		get_tree().create_timer(1.0, true, false, true).timeout.connect(get_tree().quit.bind(2))
 	elif not started and not Net.reloading:

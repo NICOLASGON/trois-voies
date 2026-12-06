@@ -13,6 +13,9 @@ extends Node
 ##   --auto-replay=N          hôte : « Rejouer » N fois (retour de tous au salon) avant de quitter
 ##   --auto-chat=texte        envoie ce message au salon puis en partie
 ##   --auto-surrender         en partie, propose l'abandon de son équipe (vote)
+##   --auto-settings=N,b      hôte : règle le format (N contre N) et les bots (1 ou 0) au salon dès qu'un second joueur est là (v4)
+##   --auto-kick=nom          hôte : expulse ce joueur dès son arrivée au salon (v4)
+##   --auto-open=settings[@s] ouvre les réglages de la partie au salon (après s secondes ; captures)
 ##   --auto-quit=s            quitte au bout de s secondes quoi qu'il arrive (garde-fou)
 ##   --ui-shot=chemin@s[,…]   capture(s) d'écran après s secondes (temps réel, menus compris)
 
@@ -26,6 +29,11 @@ var chat := ""
 var surrender := false
 var discover := false
 var quit_after := -1.0
+var settings := [] ## [format, bots]
+var kick_name := ""
+var open_ui := ""
+var _settings_done := false
+var _open_done := false
 var shots: Array = [] ## [[chemin, instant], …]
 
 var _t := 0.0
@@ -72,6 +80,12 @@ func _ready() -> void:
 			discover = true
 		elif a.begins_with("--auto-quit="):
 			quit_after = v.to_float()
+		elif a.begins_with("--auto-settings="):
+			settings = [v.get_slice(",", 0).to_int(), v.get_slice(",", 1) != "0"]
+		elif a.begins_with("--auto-kick="):
+			kick_name = v
+		elif a.begins_with("--auto-open="):
+			open_ui = v
 		elif a.begins_with("--ui-shot="):
 			for part in a.substr(10).split(","):
 				shots.append([part.get_slice("@", 0), part.get_slice("@", 1).to_float()])
@@ -133,7 +147,29 @@ func _menu() -> void:
 
 func _in_lobby() -> void:
 	var me := Net.lobby.player(Net.local_peer_id())
-	if me.is_empty() or _lobby_t < 0.6:
+	if _lobby_t < 0.6:
+		return
+	if Net.is_host_online():
+		# Réglages changés une fois un autre joueur présent, pour qu'il les reçoive en direct.
+		if not settings.is_empty() and not _settings_done and Net.lobby.players.size() >= 2:
+			_settings_done = true
+			print("[lobby-bot] réglages : %d contre %d, bots %s" % [settings[0], settings[0], "oui" if settings[1] else "non"])
+			Net.lobby.action("settings", settings)
+		if kick_name != "":
+			for p: Dictionary in Net.lobby.players:
+				if String(p.name) == kick_name and int(p.peer) != 1:
+					print("[lobby-bot] expulsion de ", kick_name)
+					Net.kick(int(p.peer))
+					kick_name = ""
+					break
+	if open_ui.begins_with("settings") and not _open_done and _lobby_t >= open_ui.get_slice("@", 1).to_float():
+		var ui := get_tree().root.find_children("*", "Lobby", true, false)
+		if not ui.is_empty():
+			_open_done = true
+			(ui[0] as Lobby).open_settings()
+	if me.is_empty():
+		if Net.is_host_online():
+			_try_launch() # hôte sans joueur (--dedicated)
 		return
 	if change_team and not _team_done:
 		_team_done = true
@@ -155,6 +191,10 @@ func _in_lobby() -> void:
 		Net.lobby.send_chat(chat)
 	if ready_delay >= 0.0 and not bool(me.ready) and _lobby_t >= ready_delay:
 		Net.lobby.action("ready", true)
+	_try_launch()
+
+
+func _try_launch() -> void:
 	if Net.is_host_online() and launch_at > 0 and Net.lobby.players.size() >= launch_at:
 		if not _tried_early:
 			_tried_early = true

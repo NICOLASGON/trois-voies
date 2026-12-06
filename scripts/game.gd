@@ -193,6 +193,11 @@ func register(u: Unit) -> void:
 	if u.net_id == 0:
 		u.net_id = _alloc_net_id()
 	units_by_id[u.net_id] = u
+	# Hôte en réseau : vue initiale de chaque équipe, avant le prochain calcul du brouillard (une
+	# unité qui vient d'apparaître ne doit pas être envoyée à une équipe qui ne la voit pas).
+	if fog != null and Net.is_host_online() and u.kind != Unit.Kind.TOWER and u.kind != Unit.Kind.NEXUS:
+		for t in 2:
+			u.visible_to[t] = u.team == t or fog.point_visible(t, u.global_position)
 	u.tree_exiting.connect(_forget_unit.bind(u), CONNECT_ONE_SHOT)
 	units.append(u)
 	if u is Hero:

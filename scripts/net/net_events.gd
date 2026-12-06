@@ -13,12 +13,18 @@ extends RefCounted
 ## `if_seen(u, draw)` : effet montré seulement à qui voit l'unité `u`. L'hôte le dessine selon sa
 ## propre vue, et le diffuse avec cette condition, que chaque client évalue selon la sienne.
 ## `fx_to_peer` : effet réservé au joueur d'un héros (or gagné, attribut choisi).
+##
+## Brouillard (v4) : un effet porte un lieu (l'unité porteuse, sinon le premier point de ses
+## arguments, sinon la première unité citée) ; l'hôte ne l'envoie qu'aux équipes qui voient ce lieu,
+## et toujours à l'équipe de l'auteur (`actor_team`, posé pendant un sort ou un objet).
 
 enum Ev { FX, ANIM, PROJ, PROJ_END, SIGNAL, ZONE, ZONE_END, TRAP, TRAP_SPRING, TRAP_END }
 
 static var _mute := 0
 ## Identifiant de l'unité dont la visibilité conditionne les effets en cours d'enregistrement (0 : aucune).
 static var _gate := 0
+## Équipe de l'auteur des effets en cours (sort, objet) ; -1 hors d'un sort.
+static var actor_team := -1
 
 
 static func mute() -> void:
@@ -38,7 +44,42 @@ static func recording() -> bool:
 static func fx(fx_name: String, args: Array) -> void:
 	if not recording():
 		return
-	Net.world.push_event([Ev.FX, fx_name, encode_args(args), _gate])
+	Net.world.push_event([Ev.FX, fx_name, encode_args(args), _gate], -1, 0, _where(args))
+
+
+## Lieu d'un effet (voir NetWorld._events) : l'unité porteuse, le premier point, la première unité.
+static func _where(args: Array) -> Variant:
+	if _gate != 0:
+		return {"u": _gate}
+	var u := _first_unit(args)
+	var p: Variant = _first_point(args)
+	if p != null:
+		return {"p": p, "a": actor_team}
+	if u != null:
+		return {"u": u.net_id}
+	return null
+
+
+static func _first_point(args: Array) -> Variant:
+	for a in args:
+		if a is Vector3:
+			return a
+		if a is Array:
+			var p: Variant = _first_point(a)
+			if p != null:
+				return p
+	return null
+
+
+static func _first_unit(args: Array) -> Unit:
+	for a in args:
+		if a is Unit and is_instance_valid(a):
+			return a
+		if a is Array:
+			var u := _first_unit(a)
+			if u != null:
+				return u
+	return null
 
 
 ## Effet envoyé au seul pair `peer` (retour réservé au joueur d'un héros).
@@ -78,7 +119,7 @@ static func if_seen(u: Unit, draw: Callable) -> void:
 static func anim(u: Unit, role: String, duration: float) -> void:
 	if not recording() or u.net_id == 0:
 		return
-	Net.world.push_event([Ev.ANIM, u.net_id, role, duration])
+	Net.world.push_event([Ev.ANIM, u.net_id, role, duration], -1, 0, {"u": u.net_id})
 
 
 ## Signal de jeu de Game (hero_killed, structure_destroyed, game_over, announcement), réémis chez les clients.

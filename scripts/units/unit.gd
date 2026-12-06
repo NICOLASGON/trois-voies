@@ -34,6 +34,9 @@ var think_interval := 0.25
 var vision_radius := 0.0 ## rayon de vision fourni à son équipe (brouillard de guerre)
 var visible_to: Array[bool] = [true, true] ## visible par l'équipe bleue / rouge
 var fog_hidden := false
+## Client : l'hôte a signalé que l'équipe du joueur ne voit plus cette unité (v4 : il n'envoie
+## plus sa position). Le brouillard du client s'y fie pour les unités non alliées.
+var net_hidden := false
 var visual_scale := 1.0 ## agrandissement du visuel (voir apply_character_scale)
 ## Identifiant réseau (u16, attribué par Game.register ; 0 : pas encore enregistrée).
 var net_id := 0
