@@ -61,7 +61,7 @@ enum Mode { OFFLINE, HOST, CLIENT }
 enum Phase { NONE, LOBBY, LOADING, GAME }
 
 ## Version du protocole : l'hôte refuse un client différent.
-const PROTOCOL := "moba-net-4"
+const PROTOCOL := "moba-net-5"
 const DEFAULT_PORT := 7350
 const MAX_CLIENTS := 9
 ## Canaux ENet : 0 fiable (commandes, apparitions, événements), 1 non fiable ordonné (instantanés),

@@ -6,6 +6,8 @@ const AGGRO_RANGE := 8.0
 const LEASH := 12.0
 const HERO_CHASE := 6.0  ## distance maximale parcourue à la poursuite d'un héros
 const HERO_IGNORE := 2.0 ## secondes sans viser de héros après en avoir lâché un
+const DRAW_RADIUS := 9.0 ## un héros qui frappe un héros attire les sbires adverses dans ce rayon
+const DRAW_TIME := 2.0 ## durée pendant laquelle les sbires attirés s'acharnent sur lui
 
 var lane := "mid"
 var path: Array[Vector3] = []
@@ -13,6 +15,7 @@ var waypoint := 0
 var is_caster := false
 var _chase_from := Vector3.ZERO
 var _ignore_heroes_until := 0.0
+var _drawn_until := -1.0 ## attiré par un héros (voir draw_aggro) : on ne le lâche pas avant
 
 
 func setup(t: int, lane_name: String, caster: bool) -> void:
@@ -51,7 +54,25 @@ func setup(t: int, lane_name: String, caster: bool) -> void:
 	apply_character_scale()
 
 
+## Attirer les sbires (DotA) : un héros qui frappe d'une attaque de base un héros ennemi retourne
+## contre lui les sbires de ce héros qui sont à proximité. Sert à rééquilibrer la voie.
+static func draw_aggro(attacker: Unit) -> void:
+	for u in Game.find_units(attacker.global_position, DRAW_RADIUS, func(v: Unit) -> bool:
+			return v is Minion and v.team != attacker.team and v.team != Game.NEUTRAL and not v.dead):
+		var m := u as Minion
+		if not m._can_aggro(attacker):
+			continue
+		if m.target != attacker:
+			m._chase_from = m.global_position
+		m.target = attacker
+		m._drawn_until = Game.time + DRAW_TIME
+
+
 func _think() -> void:
+	if Game.time < _drawn_until and is_valid_target(target) and target.kind == Kind.HERO:
+		if flat_distance(target) <= LEASH:
+			return # attiré : il poursuit le héros jusqu'à la fin de DRAW_TIME
+		target = null
 	if is_valid_target(target):
 		if target.kind == Kind.HERO:
 			# Un héros n'est qu'une cible par défaut : dès qu'un sbire ou un bâtiment est à portée,

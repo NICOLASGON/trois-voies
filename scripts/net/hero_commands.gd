@@ -10,7 +10,7 @@ extends RefCounted
 
 ## Types, dans l'ordre de leur code sur le réseau.
 const TYPES: Array[String] = ["move", "attack", "attack_move", "stop", "cast", "learn", "buy", "sell",
-	"use_item", "recall", "chat", "pause_request", "surrender_vote"]
+	"use_item", "recall", "chat", "pause_request", "surrender_vote", "buyback"]
 ## Champs de chaque type : nom et format ("v" : Vector3 en 3 flottants 32 bits, "u16", "u8",
 ## "s" : texte UTF-8, "b" : booléen).
 const FIELDS := {
@@ -27,6 +27,7 @@ const FIELDS := {
 	"chat": [["text", "s"]],
 	"pause_request": [],
 	"surrender_vote": [["yes", "b"]],
+	"buyback": [],
 }
 const MSG_COLOR := Color(1, 0.8, 0.5)
 
@@ -74,6 +75,10 @@ static func recall() -> Dictionary:
 	return {"t": "recall"}
 
 
+static func buyback() -> Dictionary:
+	return {"t": "buyback"}
+
+
 # --- Exécution (hôte ou solo) ----------------------------------------------------
 
 static func _result(ok: bool, msg := "", color := MSG_COLOR) -> Dictionary:
@@ -115,6 +120,10 @@ static func apply(hero: Hero, cmd: Dictionary) -> Dictionary:
 			return _use_item(hero, int(cmd.slot), _clamp_to_map(cmd.point))
 		"recall":
 			hero.start_recall()
+		"buyback":
+			var err := hero.try_buyback()
+			if err != "":
+				return _result(false, err)
 		_:
 			return _result(false)
 	return _result(true)
@@ -258,7 +267,7 @@ static func samples() -> Array[Dictionary]:
 		cast(0, Vector3(5.5, 0.0, 6.25)), cast(3, Vector3(-99.9, 0.0, 99.9)),
 		learn(0), learn(Hero.STAT_SLOT),
 		buy("boots"), buy("heart"), buy("épée « test » à 100 %"),
-		sell(0), sell(5), use_item(2, Vector3(1.0, 0.0, -1.0)), recall(),
+		sell(0), sell(5), use_item(2, Vector3(1.0, 0.0, -1.0)), recall(), buyback(),
 		{"t": "chat", "text": "Bonjour à tous, prêts ?"}, {"t": "pause_request"},
 		{"t": "surrender_vote", "yes": true}, {"t": "surrender_vote", "yes": false},
 	]

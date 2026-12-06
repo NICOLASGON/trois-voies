@@ -308,6 +308,8 @@ func take_damage(amount: float, source: Node, true_damage := false) -> float:
 			last_hero_damage[src] = Game.time
 			if kind == Kind.HERO and src.team != team:
 				src.hero_aggression_until = Game.time + 3.0
+				if src.damage_kind == DamageKind.ATTACK:
+					Minion.draw_aggro(src) # attaque de base sur un héros : ses sbires ripostent
 	_on_damaged(dmg, source)
 	if hp <= 0.0:
 		hp = 0.0

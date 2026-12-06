@@ -97,7 +97,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			Effects.click_marker(g, Color(1, 0.3, 0.2))
 	elif event.is_action_pressed("recall"):
 		cancel_aim()
-		_send(HeroCommands.recall())
+		# Mort, la touche de rappel sert au rachat (réapparition immédiate contre de l'or).
+		_send(HeroCommands.buyback() if hero.dead else HeroCommands.recall())
 	elif event.is_action_pressed("camera_lock"):
 		rig.locked = not rig.locked
 

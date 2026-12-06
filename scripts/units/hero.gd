@@ -10,6 +10,13 @@ signal skill_learned(slot: int)
 const MAX_LEVEL := 25
 const MAX_ITEMS := 6
 const RECALL_TIME := 6.0
+const DEATH_GOLD_PER_LEVEL := 30.0 ## or non fiable perdu à la mort, par niveau
+const BUYBACK_BASE := 100.0
+const BUYBACK_PER_LEVEL_SQ := 1.5
+const BUYBACK_PER_SECOND := 0.25
+const BUYBACK_COOLDOWN := 300.0
+const DENY_MINION_HP := 0.5 ## un sbire allié peut être achevé sous cette fraction de sa vie
+const DENY_TOWER_HP := 0.1 ## une tour alliée, sous cette fraction
 
 var color := Color(0.9, 0.9, 0.9)
 ## Pair réseau qui commande ce héros (0 : un bot ; 1 : l'hôte, ou le joueur en solo).
@@ -20,6 +27,12 @@ var lane := "mid"
 var level := 1
 var xp := 0.0
 var gold := 500.0
+## Or fiable (compris dans `gold`) : primes de héros, d'assistance, de bâtiments et de monstres
+## épiques. Il n'est jamais perdu à la mort ; les achats puisent d'abord dans l'or non fiable
+## (sbires, monstres, revenu passif, ventes).
+var reliable_gold := 0.0
+var denies := 0
+var buyback_ready_at := 0.0 ## Game.time à partir duquel le rachat est de nouveau possible
 var mana := 300.0
 var max_mana := 300.0
 var mana_regen := 4.0
@@ -540,10 +553,69 @@ func add_xp(amount: float) -> void:
 		xp = 0.0
 
 
-func add_gold(amount: float, at: Variant = null) -> void:
+func add_gold(amount: float, at: Variant = null, reliable := false) -> void:
 	gold += amount
+	if reliable:
+		reliable_gold += amount
 	if at != null:
 		owner_text(at, "+%d" % int(amount), Color(1.0, 0.85, 0.2))
+
+
+func unreliable_gold() -> float:
+	return maxf(gold - reliable_gold, 0.0)
+
+
+## Dépense `amount` : l'or non fiable part en premier, le fiable ensuite.
+func spend_gold(amount: float) -> void:
+	gold -= amount
+	reliable_gold = clampf(reliable_gold, 0.0, maxf(gold, 0.0))
+
+
+## Or perdu à la mort : 30 par niveau, pris seulement dans l'or non fiable.
+func death_gold_loss() -> float:
+	return minf(unreliable_gold(), DEATH_GOLD_PER_LEVEL * level)
+
+
+## Prix du rachat : grandit avec le niveau et la durée de la partie.
+func buyback_cost() -> float:
+	return BUYBACK_BASE + level * level * BUYBACK_PER_LEVEL_SQ + Game.time * BUYBACK_PER_SECOND
+
+
+func buyback_cooldown_left() -> float:
+	return maxf(buyback_ready_at - Game.time, 0.0)
+
+
+## Rachat : réapparaît tout de suite à l'église contre de l'or, puis recharge de BUYBACK_COOLDOWN.
+## Renvoie un message d'erreur, ou "" en cas de réussite.
+func try_buyback() -> String:
+	if not dead:
+		return "Le rachat n'est possible que mort"
+	if buyback_cooldown_left() > 0.0:
+		return "Rachat en recharge (%d s)" % int(ceil(buyback_cooldown_left()))
+	var cost := buyback_cost()
+	if gold < cost:
+		return "Il vous manque %d pièces d'or pour le rachat." % int(ceil(cost - gold))
+	spend_gold(cost)
+	buyback_ready_at = Game.time + BUYBACK_COOLDOWN
+	respawn()
+	Game.announce_buyback(self)
+	return ""
+
+
+## Refus (deny) : achever son propre sbire sous la moitié de sa vie, ou sa propre tour sous 10 %.
+## L'adversaire perd l'or de la victime et une partie de l'expérience (voir Game.on_unit_died).
+func can_deny(u: Unit) -> bool:
+	if not is_instance_valid(u) or u == self or u.dead or u.team != team or not u.targetable or u.invulnerable:
+		return false
+	if u.kind == Kind.MINION and not u is Turret:
+		return u.hp < u.max_hp * DENY_MINION_HP
+	if u.kind == Kind.TOWER:
+		return u.hp < u.max_hp * DENY_TOWER_HP
+	return false
+
+
+func is_valid_target(u: Unit) -> bool:
+	return super.is_valid_target(u) or can_deny(u)
 
 
 ## Texte flottant réservé au joueur qui commande ce héros (or gagné, attribut choisi) : affiché ici
@@ -648,7 +720,7 @@ func buy(item: Dictionary) -> bool:
 	var plan := purchase_plan(item)
 	if gold < plan.price or plan.slots > MAX_ITEMS:
 		return false
-	gold -= plan.price
+	spend_gold(plan.price)
 	var inst := item.duplicate()
 	inst.cd = 0.0
 	inst.cd_max = 0.0
@@ -1011,6 +1083,10 @@ func _on_damaged(_amount: float, source: Node) -> void:
 func _on_death() -> void:
 	cancel_recall()
 	attack_moving = false
+	var loss := death_gold_loss()
+	if loss >= 1.0:
+		spend_gold(loss)
+		owner_text(global_position + Vector3(0, 2.0, 0), "-%d" % int(loss), Color(1.0, 0.45, 0.3))
 	respawn_left = (5.0 + level * 1.75) * Game.PACE_RESPAWN # environ 5,5 s au niveau 1, 39 s au niveau 25
 	_play_death_visual()
 

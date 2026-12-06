@@ -357,7 +357,12 @@ func _process(_delta: float) -> void:
 	if p != null:
 		death_label.visible = p.dead and not Game.ended
 		if p.dead:
-			death_label.text = "Vous êtes tombé·e, retour dans %d s" % ceili(p.respawn_left)
+			var bb := ""
+			if p.buyback_cooldown_left() > 0.0:
+				bb = "rachat en recharge (%d s)" % ceili(p.buyback_cooldown_left())
+			else:
+				bb = "%s : rachat (%d or)" % [HeroPanel.key_label(KEY_B), ceili(p.buyback_cost())]
+			death_label.text = "Vous êtes tombé·e, retour dans %d s   ·   %s" % [ceili(p.respawn_left), bb]
 
 
 func _unhandled_input(event: InputEvent) -> void:

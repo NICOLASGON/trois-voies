@@ -77,6 +77,7 @@ func _physics_process(delta: float) -> void:
 	if hero.dead:
 		retreating = false
 		_leave_forest_plans()
+		_consider_buyback()
 		return
 	_tick -= delta
 	if _tick > 0.0:
@@ -598,7 +599,30 @@ func _pick_minion() -> Unit:
 		if score < best_score:
 			best_score = score
 			best = u
+	# Refus : un sbire allié qu'un coup achève, quand il n'y a pas de coup de grâce adverse à porter.
+	if best_score > -500.0:
+		for u in Game.find_units(hero.global_position, hero.attack_range + 3.0, func(u: Unit) -> bool:
+				return u.kind == Unit.Kind.MINION and u.team == hero.team and hero.can_deny(u)):
+			if u.hp <= hero.get_attack_damage() * 1.05:
+				return u
 	return best
+
+
+## Rachat : seulement quand l'attente est longue et qu'il reste de quoi s'équiper ensuite,
+## ou quand une tour de la base est menacée (la partie peut se jouer pendant l'attente).
+func _consider_buyback() -> void:
+	if hero.buyback_cooldown_left() > 0.0 or hero.respawn_left < 15.0:
+		return
+	var cost := hero.buyback_cost()
+	if hero.gold < cost:
+		return
+	var base_threat := false
+	for t in Game.towers:
+		if t.team == hero.team and t.tier >= 2 and not t.dead and not t.invulnerable and t.hp < t.max_hp * 0.6:
+			base_threat = true
+			break
+	if base_threat or hero.gold >= cost + 1200.0:
+		hero.try_buyback()
 
 
 func _allied_minions_near(p: Vector3, radius: float) -> int:

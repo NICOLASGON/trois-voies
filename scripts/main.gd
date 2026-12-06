@@ -903,8 +903,8 @@ func _report() -> void:
 		counts[k] = counts.get(k, 0) + 1
 	print("[autotest t=%3ds] vague %d | unités %s | tours B%d R%d" % [int(Game.time), wave_count, counts, alive[0], alive[1]])
 	for h in Game.heroes:
-		print("      %-16s niv %2d | %4d or | %d/%d/%d | %3d sbires | PV %4d/%4d | objets %d | %s" % [
-			h.display_name, h.level, int(h.gold), h.kills, h.deaths, h.assists, h.cs, int(h.hp), int(h.max_hp),
+		print("      %-16s niv %2d | %4d or (%4d fiable) | %d/%d/%d | %3d sbires %2d refus | PV %4d/%4d | objets %d | %s" % [
+			h.display_name, h.level, int(h.gold), int(h.reliable_gold), h.kills, h.deaths, h.assists, h.cs, h.denies, int(h.hp), int(h.max_hp),
 			h.items.size(), "mort" if h.dead else ("vu par l'adversaire" if h.visible_to[1 - h.team] else "caché")])
 
 

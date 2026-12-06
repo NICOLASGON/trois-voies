@@ -21,6 +21,8 @@ const FOUNTAIN_RADIUS := 11.0
 const XP_SHARE_RADIUS := 16.0
 const PASSIVE_GOLD := 2.0
 const HERO_KILL_GOLD := 300
+const DENY_XP_MULT := 0.5 ## part de l'expérience laissée à l'adversaire sur une unité refusée
+const DENY_STRUCTURE_GOLD_MULT := 0.5 ## part de la prime de bâtiment laissée sur une tour refusée
 
 ## Rythme global de la partie (1.0 = valeurs de base des unités).
 const PACE_MOVE := 1.25        ## vitesse de déplacement de toutes les unités
@@ -308,6 +310,12 @@ func on_unit_died(victim: Unit, killer: Node) -> void:
 	var killer_hero: Hero = killer as Hero
 	if killer_hero == null and victim.kind == Unit.Kind.HERO:
 		killer_hero = _last_damager(victim, 10.0)
+	# Refus : un héros achève une unité de son propre camp. Personne ne touche l'or de la victime,
+	# l'adversaire ne reçoit qu'une part de l'expérience.
+	var denied := killer_hero != null and killer_hero.team == victim.team and victim.kind != Unit.Kind.HERO
+	if denied:
+		killer_hero.denies += 1
+		_deny_mark(victim)
 	if killer_hero != null and killer_hero.team == victim.team:
 		killer_hero = null
 
@@ -325,7 +333,7 @@ func on_unit_died(victim: Unit, killer: Node) -> void:
 				receivers.append(h)
 		if not receivers.is_empty():
 			var n := receivers.size()
-			var share := victim.xp_value * (1.0 + 0.25 * (n - 1)) / n
+			var share := victim.xp_value * (1.0 + 0.25 * (n - 1)) / n * (DENY_XP_MULT if denied else 1.0)
 			for h in receivers:
 				h.add_xp(share)
 
@@ -333,13 +341,13 @@ func on_unit_died(victim: Unit, killer: Node) -> void:
 		Unit.Kind.HERO:
 			_on_hero_death(victim as Hero, killer_hero)
 		Unit.Kind.TOWER, Unit.Kind.NEXUS:
-			_on_structure_death(victim)
+			_on_structure_death(victim, denied)
 		Unit.Kind.MONSTER:
 			var m := victim as Monster
 			if m.team_gold > 0 and killer_hero != null:
 				for h in heroes:
 					if h.team == killer_hero.team:
-						h.add_gold(m.team_gold)
+						h.add_gold(m.team_gold, null, true)
 				_announce("L'équipe %s a vaincu : %s !" % [TEAM_NAMES[killer_hero.team], m.display_name], TEAM_COLORS[killer_hero.team])
 
 
@@ -352,19 +360,19 @@ func _on_hero_death(victim: Hero, killer_hero: Hero) -> void:
 		if not first_blood:
 			first_blood = true
 			reward += 100
-		killer_hero.add_gold(reward, victim.global_position)
+		killer_hero.add_gold(reward, victim.global_position, true)
 		for h in victim.last_hero_damage.keys():
 			if h != killer_hero and is_instance_valid(h) and h.team != victim.team and time - victim.last_hero_damage[h] < 10.0:
 				h.assists += 1
-				h.add_gold(ASSIST_GOLD)
+				h.add_gold(ASSIST_GOLD, null, true)
 	hero_killed.emit(victim, killer_hero)
 	NetEvents.game_signal("hero_killed", [victim, killer_hero])
 
 
-func _on_structure_death(victim: Unit) -> void:
+func _on_structure_death(victim: Unit, denied := false) -> void:
 	for h in heroes:
 		if h.team != victim.team:
-			h.add_gold(STRUCTURE_GOLD)
+			h.add_gold(STRUCTURE_GOLD * (DENY_STRUCTURE_GOLD_MULT if denied else 1.0), null, true)
 	structure_destroyed.emit(victim)
 	NetEvents.game_signal("structure_destroyed", [victim])
 	if victim.kind == Unit.Kind.NEXUS:
@@ -372,9 +380,19 @@ func _on_structure_death(victim: Unit) -> void:
 	else:
 		var t := victim as Tower
 		if t is Workshop:
-			_announce("L'atelier de siège %s de la voie %s a été détruit : plus de catapultes sur cette voie" % ["bleu" if victim.team == BLUE else "rouge", LANE_LABELS[t.lane]], TEAM_COLORS[1 - victim.team])
+			_announce("L'atelier de siège %s de la voie %s a été %s : plus de catapultes sur cette voie" % ["bleu" if victim.team == BLUE else "rouge", LANE_LABELS[t.lane], "refusé" if denied else "détruit"], TEAM_COLORS[1 - victim.team])
 			return
-		_announce("Une tour %s de la voie %s a été détruite" % ["bleue" if victim.team == BLUE else "rouge", LANE_LABELS[t.lane]], TEAM_COLORS[1 - victim.team])
+		_announce("Une tour %s de la voie %s a été %s" % ["bleue" if victim.team == BLUE else "rouge", LANE_LABELS[t.lane], "refusée" if denied else "détruite"], TEAM_COLORS[1 - victim.team])
+
+
+## Point d'exclamation au-dessus d'une unité refusée (visible de tous, comme dans DotA).
+func _deny_mark(victim: Unit) -> void:
+	Effects.floating_text(victim.global_position + Vector3(0, victim.height + 0.6, 0), "!", Color(1.0, 0.95, 0.85))
+
+
+## Rachat : prévient les deux équipes (l'adversaire doit savoir qu'un héros est revenu).
+func announce_buyback(h: Hero) -> void:
+	_announce("%s a racheté sa vie" % h.display_name, TEAM_COLORS[h.team])
 
 
 ## Annonce de jeu (règles) : affichée ici et chez les clients.

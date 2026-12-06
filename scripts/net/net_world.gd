@@ -709,6 +709,8 @@ func _build_snapshot(t: int) -> Array[PackedByteArray]:
 			b.put_u16(mini(h.cs, 65535))
 			b.put_u8(clampi(int(ceil(h.respawn_left * 4.0)), 0, 255) if h.dead else 0)
 			b.put_u8(clampi(h.skill_points, 0, 255) if ally else 0)
+			b.put_u16(clampi(int(h.reliable_gold), 0, 65535) if ally else 0)
+			b.put_u16(clampi(int(ceil(h.buyback_cooldown_left())), 0, 65535) if ally else 0)
 	chunks.append(_close_chunk(b, count))
 	if audit:
 		# Vérité de l'audit : ennemis vus par l'équipe à cet instantané (visible_to de l'hôte).
@@ -1172,7 +1174,7 @@ func apply_snapshot(bytes: PackedByteArray) -> void:
 		var hero_block := []
 		if flags & F_HERO:
 			hero_block = [b.get_u8(), b.get_u16() / 65535.0, b.get_float(), b.get_u16(), b.get_u16(), b.get_u8(),
-				b.get_u8(), b.get_u8(), b.get_u16(), b.get_u8() / 4.0, b.get_u8()]
+				b.get_u8(), b.get_u8(), b.get_u16(), b.get_u8() / 4.0, b.get_u8(), b.get_u16(), b.get_u16()]
 		var u := Game.unit_by_id(id)
 		if u == null:
 			continue
@@ -1259,6 +1261,8 @@ func _apply_hero(h: Hero, v: Array) -> void:
 	h.cs = int(v[8])
 	h.respawn_left = float(v[9])
 	h.skill_points = int(v[10])
+	h.reliable_gold = float(v[11])
+	h.buyback_ready_at = Game.time + float(v[12])
 
 
 ## Horloge de l'hôte : décalage avec l'horloge locale, rattrapé vite quand un instantané arrive
