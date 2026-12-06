@@ -86,6 +86,8 @@ func _process(delta: float) -> void:
 	_check_v2(delta)
 	if _recall == 0:
 		return # rappel en cours : on ne bouge plus
+	if _shop in [-1, 0, 3, 4] and _hero.can_shop() and not _hero.dead:
+		return # achats en cours à l'église : on attend leur résultat avant de partir
 	_drive(delta)
 	if _recall < 0 and _respawns_seen >= 1 and not _hero.dead and _hero.cs >= 1:
 		_recall = 0

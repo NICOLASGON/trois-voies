@@ -28,6 +28,7 @@ var _quad: MeshInstance3D
 var _polys := {} ## identifiant de source -> polygone de vision (pixels de la carte)
 var _dirs := {} ## nombre de rayons -> directions unitaires
 var _headless := false
+var _sources: Array = [[], []] ## sources de vision de chaque équipe au dernier calcul
 
 
 ## Dessine les polygones de vision dans la carte (éventails de triangles autour de chaque source).
@@ -123,6 +124,7 @@ func _update() -> void:
 		var p := u.global_position
 		sources[u.team].append([p.x, p.z, u.vision_radius, JungleLayout.clearance(p.x, p.z)])
 
+	_sources = sources
 	for u in Game.units:
 		for t in 2:
 			if u.team == t or u.kind == Unit.Kind.TOWER or u.kind == Unit.Kind.NEXUS:
@@ -134,6 +136,11 @@ func _update() -> void:
 	var pt := Game.local_team
 	for u in Game.units:
 		u.set_fog_hidden(not u.visible_to[pt])
+
+
+## Vrai si l'équipe `team` voit le point `p` (filtrage des événements localisés en réseau).
+func point_visible(team: int, p: Vector3) -> bool:
+	return team >= 0 and team < 2 and _seen(p, 0.5, _sources[team])
 
 
 ## Vrai si une source voit le point : dans son rayon, sans obstacle haut entre les deux,

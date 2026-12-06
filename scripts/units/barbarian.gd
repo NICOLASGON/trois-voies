@@ -108,9 +108,9 @@ func _cast_ability(id: String, dir: Vector3, dist: float, _point: Vector3) -> bo
 			stop_moving()
 			var tw := create_tween()
 			tw.tween_property(self, "global_position", land, 0.45).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+			Effects.hop(self, 2.2, 0.45)
 			var tw2 := create_tween()
-			tw2.tween_property(body, "position:y", 2.2, 0.22).set_ease(Tween.EASE_OUT)
-			tw2.tween_property(body, "position:y", 0.0, 0.23).set_ease(Tween.EASE_IN)
+			tw2.tween_interval(0.45)
 			tw2.tween_callback(_land.bind(e_damage()))
 		"r":
 			spin_left = SPIN_TIME

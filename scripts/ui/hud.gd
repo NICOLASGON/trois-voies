@@ -17,6 +17,15 @@ var game_over_subtitle: Label
 var game_over_stats: HBoxContainer
 var pause_panel: Control
 var kill_feedback: KillFeedback
+var chat: ChatBox = null
+var vote_panel: Control = null
+var lost_panel: Control = null
+var game_over_table: Control
+
+var _vote := {}
+var _vote_seen := 0.0
+var _vote_label: Label
+var _vote_buttons: HBoxContainer
 
 var _game_over_won := false
 
@@ -92,6 +101,8 @@ func _ready() -> void:
 	kill_feedback.hero_panel = hero_panel
 	root.add_child(kill_feedback)
 
+	if Net.is_online():
+		_build_online(root)
 	_build_game_over(root)
 	_build_pause_menu(root)
 
@@ -179,7 +190,8 @@ func _build_pause_menu(root: Control) -> void:
 	box.add_child(_divider(300.0))
 	box.add_child(_button("Reprendre", close_pause_menu, true))
 	box.add_child(_button("Plein écran / fenêtre", Game.toggle_fullscreen))
-	box.add_child(_button("Abandonner la partie", _surrender))
+	box.add_child(_button("Proposer l'abandon" if Net.is_online() else "Abandonner la partie", _surrender))
+	box.add_child(_button("Menu principal", _to_menu))
 	box.add_child(_button("Quitter le jeu", _quit))
 	root.add_child(pause_panel)
 
@@ -199,9 +211,10 @@ func close_pause_menu() -> void:
 
 
 func _surrender() -> void:
-	pause_panel.visible = false
-	if Net.is_client():
-		Game.announcement.emit("En réseau, l'abandon se décidera par un vote d'équipe", Color(1, 0.8, 0.5))
+	close_pause_menu()
+	if Net.is_online():
+		# en réseau : vote de l'équipe (majorité des joueurs humains)
+		Net.lobby.vote_surrender(true)
 		return
 	var p := Game.local_hero
 	var team := p.team if p != null else Game.BLUE
@@ -210,6 +223,14 @@ func _surrender() -> void:
 
 func _quit() -> void:
 	get_tree().quit()
+
+
+## Retour au menu principal (en réseau : quitte la partie ; un bot reprend le héros).
+func _to_menu() -> void:
+	if Net.is_online():
+		Net.leave()
+	else:
+		Net.go_to_menu()
 
 
 func _toggle_shop() -> void:
@@ -222,7 +243,7 @@ func _build_game_over(root: Control) -> void:
 	var box := _modal(game_over_panel, 660.0)
 	# portrait du héros en médaillon (grisé en cas de défaite), entre deux filets
 	var crest := Control.new()
-	crest.custom_minimum_size = Vector2(560, 132)
+	crest.custom_minimum_size = Vector2(560, 112)
 	HeroPortraits.setup_canvas(crest)
 	crest.draw.connect(func() -> void:
 		var p := Game.local_hero
@@ -247,11 +268,24 @@ func _build_game_over(root: Control) -> void:
 	game_over_stats.alignment = BoxContainer.ALIGNMENT_CENTER
 	game_over_stats.add_theme_constant_override("separation", 44)
 	box.add_child(game_over_stats)
+	# tableau de tous les héros (deux équipes)
+	game_over_table = Control.new()
+	game_over_table.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	HeroPortraits.setup_canvas(game_over_table)
+	game_over_table.draw.connect(_draw_table)
+	box.add_child(game_over_table)
 	var gap := Control.new()
-	gap.custom_minimum_size.y = 10
+	gap.custom_minimum_size.y = 6
 	box.add_child(gap)
-	box.add_child(_button("Rejouer", _restart, true))
-	box.add_child(_button("Quitter le jeu", _quit))
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 16)
+	var again := _button("Rejouer" if not Net.is_online() else "Retour au salon", _restart, true)
+	again.custom_minimum_size.x = 300
+	row.add_child(again)
+	row.add_child(_button("Menu principal", _to_menu))
+	row.add_child(_button("Quitter le jeu", _quit))
+	box.add_child(row)
 	root.add_child(game_over_panel)
 
 
@@ -272,6 +306,10 @@ func _stat_block(value: String, caption: String) -> VBoxContainer:
 
 
 func _process(_delta: float) -> void:
+	if vote_panel != null and vote_panel.visible:
+		_update_vote_label()
+		if Game.ended:
+			vote_panel.visible = false
 	var p := Game.local_hero
 	if p != null:
 		death_label.visible = p.dead and not Game.ended
@@ -280,6 +318,8 @@ func _process(_delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if chat != null and chat.is_typing():
+		return
 	if event.is_action_pressed("ui_cancel") and not Game.ended:
 		get_viewport().set_input_as_handled()
 		if pause_panel.visible:
@@ -350,11 +390,161 @@ func _on_game_over(winning_team: int) -> void:
 		game_over_stats.add_child(_stat_block(str(p.level), "Niveau"))
 		game_over_stats.add_child(_stat_block("%d / %d / %d" % [p.kills, p.deaths, p.assists], "Tués / Morts / Aides"))
 		game_over_stats.add_child(_stat_block(str(p.cs), "Sbires"))
+	var rows := 0
+	for team: int in [Game.BLUE, Game.RED]:
+		var n := 0
+		for h in Game.heroes:
+			if h.team == team:
+				n += 1
+		rows = maxi(rows, n)
+	game_over_table.custom_minimum_size = Vector2(1180, 40 + rows * TABLE_ROW)
+	game_over_table.queue_redraw()
+	if chat != null:
+		chat.close_input()
+	if vote_panel != null:
+		vote_panel.visible = false
 	shop.visible = false
 	pause_panel.visible = false
 	game_over_panel.visible = true
 
 
 func _restart() -> void:
-	get_tree().paused = false
-	get_tree().reload_current_scene()
+	if Net.is_online():
+		Net.return_to_lobby() # l'hôte ramène tout le monde au salon
+		return
+	Net.solo_again = true
+	Net.go_to_menu()
+
+
+const TABLE_ROW := 46.0
+
+
+## Tableau de fin : une colonne par équipe ; portrait, nom, niveau, T/M/A, sbires, dégâts aux héros.
+func _draw_table() -> void:
+	var ci := game_over_table
+	var col_w := ci.size.x * 0.5 - 12.0
+	for team: int in [Game.BLUE, Game.RED]:
+		var x0 := 0.0 if team == Game.BLUE else ci.size.x * 0.5 + 12.0
+		var tc: Color = UiStyle.BLUE if team == Game.BLUE else UiStyle.RED
+		var won := Game.winner == team
+		UiStyle.draw_text(ci, Vector2(x0, 18), ("ÉQUIPE %s" % Game.TEAM_NAMES[team].to_upper()) + ("  ·  VICTOIRE" if won else ""), 14,
+			tc.lightened(0.35), col_w, HORIZONTAL_ALIGNMENT_LEFT, 3)
+		var heads: Array[String] = ["Niv.", "T / M / A", "Sbires", "Dégâts"]
+		var hx: Array[float] = [col_w - 300.0, col_w - 236.0, col_w - 140.0, col_w - 70.0]
+		for k in heads.size():
+			UiStyle.draw_text(ci, Vector2(x0 + hx[k], 18), heads[k], 13, UiStyle.MUTED, 70.0, HORIZONTAL_ALIGNMENT_CENTER, 3, UiStyle.italic())
+		ci.draw_line(Vector2(x0, 27), Vector2(x0 + col_w, 27), Color(UiStyle.GOLD_DARK, 0.8), 1.0)
+		var y := 34.0
+		for h in Game.heroes:
+			if h.team != team:
+				continue
+			var mine := h == Game.local_hero
+			var r := Rect2(x0, y, col_w, TABLE_ROW - 6.0)
+			ci.draw_rect(r, Color(tc.darkened(0.6), 0.55 if mine else 0.3))
+			if mine:
+				ci.draw_rect(r, UiStyle.GOLD, false, 1.5)
+			var id := UiIcons.hero_id(h)
+			HeroPortraits.draw_medallion(ci, id, h.team, Vector2(x0 + 22, y + r.size.y * 0.5), 17.0, h.color, UiStyle.GOLD if h.is_human() else UiStyle.GOLD_DARK)
+			var nm_col := UiStyle.GOLD_LIGHT if h.is_human() else UiStyle.CREAM
+			UiStyle.draw_text(ci, Vector2(x0 + 46, y + 18), h.display_name, 16, nm_col, col_w - 360.0, HORIZONTAL_ALIGNMENT_LEFT, 3, UiStyle.body_bold())
+			UiStyle.draw_text(ci, Vector2(x0 + 46, y + 34), String(Game.hero_info(h.hero_id).name) + ("" if h.is_human() else "  (bot)"), 12,
+				UiStyle.MUTED, col_w - 360.0, HORIZONTAL_ALIGNMENT_LEFT, 2, UiStyle.italic())
+			var vals: Array[String] = [str(h.level), "%d / %d / %d" % [h.kills, h.deaths, h.assists], str(h.cs), str(int(h.hero_damage_dealt))]
+			for k in vals.size():
+				UiStyle.draw_text(ci, Vector2(x0 + hx[k] - 10.0, y + 26), vals[k], 17, UiStyle.CREAM, 90.0, HORIZONTAL_ALIGNMENT_CENTER, 3, UiStyle.numeric())
+			y += TABLE_ROW
+
+
+# =====================================================================================
+# En réseau : ping, discussion, vote d'abandon, perte de connexion
+# =====================================================================================
+
+func _build_online(root: Control) -> void:
+	# ping, à droite du bandeau
+	var ping := Control.new()
+	ping.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_place(ping, 0.5, 0.0, TopBanner.BANNER_SIZE.x / 2.0 + 6.0, 10, TopBanner.BANNER_SIZE.x / 2.0 + 112.0, 40)
+	ping.draw.connect(func() -> void:
+		var r := Rect2(Vector2.ZERO, ping.size)
+		UiStyle.draw_plate(ping, r, Color("3a2b20"), UiStyle.LEATHER_DEEP, 5.0, UiStyle.GOLD_DARK, 1.5)
+		var ms := Net.lobby.my_ping() if Net.is_client() else 0
+		MenuKit.draw_ping(ping, Vector2(12, r.size.y * 0.5 + 8), ms, 14))
+	root.add_child(ping)
+	get_tree().create_timer(1.0, true, false, true).timeout.connect(_tick_ping.bind(ping))
+	# discussion, en bas à gauche
+	chat = ChatBox.new(true)
+	_place_rect(chat, 0.0, 1.0, 0.0, 1.0, 16, -330, 520, -60)
+	root.add_child(chat)
+	# vote d'abandon de son équipe
+	vote_panel = PanelContainer.new()
+	vote_panel.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+	_place(vote_panel, 0.5, 0.0, -230, 96, 230, 200)
+	vote_panel.visible = false
+	var plate := OrnatePanel.new(true, 18)
+	vote_panel.add_child(plate)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 8)
+	plate.add_child(box)
+	_vote_label = _label(17, UiStyle.CREAM, UiStyle.body_bold())
+	_vote_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_vote_label.custom_minimum_size.x = 400
+	_vote_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(_vote_label)
+	_vote_buttons = HBoxContainer.new()
+	_vote_buttons.alignment = BoxContainer.ALIGNMENT_CENTER
+	_vote_buttons.add_theme_constant_override("separation", 14)
+	var yes := _button("Pour", func() -> void: Net.lobby.vote_surrender(true), true)
+	var no := _button("Contre", func() -> void: Net.lobby.vote_surrender(false))
+	for b: OrnateButton in [yes, no]:
+		b.custom_minimum_size = Vector2(150, 40)
+		_vote_buttons.add_child(b)
+	box.add_child(_vote_buttons)
+	root.add_child(vote_panel)
+	Net.lobby.vote_changed.connect(_on_vote)
+	# perte de la connexion (client)
+	if Net.is_client():
+		lost_panel = Control.new()
+		var lbox := _modal(lost_panel, 460.0)
+		var t := _label(40, UiStyle.RED, UiStyle.title())
+		t.text = "Connexion perdue"
+		t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		lbox.add_child(t)
+		var sub := _label(18, UiStyle.MUTED, UiStyle.italic())
+		sub.text = "L'hôte a quitté la partie ou ne répond plus."
+		sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		lbox.add_child(sub)
+		lbox.add_child(_divider(300.0))
+		lbox.add_child(_button("Menu principal", func() -> void: Net.go_to_menu(), true))
+		lbox.add_child(_button("Quitter le jeu", _quit))
+		root.add_child(lost_panel)
+		Net.connection_failed.connect(_on_connection_lost)
+
+
+func _on_connection_lost(_reason: String) -> void:
+	if not Game.ended and is_instance_valid(lost_panel):
+		lost_panel.visible = true
+
+
+func _tick_ping(ping: Control) -> void:
+	if not is_instance_valid(ping):
+		return
+	ping.queue_redraw()
+	get_tree().create_timer(1.0, true, false, true).timeout.connect(_tick_ping.bind(ping))
+
+
+func _on_vote(st: Dictionary) -> void:
+	_vote = st
+	_vote_seen = Game.time
+	var done := String(st.get("outcome", "")) != ""
+	vote_panel.visible = not done and not Game.ended
+	var voted: Array = st.get("voters", [])
+	_vote_buttons.visible = not voted.has(Net.local_peer_id())
+	_update_vote_label()
+
+
+func _update_vote_label() -> void:
+	if _vote.is_empty() or not vote_panel.visible:
+		return
+	var left := maxf(float(_vote.left) - (Game.time - _vote_seen), 0.0)
+	_vote_label.text = "%s propose d'abandonner\nPour %d · Contre %d (il en faut %d sur %d) · %d s" % [
+		String(_vote.by), int(_vote.yes), int(_vote.no), int(_vote.needed), int(_vote.humans), ceili(left)]

@@ -162,7 +162,8 @@ Les touches suivent la **position** QWERTY : sur AZERTY, les sorts sont **A Z E 
 | Recentrer / verrouiller la caméra | Espace / Y |
 | Caméra | bords de l'écran, flèches, molette, mini-carte |
 | Plein écran / fenêtre | F11 |
-| Menu (pause, abandonner, quitter) | Échap |
+| Menu (pause, abandonner, menu principal, quitter) | Échap |
+| Discussion (en réseau) | Entrée pour écrire et envoyer, Échap pour fermer |
 
 Le jeu démarre en plein écran exclusif avec le curseur confiné à la fenêtre : sous macOS, pousser la souris en haut de l'écran fait défiler la caméra sans faire apparaître la barre de menus.
 
@@ -196,40 +197,98 @@ scripts/
 ## Multijoueur en réseau local
 
 Plan complet et avancement : `docs/PLAN_MULTIJOUEUR.md`. L'hôte simule toute la partie (il joue aussi) ; les clients
-affichent des marionnettes interpolées et envoient les ordres de leur héros à l'hôte. Pas encore de salon : un client
-rejoint une partie en cours et prend la place d'un bot (le premier héros rouge encore tenu par l'IA) ; s'il se
-déconnecte, un bot reprend aussitôt son héros.
+affichent des marionnettes interpolées et envoient les ordres de leur héros à l'hôte. Si un joueur se déconnecte, un
+bot reprend aussitôt son héros (annonce à tous).
 
-Deux instances sur une même machine (fenêtres côte à côte, l'hôte à gauche, le client à droite) :
+### Menu principal
 
-```sh
-Godot --path . -- --host --team-size=3 --hero=mage --name=Alice --windowed
-Godot --path . -- --join=127.0.0.1 --name=Bob --windowed
-```
+Sans argument, le jeu s'ouvre sur le menu principal : champ **Votre nom** (mémorisé dans `user://settings.cfg`),
+**Solo** (écran de choix des héros, comme avant), **Héberger**, **Rejoindre** et **Quitter**.
 
-Sur deux machines du même réseau, remplacer `127.0.0.1` par l'adresse IP de l'hôte (port UDP 7350 ; macOS peut
-demander d'autoriser les connexions entrantes de Godot sur l'hôte). Hôte sans fenêtre ni joueur :
-`Godot --headless --path . -- --host --team-size=5` (son héros est confié à un bot).
+- **Héberger** : format de la bataille (1 contre 1 à 5 contre 5) et « Compléter les équipes avec des bots », puis
+  « Ouvrir le salon ». Le salon est annoncé sur le réseau local.
+- **Rejoindre** : liste des parties trouvées sur le réseau local (nom de l'hôte, format, places, ping ; clic pour
+  rejoindre), champ **Adresse** pour une IP saisie à la main, **Actualiser** et **Retour**. Refus clairs dans le bandeau
+  d'état : « Version différente », « Partie pleine », « Partie en cours », « Hôte injoignable ».
 
-Arguments : `--host` (héberger), `--join=adresse` (rejoindre), `--port=N` (7350 par défaut), `--name=nom` (nom du
-joueur), `--windowed` (fenêtre sur une moitié d'écran au lieu du plein écran exclusif), `--dedicated` (hôte sans
-joueur), `--team-size=N` (format, côté hôte), `--net-stats` (débit toutes les 5 s), `--net-loopback` (solo : chaque
-commande passe par la sérialisation, avec un essai de tous les types au démarrage). `--autotest` est ignoré en réseau.
+Découverte : seuls les hôtes écoutent (UDP 7351) ; un client diffuse sa demande depuis un port éphémère vers l'adresse
+de diffusion de chaque interface, 255.255.255.255 et 127.0.0.1 ; l'hôte répond en direct (nom, places, version, phase,
+port), le ping est mesuré sur l'aller-retour. Jeu : UDP 7350. macOS peut demander d'autoriser les connexions entrantes
+de Godot sur l'hôte.
+
+### Salon
+
+Deux colonnes, **Équipe bleue** et **Équipe rouge** : portrait, nom, héros et voie, ping, sceau « Prêt » de chaque
+joueur ; les places libres indiquent le bot qui les tiendra (et sa voie). Au centre, les cartes des héros : pas deux
+fois le même héros dans une équipe (« Pris par … »). Actions : **Changer d'équipe**, **Voie** (haut, milieu, bas),
+**Prêt** / **Plus prêt**, **Lancer la partie** (hôte seulement, actif quand tous les joueurs sont prêts),
+**Quitter le salon**. Discussion en bas à gauche (Entrée pour envoyer).
+
+Au lancement : écran « Chargement de la carte » (les deux équipes face à face, jauge des joueurs prêts) ; la partie
+démarre quand toutes les cartes sont construites (60 s au plus). Les places libres sont complétées par des bots si
+l'option est cochée.
+
+### En partie
+
+- Noms des joueurs humains en or au-dessus de leur héros ; ping à droite du bandeau du haut.
+- **Entrée** ouvre la discussion (Entrée envoie, Échap referme) ; les messages s'effacent après 10 s.
+- **Échap** ouvre le menu sans arrêter le jeu : « Proposer l'abandon » lance un vote dans l'équipe (Pour / Contre, à
+  la majorité des joueurs humains, 30 s au plus), « Menu principal » quitte la partie.
+- Fin de partie : tableau de tous les héros (niveau, tués / morts / aides, sbires, dégâts infligés aux héros) ;
+  **Retour au salon** ramène tous les joueurs au salon (l'hôte décide, un client le demande) pour rejouer.
+- Si l'hôte disparaît, le client affiche « Connexion perdue » et propose le menu principal.
 
 Ce qui passe par le réseau : déplacements, PV, morts et réapparitions, états (étourdi, immobilisé, ralenti, bouclier,
 invulnérable, rappel), niveau, mana, or, XP et scores des héros ; pour l'équipe du joueur, rangs des sorts, recharges,
-besace, bonus et statistiques. Les ordres (déplacement, attaque, attaque-déplacement, stop, sorts, apprentissage, achat,
-revente, objets, rappel) partent en commandes validées par l'hôte. Effets, animations, projectiles, cercle du rappel,
-fil des éliminations, annonces et fin de partie sont rejoués chez les clients. Le voile du brouillard est calculé
-localement à partir des alliés (pas encore de filtrage par équipe : un client reçoit tout).
+besace, bonus et statistiques ; objets des ennemis tant que l'équipe les voit ; cible des tours (anneau « vous êtes
+visé »). Les ordres partent en commandes validées par l'hôte. Effets, animations, projectiles, zones au sol, pièges
+(cachés à l'équipe adverse, leur déclenchement montré à qui voit l'endroit), cercle du rappel, textes « +or » (au seul
+joueur concerné), fil des éliminations, annonces et fin de partie sont rejoués chez les clients ; les effets liés à
+une unité ne s'affichent que si le client la voit.
 
-Test de fumée automatique (hôte et client sans fenêtre sur 127.0.0.1, le client piloté par `NetSmokeDriver` qui
-n'utilise que l'état répliqué et de vraies commandes : déplacement, sbire tué, apprentissage, revente et achat, sort,
-mort sous une tour, réapparition, rappel ; l'hôte mesure l'écart de position et de PV vu par le client) :
+### Lignes de commande
+
+Elles sautent le menu (comme `--hero`, `--autotest` ou `--screenshot`) :
 
 ```sh
-tools/net_smoke.sh        # « [net-smoke] OK » et code 0, sinon « [net-smoke] ÉCHEC » et code 1
+# partie lancée tout de suite, un client prend la place d'un bot (sans salon)
+Godot --path . -- --host --team-size=3 --hero=mage --name=Alice --windowed
+Godot --path . -- --join=127.0.0.1 --name=Bob --windowed
+# salon ouvert tout de suite (format 5 contre 5) ; --no-bots pour ne pas compléter les équipes
+Godot --path . -- --host --lobby --team-size=5 --name=Alice --windowed
+# menu principal ouvert sur sa page Rejoindre ou Héberger
+Godot --path . -- --open=join --windowed
 ```
+
+Sur deux machines du même réseau, remplacer `127.0.0.1` par l'adresse IP de l'hôte. Hôte sans fenêtre :
+`Godot --headless --path . -- --host --lobby --team-size=5` (son héros est confié à un bot).
+
+Arguments : `--host`, `--join=adresse`, `--lobby`, `--no-bots`, `--port=N` (7350 par défaut), `--name=nom`,
+`--windowed` (fenêtre sur une moitié d'écran), `--dedicated` (hôte sans joueur), `--team-size=N`, `--net-stats` (débit
+toutes les 5 s), `--net-loopback` (solo : chaque commande passe par la sérialisation), `--open=menu|join|host`.
+
+Pilote automatique du menu et du salon (essais, voir `scripts/net/lobby_bot.gd`) : `--discover` (rejoint la première
+partie trouvée), `--auto-hero=id`, `--auto-team`, `--auto-ready[=s]`, `--auto-launch=N` (hôte : lance dès que N
+joueurs sont là et prêts), `--auto-end=s`, `--auto-replay=N`, `--auto-chat=texte`, `--auto-surrender`,
+`--auto-quit=s`, `--ui-shot=chemin@s[,…]` (captures en temps réel, menus compris), `--protocol=…` (version annoncée,
+pour l'essai de refus), `--load-hold=s` (écran de chargement tenu au moins s secondes).
+
+### Essais automatiques
+
+```sh
+tools/net_smoke.sh        # hôte et client sans fenêtre ; « [net-smoke] OK » et code 0
+tools/net_spell_test.sh   # Q W E R des 6 héros et actifs d'objets lancés par un client ; « [net-spell] OK »
+SHOTS=/tmp/sorts tools/net_spell_test.sh mage soldier   # même chose, client avec fenêtre et captures
+tools/net_lobby_test.sh   # salon à 4 (découverte + IP), 2 contre 2 complété en 5 contre 5, Rejouer,
+                          # refus « Version différente » et « Partie pleine » ; « [lobby-test] OK »
+```
+
+`tools/net_smoke.sh` : le client, piloté par `NetSmokeDriver` qui n'utilise que l'état répliqué et de vraies
+commandes (déplacement, sbire tué, apprentissage, revente et achat, sort, mort sous une tour, réapparition, rappel) ;
+l'hôte mesure l'écart de position et de PV vu par le client. `tools/net_spell_test.sh` : `NetSpellTest` fait lancer
+chaque sort et chaque actif (Frénésie, Entrave, Bénédiction, Passage, bottes) par le client sur un mannequin, l'hôte
+vérifie les effets (dégâts, étourdissement, entrave, ralentissement, bouclier, déplacement, zones, pièges, tourelles)
+et le client la réception des événements et des recharges.
 
 ## Test automatique
 
@@ -238,7 +297,7 @@ Godot --headless --path . -- --autotest --autotest-seconds=420
 ```
 
 Simule une partie accélérée (x8, à 480 pas de physique par seconde pour garder le pas de 1/60 s du jeu), les deux héros pilotés par l'IA, et affiche un rapport toutes les 30 s.
-Héros : `--hero=mage --enemy=engineer` (identifiants : archer, mage, barbarian, hunter, soldier, engineer ; au hasard sinon). Sans `--hero`, le jeu normal ouvre l'écran de choix.
+Héros : `--hero=mage --enemy=engineer` (identifiants : archer, mage, barbarian, hunter, soldier, engineer ; au hasard sinon). Sans argument, le jeu ouvre le menu principal (Solo mène à l'écran de choix des héros).
 Options : `--screenshot=capture.png --screenshot-at=30` (capture, avec fenêtre) et `--camera=x,z,distance` (caméra libre sur un point), `--hero-at=x,z` (fait apparaître le héros du joueur en ce point), `--no-fog` (retire le voile du brouillard, pour les vues d'ensemble), `--team-size=1` (duel), `--demo-kill=T` (simule une élimination par le joueur), `--demo-recall=T`, `--demo-recall-cancel=T` et `--demo-blink=T` (rappel, annulation du rappel, Transfert du Mage à l'instant T), `--open=select|shop|pause|victory|defeat` (ouvre un écran de l'interface, pour les captures), `--gold=N`, `--items=a,b,c` et `--level=N` (or, objets et niveau du joueur au départ), `--skills=q,w,q,e,s` (rangs appris par le joueur dans l'ordre, `s` pour le bonus d'attributs ; `--skills=auto` suit l'ordre de l'IA ; sinon les points restent à dépenser), `--open=spell:N` (infobulle du sort N, 4 pour le bonus d'attributs), `--shop=onglet[,objet]` (onglet `comp`, `str`, `agi`, `int` ou `misc` et article montrés par la boutique ; `@2` pour le deuxième emplacement de la besace), `--use-item=N` (déclenche l'objet de l'emplacement N avant la capture), `--dump-portraits=dossier` (enregistre les portraits des héros en PNG), `--no-portraits` (emblèmes à la place des portraits).
 
 ## Crédits

@@ -24,12 +24,42 @@ Plan établi après lecture du code (décembre 2026). Les numéros de ligne cit�
   calculé localement ; un bot reprend le héros d'un client déconnecté. Test de fumée `tools/net_smoke.sh`.
   Mesures (127.0.0.1) : écart de position affiché/hôte moyen 0,001 à 0,014 m, max 0,006 à 0,16 m ; écart de PV max
   0,01 ; débit reçu par client 9 à 15 Ko/s (1 contre 1 et 5 contre 5).
-- [ ] **v2** (en partie) : déjà faits : commandes cast, learn, buy, sell, use_item, recall envoyées par le client et
-  validées par l'hôte ; état privé de l'équipe à 10 Hz (rangs, recharges, besace, bonus, statistiques) ; effets,
-  animations et projectiles de sorts rejoués ; tourelles ; cercle du rappel ; fil des éliminations, annonces et fin de
-  partie. Reste : zones au sol (`GroundZone`) et pièges en événements d'apparition, minuteurs et télégraphes des sorts
-  vérifiés héros par héros, textes « +or » du client, objets des ennemis visibles, acceptation complète (6 héros, Passage).
-- [ ] **v3** salon, découverte LAN, Rejouer. - [ ] **v4** filtrage du brouillard, reconnexion, pause, latence simulée.
+- [x] **v2** : commandes cast, learn, buy, sell, use_item, recall envoyées par le client et validées par l'hôte ;
+  état privé de l'équipe à 10 Hz (rangs, recharges, besace, bonus, statistiques ; envoyé par paquets de 2 héros pour
+  rester sous le MTU) ; effets, animations et projectiles de sorts rejoués ; tourelles ; cercle du rappel ; fil des
+  éliminations, annonces et fin de partie. Zones au sol (`GroundZone` : apparition avec rayon, durée restante, couleur
+  et décor, puis fin) et pièges de l'Ingénieur en événements : pièges annoncés à leur seule équipe, déclenchement
+  envoyé à l'équipe du piège et à l'autre si elle voit l'endroit (`FogOfWar.point_visible`). Événements filtrés par
+  équipe ou par pair (`push_event(ev, team, peer)`) : textes « +or » et bascule des bottes au seul joueur concerné
+  (`Hero.owner_text`). Effets liés à une unité (coup critique, esquive, étourdissement, Fendoir, Bénédiction, départ
+  du rappel…) décidés chez le client selon son brouillard (`NetEvents.if_seen` : l'unité « porteuse » voyage avec
+  l'effet, le client ne le rejoue que s'il la voit). Objets des ennemis envoyés tant que l'équipe les voit (le client
+  garde les derniers vus) ; ceux des alliés toujours. Cible des tours et tourelles dans les instantanés (drapeau
+  `F_TARGET`) : anneau « vous êtes visé » et tête des tourelles orientée chez les clients. Bond du Barbare et grenade
+  de l'Ingénieur en effets rejouables (`Effects.hop`, `Effects.lob`).
+  Acceptation `tools/net_spell_test.sh` (`NetSpellTest`) : pour chacun des 6 héros, Q W E R lancés par le client sur
+  un mannequin (niveau 16, sorts appris), plus Frénésie, Entrave, Bénédiction, Passage et bascule des bottes ; l'hôte
+  vérifie l'effet (dégâts de sort, étourdissement, entrave, ralentissement, bouclier, déplacement, zones, pièges,
+  tourelles, soins, mode d'objet), le client la réception des événements attendus et la recharge répliquée. 6 héros ×
+  9 essais : OK.
+- [x] **v3** : menu principal (`MainMenu` : nom mémorisé dans `user://settings.cfg`, Solo, Héberger, Rejoindre,
+  Quitter) ; page Héberger (format 1 contre 1 à 5 contre 5, bots en renfort) ; page Rejoindre (découverte LAN
+  `LanDiscovery` sur UDP 7351, adresse saisie, Actualiser) ; salon (`NetLobby` côté réseau, `Lobby` côté écran) : deux
+  colonnes d'équipe (portrait, nom, héros, voie, ping, sceau « Prêt », places des bots), cartes des héros sans doublon
+  par équipe, Changer d'équipe, Voie, Prêt, Lancer (hôte, quand tous sont prêts), discussion ; refus « Version
+  différente », « Partie pleine », « Partie en cours », « Hôte injoignable » (7 s) ; écran « Chargement de la carte »
+  (`LoadingScreen`, la partie démarre quand tous les clients ont construit leur carte, 60 s au plus) ; en partie : noms
+  des joueurs en or, ping, discussion (Entrée), vote d'abandon par équipe (majorité des humains, 30 s), annonce des
+  déconnexions, « Connexion perdue » ; écran de fin avec le tableau de tous les héros (dégâts aux héros envoyés avec
+  la fin de partie) et « Retour au salon » pour tous. Le passage salon / partie recharge la scène sans couper la
+  connexion (`Net.phase`, `Net.pending_setup`, `Net.reloading`). Pilote `LobbyBot` (`--auto-…`, `--discover`,
+  `--ui-shot`) et essai d'acceptation `tools/net_lobby_test.sh` : hôte et 3 clients (1 par découverte, 2 par IP),
+  2 contre 2 humains complétés par 6 bots en 5 contre 5, lancement refusé tant qu'un joueur n'est pas prêt, héros
+  sans doublon, discussion au salon et en partie, vote d'abandon, Rejouer puis seconde manche ; refus de version et
+  de partie pleine : OK.
+- [ ] **v4** : filtrage du brouillard côté hôte (positions des unités cachées), reconnexion avec jeton de session,
+  pause de l'hôte et pause automatique à la déconnexion, latence et pertes simulées, réglages de l'hôte modifiables
+  depuis le salon (format, bots : l'action `settings` existe côté réseau, sans bouton), expulsion d'un joueur.
 
 ## 1. Objectif et périmètre
 

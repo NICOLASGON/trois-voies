@@ -397,6 +397,10 @@ func end_game(winning_team: int) -> void:
 		return
 	ended = true
 	winner = winning_team
-	NetEvents.game_signal("game_over", [winning_team])
+	# Tableau de fin chez les clients : dégâts infligés aux héros (le reste suit les instantanés).
+	var dmg := {}
+	for h in heroes:
+		dmg[h.net_id] = int(h.hero_damage_dealt)
+	NetEvents.game_signal("game_over", [winning_team, dmg])
 	game_over.emit(winning_team)
 	get_tree().set_deferred("paused", true)

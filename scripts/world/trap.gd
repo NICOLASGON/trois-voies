@@ -3,6 +3,8 @@ extends Node3D
 ## Piège posé au sol par l'Ingénieur. Invisible pour l'équipe adverse ; s'arme après un court délai,
 ## puis se déclenche sur le premier héros ou monstre ennemi qui marche dessus : dégâts et immobilisation.
 ## Les sbires ne le déclenchent pas.
+## En réseau, seule l'équipe qui l'a posé en reçoit l'apparition ; son déclenchement est montré à
+## tous ceux qui voient l'endroit (copies visuelles : spawn_visual, spring_visual).
 
 const ARM_TIME := 1.0
 const TRIGGER_RADIUS := 1.2
@@ -12,6 +14,10 @@ var team := 0
 var damage := 60.0
 var root_duration := 1.5
 var lifetime := 60.0
+
+var sprung := false
+var net_tid := 0 ## identifiant réseau (hôte)
+var visual_only := false ## copie d'un client : ni armement ni déclenchement
 
 var _armed_in := ARM_TIME
 var _jaws: Array[MeshInstance3D] = []
@@ -23,6 +29,18 @@ static func spawn(hero: Hero, pos: Vector3, dmg: float, root_s: float) -> Trap:
 	t.team = hero.team
 	t.damage = dmg
 	t.root_duration = root_s
+	t.position = Vector3(pos.x, 0.0, pos.z)
+	Game.fx_root.add_child(t)
+	NetEvents.trap(t)
+	return t
+
+
+## Copie visuelle d'un piège (client) : posée au sol, sans règle.
+static func spawn_visual(pos: Vector3, team_id: int) -> Trap:
+	var t := Trap.new()
+	t.visual_only = true
+	t.team = team_id
+	t.lifetime = 120.0
 	t.position = Vector3(pos.x, 0.0, pos.z)
 	Game.fx_root.add_child(t)
 	return t
@@ -56,6 +74,8 @@ func _update_visibility() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if visual_only:
+		return
 	lifetime -= delta
 	if lifetime <= 0.0:
 		queue_free()
@@ -74,10 +94,18 @@ func _triggers(u: Unit) -> bool:
 
 func _spring(victim: Unit) -> void:
 	set_physics_process(false)
-	visible = true
+	sprung = true
+	NetEvents.trap_spring(self)
 	victim.take_damage(damage, owner_hero if is_instance_valid(owner_hero) else null)
 	victim.apply_root(root_duration)
 	Effects.burst(victim.global_position + Vector3(0, 0.6, 0), Color(0.8, 0.8, 0.85), 1.2)
+	spring_visual()
+
+
+## Mâchoires qui se referment, puis le piège disparaît (visuel seulement).
+func spring_visual() -> void:
+	sprung = true
+	visible = true
 	var tw := create_tween().set_parallel(true)
 	for jaw in _jaws:
 		tw.tween_property(jaw, "position:z", 0.0, 0.08)

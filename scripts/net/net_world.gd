@@ -13,8 +13,11 @@ extends Node
 ##   (une unité inchangée depuis le dernier envoi est omise, sauf une fois sur dix)
 ##   unité    u16 id, u16 drapeaux (F_*), i16 x, i16 z (pas de 3,4 mm), u8 cap, u16 PV (fraction des PV max)
 ##            [f32 PV max si F_MAXHP] [bloc héros si F_HERO]
+##            [u16 cible si F_TARGET : tours et tourelles]
 ##   héros    u8 niveau, u16 mana (fraction), f32 mana max, u16 or, u16 XP, u8 éliminations, u8 morts,
 ##            u8 assistances, u16 sbires tués, u8 réapparition (quarts de seconde), u8 points de compétence
+##
+## Événements : chacun peut être réservé à une équipe (pièges) ou à un pair (or gagné, attribut).
 
 signal local_hero_spawned(hero: Hero)
 signal probe_report_received(report: Dictionary)
@@ -39,17 +42,22 @@ const F_UNTARGETABLE := 64
 const F_RECALL := 128
 const F_MAXHP := 256
 const F_HERO := 512
+const F_TARGET := 1024
 
 var team_size := 1
+var spell_test: NetSpellTest = null ## hôte : essai des sorts (--net-spell-test)
 var local_hero_id := 0 ## client : identifiant du héros du joueur
 
 # --- Hôte ---
 var _tick := 0
 var _frame := 0
 var _known := {} ## id -> true : unités déjà annoncées
-var _events: Array = []
+var _events: Array = [] ## [événement, équipe destinataire (-1 : toutes), pair destinataire (0 : tous)]
 var _new_projs: Array[Projectile] = []
+var _new_zones: Array[GroundZone] = []
 var _next_pid := 1
+var _next_zid := 1
+var _next_tid := 1
 var _last_max_hp := {} ## id -> PV max envoyés en dernier
 var _last_rec := {} ## id -> état quantifié envoyé en dernier (voir _build_snapshot)
 var _hist_pos: Array = [] ## [Game.time, {id: Vector2}] par image physique (héros), 4 s
@@ -62,10 +70,16 @@ var _last_tick := -1
 var _offset := 0.0
 var _has_offset := false
 var _projs := {} ## pid -> Projectile visuel
+var _zones := {} ## zid -> GroundZone visuelle
+var _traps := {} ## tid -> Trap visuel (pièges de son équipe)
 var _dead_state := {} ## id -> dernier état « mort » reçu
 var _event_queue: Array = [] ## [temps de l'hôte, événements] en attente du temps de rendu
 var _transitions: Array = [] ## [temps de l'hôte, id, mort ?] : morts et réapparitions à jouer
 var snapshots_received := 0
+var zones_received := 0
+var ev_log: Array[String] = []
+var ev_total := 0
+var traps_received := 0
 var privates_received := 0
 var last_render_time := 0.0 ## temps de rendu de la dernière interpolation
 var last_snapshot_tick := 0
@@ -155,12 +169,43 @@ static func structures_signature() -> String:
 	return str(",".join(parts).hash())
 
 
-func push_event(ev: Array) -> void:
-	_events.append(ev)
+## Événement à envoyer à l'instantané suivant : à tous, à l'équipe `team` ou au seul pair `peer`.
+func push_event(ev: Array, team := -1, peer := 0) -> void:
+	_events.append([ev, team, peer])
 
 
 func watch_projectile(p: Projectile) -> void:
 	_new_projs.append(p)
+
+
+func watch_zone(z: GroundZone) -> void:
+	_new_zones.append(z)
+
+
+## Piège posé : annoncé à son équipe seulement ; sa fin (expiration, remplacement) aussi.
+func watch_trap(t: Trap) -> void:
+	var tid := _next_tid
+	_next_tid = _next_tid % 65535 + 1
+	t.net_tid = tid
+	push_event([NetEvents.Ev.TRAP, tid, t.global_position, t.team], t.team)
+	t.tree_exiting.connect(func() -> void:
+		if not t.sprung:
+			push_event([NetEvents.Ev.TRAP_END, tid], t.team), CONNECT_ONE_SHOT)
+
+
+## Piège déclenché : son équipe le voit toujours ; l'autre équipe si elle voit l'endroit.
+func trap_sprung(t: Trap) -> void:
+	var ev := [NetEvents.Ev.TRAP_SPRING, t.net_tid, t.global_position, t.team]
+	push_event(ev, t.team)
+	var other := 1 - t.team
+	if Game.fog == null or Game.fog.point_visible(other, t.global_position):
+		push_event(ev, other)
+
+
+## Équipe du héros d'un pair (-1 si inconnue).
+func _peer_team(id: int) -> int:
+	var h := Game.unit_by_id(int(Net.peers.get(id, {}).get("hero", 0))) as Hero
+	return h.team if h != null else -1
 
 
 func _ready_peers() -> Array[int]:
@@ -181,13 +226,18 @@ func _physics_process(_delta: float) -> void:
 		return
 	_tick += 1
 	_describe_projectiles()
+	_describe_zones()
 	var peers := _ready_peers()
 	if not _events.is_empty():
-		if not peers.is_empty():
-			var size := var_to_bytes(_events).size()
-			for id in peers:
-				Net._s_events.rpc_id(id, Game.time, _events)
-				Net.note_sent("events", size)
+		for id in peers:
+			var team := _peer_team(id)
+			var evs: Array = []
+			for e: Array in _events:
+				if (int(e[1]) < 0 or int(e[1]) == team) and (int(e[2]) == 0 or int(e[2]) == id):
+					evs.append(e[0])
+			if not evs.is_empty():
+				Net._s_events.rpc_id(id, Game.time, evs)
+				Net.note_sent("events", var_to_bytes(evs).size())
 		_events = []
 	var snap := _build_snapshot()
 	for id in peers:
@@ -199,20 +249,38 @@ func _physics_process(_delta: float) -> void:
 
 ## État privé (10 Hz) des héros de l'équipe de chaque client : de quoi faire vivre son HUD, sa
 ## boutique et ses sorts. Les marionnettes ne recalculent rien (ni recalc_stats ni _refresh_items).
+## S'y ajoutent les objets des héros ennemis que son équipe voit en ce moment (décision 3 du plan :
+## ceux des alliés toujours, ceux des ennemis seulement quand ils sont vus).
+const PRIVATE_CHUNK := 2
+
+
 func _send_private(peers: Array[int]) -> void:
 	var by_team := {}
+	var foes_by_team := {}
 	for id in peers:
 		var mine := Game.unit_by_id(int(Net.peers[id].hero)) as Hero
 		if mine == null:
 			continue
 		if not by_team.has(mine.team):
 			var states: Array = []
+			var foes: Array = []
 			for h in Game.heroes:
 				if h.team == mine.team:
 					states.append(_private_state(h))
+				elif h.visible_to[mine.team]:
+					var ids := PackedStringArray()
+					for it in h.items:
+						ids.append(String(it.id))
+					foes.append([h.net_id, ids])
 			by_team[mine.team] = states
-		Net._s_private.rpc_id(id, by_team[mine.team])
-		Net.note_sent("events", var_to_bytes(by_team[mine.team]).size())
+			foes_by_team[mine.team] = foes
+		# Par paquets de PRIVATE_CHUNK héros : un paquet non fiable doit tenir sous le MTU (≈ 1400 octets).
+		var states: Array = by_team[mine.team]
+		for k in range(0, maxi(states.size(), 1), PRIVATE_CHUNK):
+			var part := states.slice(k, k + PRIVATE_CHUNK)
+			var foes: Array = foes_by_team[mine.team] if k == 0 else []
+			Net._s_private.rpc_id(id, part, foes)
+			Net.note_sent("events", var_to_bytes(part).size() + var_to_bytes(foes).size())
 
 
 func _private_state(h: Hero) -> Array:
@@ -240,13 +308,13 @@ func _track_units() -> void:
 			if u != null:
 				var d := _spawn_desc(u)
 				if not d.is_empty():
-					_events.append([Ev.SPAWN, d])
+					push_event([Ev.SPAWN, d])
 	for id in _known.keys():
 		if not Game.units_by_id.has(id):
 			_known.erase(id)
 			_last_max_hp.erase(id)
 			_last_rec.erase(id)
-			_events.append([Ev.DESPAWN, id])
+			push_event([Ev.DESPAWN, id])
 
 
 ## Projectiles créés depuis le dernier envoi : décrits maintenant que le lanceur les a réglés.
@@ -257,10 +325,23 @@ func _describe_projectiles() -> void:
 		var pid := _next_pid
 		_next_pid = _next_pid % 65535 + 1
 		var tgt := p.target.net_id if is_instance_valid(p.target) else 0
-		_events.append([NetEvents.Ev.PROJ, pid, p.skillshot, tgt, p.look, p.color, p.scale_factor, p.global_position,
+		push_event([NetEvents.Ev.PROJ, pid, p.skillshot, tgt, p.look, p.color, p.scale_factor, p.global_position,
 			p.direction, p.speed, p.max_distance - p.travelled, p.width])
 		p.tree_exiting.connect(func() -> void: push_event([NetEvents.Ev.PROJ_END, pid]), CONNECT_ONE_SHOT)
 	_new_projs.clear()
+
+
+## Zones au sol créées depuis le dernier envoi : [ZONE, zid, centre, équipe, rayon, durée restante,
+## couleur, décor, échelle du décor].
+func _describe_zones() -> void:
+	for z in _new_zones:
+		if not is_instance_valid(z) or z.is_queued_for_deletion():
+			continue
+		var zid := _next_zid
+		_next_zid = _next_zid % 65535 + 1
+		push_event([NetEvents.Ev.ZONE, zid, z.global_position, z.team, z.radius, z.time_left(), z.color, z.prop_path, z.prop_scale])
+		z.tree_exiting.connect(func() -> void: push_event([NetEvents.Ev.ZONE_END, zid]), CONNECT_ONE_SHOT)
+	_new_zones.clear()
 
 
 func _build_snapshot() -> PackedByteArray:
@@ -280,6 +361,10 @@ func _build_snapshot() -> PackedByteArray:
 		hp_map[u.net_id] = u.hp
 		var h := u as Hero
 		var flags := _flags_of(u)
+		var tgt := 0
+		if (u.kind == Unit.Kind.TOWER or u is Turret) and is_instance_valid(u.target) and not u.target.dead:
+			tgt = u.target.net_id
+			flags |= F_TARGET
 		var refresh := (_tick + u.net_id) % 10 == 0
 		var send_max := refresh or float(_last_max_hp.get(u.net_id, -1.0)) != u.max_hp
 		var send_hero := h != null and _tick % 2 == 0
@@ -291,7 +376,7 @@ func _build_snapshot() -> PackedByteArray:
 		var qhp := clampi(roundi(u.hp / maxf(u.max_hp, 1.0) * 65535.0), 0, 65535)
 		# Unité inchangée (bâtiment, monstre au repos…) : rien à envoyer, sauf le rappel périodique
 		# qui rattrape un instantané perdu.
-		var key := Vector4i(flags, qx * 65536 + qz, qyaw, qhp)
+		var key := Vector4i(flags, qx * 65536 + qz, qyaw + tgt * 256, qhp)
 		if not refresh and not send_max and not send_hero and _last_rec.get(u.net_id) == key:
 			continue
 		_last_rec[u.net_id] = key
@@ -309,6 +394,8 @@ func _build_snapshot() -> PackedByteArray:
 		b.put_u16(qhp)
 		if send_max:
 			b.put_float(u.max_hp)
+		if flags & F_TARGET:
+			b.put_u16(tgt)
 		if send_hero:
 			b.put_u8(h.level)
 			b.put_u16(clampi(roundi(h.mana / maxf(h.max_mana, 1.0) * 65535.0), 0, 65535))
@@ -376,6 +463,10 @@ func _host_pos_at(id: int, t: float) -> Variant:
 
 ## Mesures envoyées par un client (test de fumée) : position affichée et PV lus.
 func on_probe(peer: int, kind: String, data: Array) -> void:
+	if kind.begins_with("spell_"):
+		if spell_test != null:
+			spell_test.on_probe(peer, kind, data)
+		return
 	match kind:
 		"pos": # [temps de rendu, id, x, z]
 			var hp: Variant = _host_pos_at(int(data[1]), float(data[0]))
@@ -427,6 +518,7 @@ func queue_events(t: float, events: Array) -> void:
 
 func apply_events(events: Array) -> void:
 	for ev: Array in events:
+		_log_event(ev)
 		match int(ev[0]):
 			Ev.SPAWN:
 				var d: Dictionary = ev[1]
@@ -435,7 +527,9 @@ func apply_events(events: Array) -> void:
 				var u := NetFactory.create(d)
 				if u != null:
 					_buffers[u.net_id] = [[Game.time - INTERP_DELAY, d.pos.x, d.pos.z, float(d.yaw)]]
-					if u.net_id == local_hero_id and u is Hero:
+					var mine := u.net_id == local_hero_id or (local_hero_id == 0 and int(d.get("peer", 0)) == Net.local_peer_id())
+					if mine and u is Hero:
+						local_hero_id = u.net_id
 						local_hero_spawned.emit(u)
 			Ev.DESPAWN:
 				var u := Game.unit_by_id(int(ev[1]))
@@ -444,7 +538,7 @@ func apply_events(events: Array) -> void:
 				if u != null:
 					u.queue_free()
 			NetEvents.Ev.FX:
-				NetEvents.replay_fx(String(ev[1]), ev[2])
+				NetEvents.replay_fx(String(ev[1]), ev[2], int(ev[3]) if ev.size() > 3 else 0)
 			NetEvents.Ev.ANIM:
 				var u := Game.unit_by_id(int(ev[1]))
 				if u != null and not u.dead:
@@ -458,6 +552,71 @@ func apply_events(events: Array) -> void:
 				_projs.erase(int(ev[1]))
 				if is_instance_valid(p):
 					(p as Projectile).queue_free()
+			NetEvents.Ev.ZONE: # [ZONE, zid, centre, équipe, rayon, durée, couleur, décor, échelle]
+				var z := GroundZone.spawn(ev[2], int(ev[3]), float(ev[4]), float(ev[5]), ev[6], Callable())
+				if String(ev[7]) != "":
+					z.add_prop(String(ev[7]), float(ev[8]))
+				_zones[int(ev[1])] = z
+				zones_received += 1
+			NetEvents.Ev.ZONE_END:
+				var z: Variant = _zones.get(int(ev[1]))
+				_zones.erase(int(ev[1]))
+				if is_instance_valid(z):
+					(z as GroundZone).queue_free()
+			NetEvents.Ev.TRAP: # [TRAP, tid, position, équipe]
+				_traps[int(ev[1])] = Trap.spawn_visual(ev[2], int(ev[3]))
+				traps_received += 1
+			NetEvents.Ev.TRAP_SPRING:
+				var t: Variant = _traps.get(int(ev[1]))
+				_traps.erase(int(ev[1]))
+				if not is_instance_valid(t):
+					t = Trap.spawn_visual(ev[2], int(ev[3])) # piège adverse : on ne le découvre qu'en le déclenchant
+				(t as Trap).spring_visual()
+			NetEvents.Ev.TRAP_END:
+				var t: Variant = _traps.get(int(ev[1]))
+				_traps.erase(int(ev[1]))
+				if is_instance_valid(t):
+					(t as Trap).queue_free()
+
+
+## Journal des derniers événements rejoués (« fx:ring », « proj », « zone »…) : lu par les tests.
+func _log_event(ev: Array) -> void:
+	var tag := ""
+	match int(ev[0]):
+		Ev.SPAWN:
+			tag = "spawn:" + String((ev[1] as Dictionary).get("k", ""))
+		Ev.DESPAWN:
+			return
+		NetEvents.Ev.FX:
+			tag = "fx:" + String(ev[1])
+		NetEvents.Ev.ANIM:
+			tag = "anim:" + String(ev[2])
+		NetEvents.Ev.PROJ:
+			tag = "proj"
+		NetEvents.Ev.PROJ_END:
+			return
+		NetEvents.Ev.SIGNAL:
+			tag = "signal:" + String(ev[1])
+		NetEvents.Ev.ZONE:
+			tag = "zone"
+		NetEvents.Ev.TRAP:
+			tag = "trap"
+		NetEvents.Ev.TRAP_SPRING:
+			tag = "trap_spring"
+		_:
+			return
+	ev_log.append(tag)
+	ev_total += 1
+	if ev_log.size() > 3000:
+		ev_log = ev_log.slice(1000)
+
+
+## Événements rejoués depuis que le compteur valait `since` (voir ev_total).
+func events_since(since: int) -> Array[String]:
+	var n := mini(ev_total - since, ev_log.size())
+	var out: Array[String] = []
+	out.assign(ev_log.slice(ev_log.size() - n))
+	return out
 
 
 ## Signal de jeu de l'hôte, réémis ici (fil des éliminations, annonces, fin de partie).
@@ -473,11 +632,21 @@ func _replay_signal(signal_name: String, args: Array) -> void:
 		"announcement":
 			Game.announcement.emit(String(args[0]), args[1])
 		"game_over":
+			if args.size() > 1:
+				var dmg: Dictionary = args[1]
+				for id in dmg:
+					var h := Game.unit_by_id(int(id)) as Hero
+					if h != null:
+						h.hero_damage_dealt = float(dmg[id])
 			Game.end_game(int(args[0]))
 
 
-func apply_private(states: Array) -> void:
+func apply_private(states: Array, foes: Array = []) -> void:
 	privates_received += 1
+	for f: Array in foes:
+		var foe := Game.unit_by_id(int(f[0])) as Hero
+		if foe != null:
+			_apply_foe_items(foe, f[1])
 	for st: Array in states:
 		var h := Game.unit_by_id(int(st[0])) as Hero
 		if h == null:
@@ -506,6 +675,27 @@ func apply_private(states: Array) -> void:
 		h.busy_time = f[10]
 		h.buffs = st[6]
 		h.bonus = st[7]
+
+
+## Objets d'un héros ennemi vu par son équipe : fiches seulement (ni état ni passif). Hors de vue,
+## on garde les derniers objets aperçus.
+func _apply_foe_items(h: Hero, ids: PackedStringArray) -> void:
+	var same := ids.size() == h.items.size()
+	if same:
+		for k in ids.size():
+			if String(h.items[k].id) != ids[k]:
+				same = false
+				break
+	if same:
+		return
+	h.items.clear()
+	for id in ids:
+		var inst := Items.get_item(id).duplicate()
+		if not inst.is_empty():
+			inst.cd = 0.0
+			inst.cd_max = 0.0
+			inst.mode = Items.ATTRS.find(h.primary)
+			h.items.append(inst)
 
 
 ## Besace d'une marionnette : fiches des objets (pour l'interface) et leur état ; passifs déduits.
@@ -577,6 +767,7 @@ func apply_snapshot(bytes: PackedByteArray) -> void:
 		var yaw := b.get_u8() / 256.0 * TAU
 		var hp_frac := b.get_u16() / 65535.0
 		var max_hp := b.get_float() if flags & F_MAXHP else -1.0
+		var tgt := b.get_u16() if flags & F_TARGET else 0
 		var hero_block := []
 		if flags & F_HERO:
 			hero_block = [b.get_u8(), b.get_u16() / 65535.0, b.get_float(), b.get_u16(), b.get_u16(), b.get_u8(),
@@ -584,6 +775,8 @@ func apply_snapshot(bytes: PackedByteArray) -> void:
 		var u := Game.unit_by_id(id)
 		if u == null:
 			continue
+		if not u.can_move:
+			u.target = Game.unit_by_id(tgt) # tours et tourelles : cible (cercle de portée, tête de la tourelle)
 		_apply_unit(u, flags, x, z, yaw, hp_frac, max_hp, host_time)
 		if not hero_block.is_empty() and u is Hero:
 			_apply_hero(u as Hero, hero_block)

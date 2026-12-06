@@ -9,10 +9,16 @@ extends RefCounted
 ##
 ## `mute` / `unmute` encadrent un visuel que les clients reproduisent d'eux-mêmes à partir de
 ## l'état reçu (mort, réapparition…) ou les appels imbriqués d'un effet déjà enregistré.
+##
+## `if_seen(u, draw)` : effet montré seulement à qui voit l'unité `u`. L'hôte le dessine selon sa
+## propre vue, et le diffuse avec cette condition, que chaque client évalue selon la sienne.
+## `fx_to_peer` : effet réservé au joueur d'un héros (or gagné, attribut choisi).
 
-enum Ev { FX, ANIM, PROJ, PROJ_END, SIGNAL }
+enum Ev { FX, ANIM, PROJ, PROJ_END, SIGNAL, ZONE, ZONE_END, TRAP, TRAP_SPRING, TRAP_END }
 
 static var _mute := 0
+## Identifiant de l'unité dont la visibilité conditionne les effets en cours d'enregistrement (0 : aucune).
+static var _gate := 0
 
 
 static func mute() -> void:
@@ -32,7 +38,40 @@ static func recording() -> bool:
 static func fx(fx_name: String, args: Array) -> void:
 	if not recording():
 		return
-	Net.world.push_event([Ev.FX, fx_name, encode_args(args)])
+	Net.world.push_event([Ev.FX, fx_name, encode_args(args), _gate])
+
+
+## Effet envoyé au seul pair `peer` (retour réservé au joueur d'un héros).
+static func fx_to_peer(peer: int, fx_name: String, args: Array) -> void:
+	if not recording():
+		return
+	Net.world.push_event([Ev.FX, fx_name, encode_args(args), 0], -1, peer)
+
+
+## Dessine les effets de `draw` seulement si cette instance voit `u` ; sur l'hôte en réseau, ils sont
+## de toute façon diffusés, avec la condition « visible », évaluée par chaque client selon sa vue.
+static func if_seen(u: Unit, draw: Callable) -> void:
+	if not is_instance_valid(u):
+		return
+	if not recording():
+		if not u.fog_hidden:
+			draw.call()
+		return
+	var outer := _gate
+	_gate = u.net_id
+	var root := Game.fx_root
+	var sink: Node3D = null
+	if u.fog_hidden:
+		# Caché pour l'hôte : on enregistre l'effet sans l'afficher (dessiné dans un noeud invisible).
+		sink = Node3D.new()
+		sink.visible = false
+		root.add_child(sink)
+		Game.fx_root = sink
+	draw.call()
+	Game.fx_root = root
+	if sink != null:
+		sink.queue_free()
+	_gate = outer
 
 
 ## Animation d'une unité (voir Unit.anim : durée -2 pour une canalisation, rôle vide pour l'arrêt).
@@ -54,6 +93,27 @@ static func projectile(p: Projectile) -> void:
 	if not recording():
 		return
 	Net.world.watch_projectile(p)
+
+
+## Zone au sol créée (Étendard de guerre…) : décrite à l'envoi suivant (le décor est posé après).
+static func zone(z: GroundZone) -> void:
+	if not recording():
+		return
+	Net.world.watch_zone(z)
+
+
+## Piège posé : annoncé à l'équipe qui l'a posé seulement.
+static func trap(t: Trap) -> void:
+	if not recording():
+		return
+	Net.world.watch_trap(t)
+
+
+## Piège déclenché : montré à tous ceux qui voient l'endroit (et toujours à l'équipe du piège).
+static func trap_spring(t: Trap) -> void:
+	if not recording():
+		return
+	Net.world.trap_sprung(t)
 
 
 ## Unités -> {"u": identifiant}, récursivement dans les tableaux.
@@ -90,8 +150,12 @@ static func decode_args(args: Array) -> Variant:
 	return out
 
 
-## Rejoue chez le client un effet reçu de l'hôte.
-static func replay_fx(fx_name: String, args: Array) -> void:
+## Rejoue chez le client un effet reçu de l'hôte (`gate` : unité qu'il faut voir, 0 sinon).
+static func replay_fx(fx_name: String, args: Array, gate := 0) -> void:
+	if gate != 0:
+		var g := Game.unit_by_id(gate)
+		if g == null or g.fog_hidden:
+			return
 	var decoded: Variant = decode_args(args)
 	if decoded == null:
 		return

@@ -128,6 +128,30 @@ static func sweep(origin: Vector3, dir: Vector3, reach: float, angle_deg: float,
 		NetEvents.unmute()
 
 
+## Projectile lancé en cloche (grenade de l'Ingénieur), visuel seulement.
+static func lob(from: Vector3, to: Vector3, duration: float, color := Color(0.25, 0.27, 0.22)) -> void:
+	NetEvents.fx("lob", [from, to, duration, color])
+	var g := MeshInstance3D.new()
+	g.mesh = Unit.sphere_mesh(0.22)
+	g.material_override = Unit.make_mat(color)
+	g.position = from
+	Game.fx_root.add_child(g)
+	var tw := g.create_tween()
+	tw.tween_method(func(t: float) -> void:
+		g.position = from.lerp(to, t) + Vector3(0, sin(t * PI) * 3.0, 0), 0.0, 1.0, duration)
+	tw.tween_callback(g.queue_free)
+
+
+## Saut d'une unité : son corps monte puis redescend (Bond du Barbare), visuel seulement.
+static func hop(u: Unit, height: float, duration: float) -> void:
+	NetEvents.fx("hop", [u, height, duration])
+	if u.body == null:
+		return
+	var tw := u.body.create_tween()
+	tw.tween_property(u.body, "position:y", height, duration * 0.49).set_ease(Tween.EASE_OUT)
+	tw.tween_property(u.body, "position:y", 0.0, duration * 0.51).set_ease(Tween.EASE_IN)
+
+
 ## Explosion au sol : éclat + anneau.
 static func explosion(pos: Vector3, radius: float, color: Color) -> void:
 	NetEvents.fx("explosion", [pos, radius, color])

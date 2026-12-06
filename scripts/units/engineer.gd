@@ -98,7 +98,7 @@ func _cast_ability(id: String, dir: Vector3, dist: float, _point: Vector3) -> bo
 			center.y = 0.0
 			var rad := spell_value("e", "radius")
 			Effects.telegraph(center, rad, SPARK, 0.5)
-			_lob(global_position + Vector3(0, 1.5, 0), center, 0.5)
+			Effects.lob(global_position + Vector3(0, 1.5, 0), center, 0.5)
 			get_tree().create_timer(0.5, false).timeout.connect(_explode.bind(center, e_damage(), rad))
 		"r":
 			anim("build", 0.6)
@@ -128,19 +128,6 @@ func _place_turret(pos: Vector3, heavy: bool) -> Turret:
 	Game.entity_root.add_child(t)
 	Effects.ring(pos, 2.0 if heavy else 1.4, SPARK, 0.4)
 	return t
-
-
-## Grenade lancée en cloche (visuel seulement).
-func _lob(from: Vector3, to: Vector3, duration: float) -> void:
-	var g := MeshInstance3D.new()
-	g.mesh = Unit.sphere_mesh(0.22)
-	g.material_override = Unit.make_mat(Color(0.25, 0.27, 0.22))
-	g.position = from
-	Game.fx_root.add_child(g)
-	var tw := g.create_tween()
-	tw.tween_method(func(t: float) -> void:
-		g.position = from.lerp(to, t) + Vector3(0, sin(t * PI) * 3.0, 0), 0.0, 1.0, duration)
-	tw.tween_callback(g.queue_free)
 
 
 func _explode(center: Vector3, dmg: float, rad: float) -> void:

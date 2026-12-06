@@ -189,6 +189,36 @@ func _right_click(screen_pos: Vector2) -> void:
 
 ## Unité sous le curseur : on teste toute la silhouette (du pied au sommet, sur sa largeur à
 ## l'écran), ce qui permet de cliquer n'importe où sur une tour ou un donjon.
+var _box_cache := {} ## Unit -> AABB monde du modèle (bâtiments immobiles)
+
+
+## Emprise 3D (monde) du modèle d'un bâtiment, rétrécie un peu pour coller à la silhouette.
+func _structure_box(u: Unit) -> AABB:
+	if _box_cache.has(u):
+		return _box_cache[u]
+	var box := AABB(u.global_position - Vector3(u.radius, 0, u.radius), Vector3(u.radius * 2.0, u.height, u.radius * 2.0))
+	var first := true
+	for n in u.body.find_children("*", "MeshInstance3D", true, false):
+		var mi := n as MeshInstance3D
+		if mi.mesh == null or not mi.is_visible_in_tree():
+			continue
+		var b := mi.global_transform * mi.mesh.get_aabb()
+		box = b if first else box.merge(b)
+		first = false
+	box = box.grow(-0.08 * minf(box.size.x, box.size.z))
+	_box_cache[u] = box
+	return box
+
+
+## Rectangle écran englobant une boîte 3D.
+func _screen_rect(cam: Camera3D, box: AABB) -> Rect2:
+	var r := Rect2()
+	for i in 8:
+		var p := cam.unproject_position(box.get_endpoint(i))
+		r = Rect2(p, Vector2.ZERO) if i == 0 else r.expand(p)
+	return r
+
+
 func pick_unit(screen_pos: Vector2) -> Unit:
 	var cam := Game.camera
 	if cam == null:
@@ -203,9 +233,17 @@ func pick_unit(screen_pos: Vector2) -> Unit:
 		var top := base + Vector3(0, u.height, 0)
 		if cam.is_position_behind(base) or cam.is_position_behind(top):
 			continue
+		var structure := u.kind == Unit.Kind.TOWER or u.kind == Unit.Kind.NEXUS
+		# Bâtiments : tout le modèle visible est survolable (le donjon est bien plus large
+		# que son axe), d'après le rectangle écran de son emprise 3D.
+		if structure and _screen_rect(cam, _structure_box(u)).has_point(screen_pos):
+			var score_in := 1.0 + screen_pos.distance_to(cam.unproject_position(base)) / 1000.0
+			if score_in < best_score:
+				best_score = score_in
+				best = u
+			continue
 		var a := cam.unproject_position(base)
 		var b := cam.unproject_position(top)
-		var structure := u.kind == Unit.Kind.TOWER or u.kind == Unit.Kind.NEXUS
 		var half_w := u.radius * (1.4 if structure else 1.8)
 		var px := cam.unproject_position(base + right * half_w).distance_to(a)
 		var tolerance := maxf(px, 16.0 if structure else 30.0)

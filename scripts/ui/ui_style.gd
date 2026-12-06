@@ -207,6 +207,38 @@ static func theme() -> Theme:
 	t.set_stylebox("panel", "TooltipPanel", flat_box(LEATHER_DEEP, GOLD_DARK, 10, 6))
 	t.set_color("font_color", "TooltipLabel", CREAM)
 
+	# Champs de saisie (nom du joueur, adresse IP, discussion) : alvéole de fer, filet de bronze.
+	var field := flat_box(Color(IRON_DEEP, 0.95), BRONZE, 12, 8)
+	field.shadow_size = 0
+	var field_focus := flat_box(Color(IRON_DEEP, 0.98), GOLD, 12, 8)
+	field_focus.shadow_size = 0
+	t.set_stylebox("normal", "LineEdit", field)
+	t.set_stylebox("focus", "LineEdit", field_focus)
+	t.set_stylebox("read_only", "LineEdit", field)
+	t.set_font("font", "LineEdit", body())
+	t.set_font_size("font_size", "LineEdit", 19)
+	t.set_color("font_color", "LineEdit", CREAM)
+	t.set_color("font_placeholder_color", "LineEdit", Color(MUTED, 0.55))
+	t.set_color("caret_color", "LineEdit", GOLD_LIGHT)
+	t.set_color("selection_color", "LineEdit", Color(GOLD, 0.3))
+	t.set_stylebox("normal", "RichTextLabel", StyleBoxEmpty.new())
+	t.set_font("normal_font", "RichTextLabel", body())
+	t.set_font("bold_font", "RichTextLabel", body_bold())
+	t.set_font("italics_font", "RichTextLabel", italic())
+	t.set_font_size("normal_font_size", "RichTextLabel", 17)
+	t.set_font_size("bold_font_size", "RichTextLabel", 17)
+	t.set_font_size("italics_font_size", "RichTextLabel", 16)
+	t.set_color("default_color", "RichTextLabel", CREAM)
+	var grabber := flat_box(BRONZE, GOLD_DARK, 0, 0)
+	grabber.shadow_size = 0
+	var track := flat_box(Color(IRON_DEEP, 0.6), Color(BRONZE, 0.4), 0, 0)
+	track.shadow_size = 0
+	for sb in ["VScrollBar"]:
+		t.set_stylebox("scroll", sb, track)
+		t.set_stylebox("grabber", sb, grabber)
+		t.set_stylebox("grabber_highlight", sb, grabber)
+		t.set_stylebox("grabber_pressed", sb, grabber)
+
 	t.set_color("font_color", "Label", CREAM)
 	t.set_color("font_outline_color", "Label", INK)
 	t.set_constant("outline_size", "Label", 4)

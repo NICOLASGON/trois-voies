@@ -28,6 +28,10 @@ var deaths := 0
 var assists := 0
 var cs := 0
 var respawn_left := 0.0
+## Dégâts infligés (bilan de fin de partie et tests) : à tous, aux héros, et par des sorts.
+var damage_dealt := 0.0
+var hero_damage_dealt := 0.0
+var spell_damage_dealt := 0.0
 var recall_left := 0.0
 var attack_moving := false
 var attack_move_goal := Vector3.ZERO
@@ -535,10 +539,19 @@ func add_xp(amount: float) -> void:
 
 func add_gold(amount: float, at: Variant = null) -> void:
 	gold += amount
-	if self == Game.local_hero and at != null:
+	if at != null:
+		owner_text(at, "+%d" % int(amount), Color(1.0, 0.85, 0.2))
+
+
+## Texte flottant réservé au joueur qui commande ce héros (or gagné, attribut choisi) : affiché ici
+## s'il s'agit du héros local, envoyé à son seul pair s'il est tenu par un client.
+func owner_text(at: Vector3, text: String, color: Color) -> void:
+	if self == Game.local_hero:
 		NetEvents.mute() # retour local au joueur, pas un effet de jeu
-		Effects.floating_text(at, "+%d" % int(amount), Color(1.0, 0.85, 0.2))
+		Effects.floating_text(at, text, color)
 		NetEvents.unmute()
+	elif controller_peer > 1:
+		NetEvents.fx_to_peer(controller_peer, "floating_text", [at, text, color])
 
 
 ## Croissance par niveau : la progression va jusqu'au niveau 25, mais un héros niveau 25 sans
@@ -716,8 +729,8 @@ func _modify_damage_dealt(victim: Unit, amount: float, dkind: DamageKind) -> flo
 		var structure := victim.kind == Kind.TOWER or victim.kind == Kind.NEXUS
 		if passives.has("crit") and not structure and randf() < float(passives.crit.chance):
 			amount *= float(passives.crit.mult)
-			if not victim.fog_hidden:
-				Effects.floating_text(victim.global_position + Vector3(0, victim.height * 0.3, 0), "Coup fatal !", Color(1.0, 0.5, 0.2))
+			NetEvents.if_seen(victim, func() -> void:
+				Effects.floating_text(victim.global_position + Vector3(0, victim.height * 0.3, 0), "Coup fatal !", Color(1.0, 0.5, 0.2)))
 	elif dkind == DamageKind.SPELL:
 		amount *= 1.0 + passive_value("spell_amp", "pct")
 	return amount
@@ -726,8 +739,8 @@ func _modify_damage_dealt(victim: Unit, amount: float, dkind: DamageKind) -> flo
 func _modify_damage_taken(amount: float, source: Unit, dkind: DamageKind) -> float:
 	if dkind == DamageKind.ATTACK:
 		if passives.has("evasion") and randf() < float(passives.evasion.chance):
-			if not fog_hidden:
-				Effects.floating_text(global_position + Vector3(0, height * 0.3, 0), "Esquive", Color(0.75, 1.0, 0.75))
+			NetEvents.if_seen(self, func() -> void:
+				Effects.floating_text(global_position + Vector3(0, height * 0.3, 0), "Esquive", Color(0.75, 1.0, 0.75)))
 			return 0.0
 		if passives.has("block"):
 			amount -= minf(float(passives.block.amount), amount * 0.5)
@@ -753,16 +766,16 @@ func _on_attack_hit(t: Unit, dealt: float) -> void:
 			_bash_ready_at = Game.time + float(bash.cooldown)
 			t.apply_stun(float(bash.stun))
 			t.take_damage(float(bash.damage), self)
-			if not t.fog_hidden:
-				Effects.burst(t.global_position + Vector3(0, t.height * 0.7, 0), Color(1.0, 0.85, 0.4), 1.4)
+			NetEvents.if_seen(t, func() -> void:
+				Effects.burst(t.global_position + Vector3(0, t.height * 0.7, 0), Color(1.0, 0.85, 0.4), 1.4))
 	if passives.has("flurry"):
 		_flurry_count += 1
 		if _flurry_count >= int(passives.flurry.every):
 			_flurry_count = 0
 			if not t.dead:
 				t.take_damage(get_attack_damage() * float(passives.flurry.pct), self)
-				if not t.fog_hidden:
-					Effects.burst(t.global_position + Vector3(0, t.height * 0.6, 0), Color(0.6, 1.0, 0.6), 0.9)
+				NetEvents.if_seen(t, func() -> void:
+					Effects.burst(t.global_position + Vector3(0, t.height * 0.6, 0), Color(0.6, 1.0, 0.6), 0.9))
 	if passives.has("cleave") and not ranged:
 		var cleave: Dictionary = passives.cleave
 		var splash := get_attack_damage() * float(cleave.pct)
@@ -770,8 +783,9 @@ func _on_attack_hit(t: Unit, dealt: float) -> void:
 			return u != t and ability_can_hit(u))
 		for u in others:
 			u.take_damage(splash, self)
-		if not others.is_empty() and not t.fog_hidden:
-			Effects.ring(t.global_position, float(cleave.radius), Color(1.0, 0.45, 0.3, 0.7), 0.25)
+		if not others.is_empty():
+			NetEvents.if_seen(t, func() -> void:
+				Effects.ring(t.global_position, float(cleave.radius), Color(1.0, 0.45, 0.3, 0.7), 0.25))
 	damage_kind = DamageKind.SPELL
 
 
@@ -801,10 +815,7 @@ func use_item(slot: int, point: Vector3) -> bool:
 		"toggle":
 			it.mode = (int(it.mode) + 1) % Items.ATTRS.size()
 			_refresh_items()
-			if self == Game.local_hero:
-				NetEvents.mute()
-				Effects.floating_text(global_position, String(Items.ATTR_NAMES[Items.ATTRS[it.mode]]), Color(1.0, 0.9, 0.6))
-				NetEvents.unmute()
+			owner_text(global_position, String(Items.ATTR_NAMES[Items.ATTRS[it.mode]]), Color(1.0, 0.9, 0.6))
 			return true
 		"frenzy":
 			var d := float(a.duration)
@@ -818,9 +829,9 @@ func use_item(slot: int, point: Vector3) -> bool:
 				if h.team == team and not h.dead and flat_distance(h) <= float(a.radius):
 					var amount := float(a.heal) + h.max_hp * float(a.heal_pct)
 					h.heal(amount)
-					if not h.fog_hidden:
+					NetEvents.if_seen(h, func() -> void:
 						Effects.blessing(h.global_position)
-						Effects.floating_text(h.global_position, "+%d" % int(amount), Color(0.5, 1.0, 0.5))
+						Effects.floating_text(h.global_position, "+%d" % int(amount), Color(0.5, 1.0, 0.5)))
 		"snare":
 			var victim := _snare_target(point, float(a.range))
 			if victim == null:
@@ -960,12 +971,22 @@ func _finish_recall() -> void:
 	if _recall_fx != null:
 		_recall_fx.complete()
 		_recall_fx = null
-	TeleportFx.recall_depart(global_position, team_c, not fog_hidden)
+	var from := global_position
+	NetEvents.if_seen(self, func() -> void: TeleportFx.recall_depart(from, team_c, true))
 	global_position = Game.spawn_point(team)
 	# Un ennemi reste caché à l'arrivée tant que le brouillard n'a pas été recalculé (présentation).
 	if team != Game.local_team:
 		set_fog_hidden(true)
 	TeleportFx.recall_arrive(self, team_c)
+
+
+## Comptes des dégâts infligés à `victim` (appelé par Unit.take_damage).
+func note_damage_dealt(victim: Unit, dmg: float) -> void:
+	damage_dealt += dmg
+	if victim.kind == Kind.HERO:
+		hero_damage_dealt += dmg
+	if damage_kind == DamageKind.SPELL:
+		spell_damage_dealt += dmg
 
 
 func _on_damaged(_amount: float, source: Node) -> void:

@@ -53,13 +53,15 @@ func setup(hero: Hero, is_heavy: bool, hp_max: float, ad: float, life: float) ->
 
 func _physics_process(delta: float) -> void:
 	super._physics_process(delta)
-	if dead or not simulated:
+	if dead:
 		return
-	lifetime -= delta
-	if lifetime <= 0.0:
-		expire()
-		return
-	if _head != null and is_valid_target(target):
+	if simulated:
+		lifetime -= delta
+		if lifetime <= 0.0:
+			expire()
+			return
+	# Chez un client, la cible vient de l'instantané (drapeau F_TARGET).
+	if _head != null and is_instance_valid(target) and not target.dead:
 		var d := target.global_position - global_position
 		_head.rotation.y = lerp_angle(_head.rotation.y, atan2(d.x, d.z), minf(1.0, delta * 12.0))
 

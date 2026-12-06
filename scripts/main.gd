@@ -19,6 +19,12 @@ extends Node3D
 ##   --hero=id / --enemy=id     héros du joueur / de l'IA (archer, mage, barbarian, hunter, soldier, engineer ;
 ##                              sans --hero, un écran de choix s'affiche ; sans --enemy, adversaire au hasard)
 ##   --host, --join=ip, --name=nom, --windowed, --dedicated   partie en réseau local (voir net/net.gd)
+##   --host --lobby             ouvre le salon (v3) au lieu de lancer la partie
+##   --open=menu|join|host      ouvre le menu principal (ou sa page Rejoindre / Héberger)
+##
+## Sans argument qui désigne une partie, le menu principal s'affiche (Solo, Héberger, Rejoindre,
+## Quitter). Le passage du salon à la partie (et le retour) recharge cette scène : Net.phase dit
+## alors quoi construire (salon, ou partie décrite par Net.pending_setup).
 
 const WAVE_INTERVAL := 30.0
 const FIRST_WAVE := 8.0
@@ -65,10 +71,15 @@ var _ui_opened := false
 var setup := {}
 var net_world: NetWorld = null
 var _net_smoke: Node = null
+var spell_test := false ## --net-spell-test : essai des sorts en réseau (voir NetSpellTest)
+var cli_host := false ## partie hébergée par --host (sans salon), lancée aussitôt
+var lobby_ui: Lobby = null
+var loading_ui: LoadingScreen = null
 
 
 func _ready() -> void:
 	Game.reset()
+	Net.reloading = false
 	# Matériaux des modèles importés rendus mats dès leur ajout à la scène (voir _matte_imported).
 	if not get_tree().node_added.is_connected(_matte_imported):
 		get_tree().node_added.connect(_matte_imported)
@@ -78,10 +89,43 @@ func _ready() -> void:
 	_setup_window()
 	if Net.loopback:
 		Net.loopback_self_test()
-	if Net.join_address != "":
+	# Retour du salon ou départ d'une partie lancée depuis le salon (scène rechargée).
+	if Net.phase == Net.Phase.LOADING and not Net.pending_setup.is_empty():
+		_run_lobby_game()
+		return
+	if Net.phase == Net.Phase.LOBBY:
+		_show_lobby()
+		return
+	# Arguments réseau de la ligne de commande : pris en compte au premier lancement seulement
+	# (après un retour au menu, ils ne relancent rien).
+	var first := not Net.cli_used
+	Net.cli_used = true
+	cli_host = first and Net.want_host
+	if first and Net.join_address != "":
 		_run_client()
 		return
-	var no_player := Net.dedicated or (Net.want_host and DisplayServer.get_name() == "headless")
+	if cli_host and Net.want_lobby:
+		if Net.host_lobby(team_size, Net.fill_bots) != OK:
+			push_error("[net] " + Net.last_error)
+			get_tree().quit(2)
+			return
+		_show_lobby()
+		return
+	var no_player := Net.dedicated or (cli_host and DisplayServer.get_name() == "headless")
+	var menu_page := open_ui if open_ui in ["menu", "join", "host"] else ""
+	var skip_menu := cli_host or no_player or player_hero_id != "" or Game.autotest or screenshot_path != "" \
+		or (open_ui != "" and menu_page == "") or Net.solo_again
+	Net.solo_again = false
+	if not skip_menu or menu_page != "":
+		var menu := MainMenu.new()
+		add_child(menu)
+		if menu_page in ["join", "host"]:
+			menu.open_page(menu_page)
+		menu.lobby_entered.connect(_show_lobby)
+		Net.connected.connect(_join_running_game, CONNECT_ONE_SHOT)
+		await menu.solo_chosen
+		if Net.connected.is_connected(_join_running_game):
+			Net.connected.disconnect(_join_running_game)
 	if (player_hero_id == "" and not Game.autotest and screenshot_path == "" and not no_player) or open_ui == "select":
 		var select := HeroSelect.new()
 		add_child(select)
@@ -99,10 +143,10 @@ func _ready() -> void:
 	Game.time = 0.0
 	_build_world(true)
 	_spawn_heroes()
-	if Net.want_host:
+	if cli_host:
 		_start_host()
 	_build_presentation(player)
-	if Game.autotest or Net.dedicated or (Net.want_host and DisplayServer.get_name() == "headless"):
+	if Game.autotest or Net.dedicated or (cli_host and DisplayServer.get_name() == "headless"):
 		# En test automatique (ou sur un hôte sans joueur), le héros du joueur est piloté par l'IA.
 		var bot := BotController.new()
 		bot.name = "Bot"
@@ -119,6 +163,13 @@ func _ready() -> void:
 		print("[autotest] démarrage, durée simulée : %d s" % autotest_end)
 	if Game.autotest:
 		print("[autotest] %s (bleu) contre %s (rouge)" % [player.display_name, enemy_hero.display_name])
+	if spell_test and net_world != null:
+		var st := NetSpellTest.new()
+		st.name = "NetSpellTest"
+		st.host_side = true
+		add_child(st)
+		net_world.spell_test = st
+		st.setup_dummy(player)
 	TeleportFx.setup_demo(self, player) # --demo-recall / --demo-blink (captures de test)
 	_apply_debug_kit()
 	started = true
@@ -186,7 +237,7 @@ func _build_presentation(local: Hero) -> void:
 ## et adversaires tirés au hasard parmi les héros pas encore pris dans leur équipe.
 func _solo_setup() -> Dictionary:
 	var slots: Array[Dictionary] = []
-	var me_name := Net.player_name if Net.want_host else ""
+	var me_name := Net.player_name if cli_host else ""
 	slots.append({"team": Game.BLUE, "lane": "mid", "hero_id": player_hero_id, "peer_id": 1, "name": me_name, "bot": false})
 	slots.append({"team": Game.RED, "lane": "mid", "hero_id": enemy_hero_id, "peer_id": 0,
 		"name": Game.bot_hero_name(enemy_hero_id, Game.RED, Game.BLUE), "bot": true})
@@ -215,18 +266,35 @@ func _start_host() -> void:
 		Game.announcement.emit("Impossible d'héberger : port %d occupé" % Net.port, Color(1, 0.5, 0.4))
 
 
-## Client : connexion, poignée de main, carte, puis attente de son héros (créé par l'hôte).
+## Client (--join) : connexion et poignée de main ; l'hôte répond par son salon (v3) ou, pour une
+## partie lancée en ligne de commande, par la place d'un bot (v1).
 func _run_client() -> void:
 	Game.autotest = false
 	Engine.time_scale = 1.0
-	if OS.get_cmdline_user_args().has("--net-smoke") or Net.net_bot:
+	Net.connection_failed.connect(_on_connection_failed)
+	Net.lobby_joined.connect(_show_lobby, CONNECT_ONE_SHOT)
+	Net.connected.connect(_join_running_game, CONNECT_ONE_SHOT)
+	if Net.start_client() != OK:
+		return
+
+
+func _add_test_drivers() -> void:
+	if spell_test:
+		var st := NetSpellTest.new()
+		st.name = "NetSpellTest"
+		add_child(st)
+	elif OS.get_cmdline_user_args().has("--net-smoke") or Net.net_bot:
 		_net_smoke = NetSmokeDriver.new()
 		_net_smoke.name = "NetSmoke"
 		add_child(_net_smoke)
-	Net.connection_failed.connect(_on_connection_failed)
-	if Net.start_client() != OK:
-		return
-	var welcome: Dictionary = await Net.connected
+
+
+## Partie en cours lancée en ligne de commande : carte, puis attente de son héros (créé par l'hôte).
+func _join_running_game(welcome: Dictionary) -> void:
+	for c in get_children():
+		if c is MainMenu:
+			c.queue_free()
+	_add_test_drivers()
 	team_size = int(welcome.team_size)
 	setup = {"team_size": team_size, "map_seed": int(welcome.map_seed), "slots": []}
 	Game.local_team = int(welcome.team)
@@ -243,18 +311,81 @@ func _run_client() -> void:
 	var h: Hero = await net_world.local_hero_spawned
 	player = h
 	_build_presentation(h)
-	if Net.net_bot:
+	if Net.net_bot or spell_test:
 		camera_rig.locked = true # test piloté : la caméra suit le héros
 	print("[net] partie rejointe : %s (équipe %s)" % [h.display_name, Game.TEAM_NAMES[h.team]])
 	started = true
+
+
+## Salon (v3) : écran du salon ; la partie part de Net.begin_game (rechargement de la scène).
+func _show_lobby() -> void:
+	if lobby_ui != null:
+		return
+	lobby_ui = Lobby.new()
+	add_child(lobby_ui)
+
+
+## Partie lancée depuis le salon : écran de chargement, carte, héros décrits par Net.pending_setup ;
+## l'hôte attend que chaque client ait construit sa carte avant de lancer le temps de jeu.
+func _run_lobby_game() -> void:
+	setup = Net.pending_setup
+	team_size = int(setup.team_size)
+	Game.autotest = false
+	Engine.time_scale = 1.0
+	loading_ui = LoadingScreen.new(setup)
+	add_child(loading_ui)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	Game.time = 0.0
+	if Net.is_host_online():
+		_build_world(true)
+		_spawn_heroes()
+		net_world = NetWorld.new()
+		net_world.name = "NetWorld"
+		net_world.team_size = team_size
+		add_child(net_world)
+		for h in Game.heroes:
+			if h.controller_peer > 1 and Net.peers.has(h.controller_peer):
+				Net.peers[h.controller_peer].hero = h.net_id
+		if player == null:
+			player = Game.heroes[0]
+		if DisplayServer.get_name() == "headless" or Net.dedicated:
+			# hôte sans écran : son héros est confié à l'IA
+			var bot := BotController.new()
+			bot.name = "Bot"
+			bot.hero = player
+			player.add_child(bot)
+			player.set_controller(0)
+		_build_presentation(player)
+		started = true
+		loading_ui.set_step("En attente des autres joueurs…")
+		Net.host_loaded()
+	else:
+		for sl: Dictionary in setup.slots:
+			if int(sl.peer_id) == Net.local_peer_id():
+				Game.local_team = int(sl.team)
+		net_world = NetWorld.new()
+		net_world.name = "NetWorld"
+		net_world.team_size = team_size
+		add_child(net_world)
+		_build_world(false)
+		loading_ui.set_step("En attente des autres joueurs…")
+		Net._c_ready.rpc_id(1)
+		var h: Hero = await net_world.local_hero_spawned
+		player = h
+		_build_presentation(h)
+		started = true
+	print("[lobby] partie rejointe : %s (%s, équipe %s)" % [player.display_name, player.hero_id, Game.TEAM_NAMES[player.team]])
 
 
 func _on_connection_failed(reason: String) -> void:
 	print("[net] ", reason)
 	if hud != null:
 		Game.announcement.emit(reason, Color(1, 0.5, 0.4))
-	if DisplayServer.get_name() == "headless" or not started:
-		get_tree().create_timer(1.0, true, false, true).timeout.connect(func() -> void: get_tree().quit(2))
+	if DisplayServer.get_name() == "headless":
+		get_tree().create_timer(1.0, true, false, true).timeout.connect(get_tree().quit.bind(2))
+	elif not started and not Net.reloading:
+		Net.go_to_menu() # le menu principal affiche le motif (Net.last_error)
 
 
 ## --level, --items, --gold : équipe le héros du joueur pour les captures de test.
@@ -344,6 +475,8 @@ func _parse_args() -> void:
 			debug_shop = a.get_slice("=", 1)
 		elif a.begins_with("--use-item="):
 			debug_use_item = a.get_slice("=", 1).to_int()
+		elif a == "--net-spell-test":
+			spell_test = true
 	if Game.autotest and (Net.want_host or Net.join_address != ""):
 		push_warning("--autotest est ignoré en réseau (pas d'accélération du temps)")
 		Game.autotest = false
@@ -499,7 +632,8 @@ func _matte_imported(node: Node) -> void:
 func _exit_tree() -> void:
 	if Game.autotest and Net.loopback:
 		print(Net.loopback_report())
-	Net.shutdown()
+	if not Net.reloading:
+		Net.shutdown()
 	Cursors.release()
 	MapBuilder.release()
 
@@ -584,13 +718,19 @@ func _make_camp(pos: Vector3, types: Array, first_spawn: float, delay: float) ->
 ## Crée les héros décrits par les places de `setup` (la première est le joueur de cette instance).
 func _spawn_heroes() -> void:
 	var slots: Array = setup.slots
+	var my_team := Game.BLUE
+	for sl: Dictionary in slots:
+		if int(sl.peer_id) == Net.local_peer_id():
+			my_team = int(sl.team)
 	for k in slots.size():
 		var slot: Dictionary = slots[k]
 		var h := Game.create_hero(String(slot.hero_id))
 		h.team = int(slot.team)
 		h.lane = String(slot.lane)
 		h.set_controller(int(slot.peer_id))
-		if String(slot.name) != "":
+		if bool(slot.bot):
+			h.display_name = Game.bot_hero_name(h.hero_id, h.team, my_team)
+		elif String(slot.name) != "":
 			h.display_name = String(slot.name)
 		if h.team == Game.RED:
 			h.color = Color(0.9, 0.35, 0.3)
@@ -609,7 +749,7 @@ func _spawn_heroes() -> void:
 
 
 func _physics_process(_delta: float) -> void:
-	if not started or Net.is_client():
+	if not started or Net.is_client() or spell_test:
 		return
 	if Game.time >= next_wave:
 		next_wave += WAVE_INTERVAL

@@ -1,0 +1,497 @@
+class_name NetLobby
+extends Node
+## Salon d'avant-partie, discussion, ping et vote d'abandon (enfant « Lobby » du singleton Net,
+## même chemin chez l'hôte et chez les clients : /root/Net/Lobby).
+##
+## L'hôte fait autorité : il tient la liste des joueurs (pair, nom, équipe, héros, voie, prêt),
+## applique les demandes des clients (changer d'équipe, de héros, de voie, se dire prêt) et renvoie
+## l'état complet à tous après chaque changement. Règles : au plus `team_size` joueurs par équipe,
+## pas deux fois le même héros dans une équipe, lancement seulement quand tous sont prêts.
+## Au lancement, il construit la description de la partie (GameSetup : places des humains, puis
+## bots en renfort si `fill_bots`), l'envoie à tous et chacun recharge la scène (voir Net.begin_game).
+
+signal changed
+signal chat_received(sender: String, team: int, text: String)
+signal vote_changed(state: Dictionary)
+
+## Ordre des voies des places d'une équipe (comme main.gd en solo).
+const LANE_ORDER: Array[String] = ["mid", "top", "bot", "bot", "top"]
+const LANES: Array[String] = ["top", "mid", "bot"]
+const LANE_NAMES := {"top": "haut", "mid": "milieu", "bot": "bas"}
+const CHAT_MAX := 140
+const CHAT_INTERVAL := 0.4 ## s entre deux messages d'un même joueur
+const VOTE_TIME := 30.0
+
+var team_size := 2
+var fill_bots := true
+var host_name := ""
+## Joueurs dans l'ordre d'arrivée : {peer, name, team, hero, lane, ready}.
+var players: Array = []
+## Aller-retour mesuré par l'hôte, par pair (ms).
+var pings := {}
+## Messages reçus (pour l'affichage) : [nom, équipe, texte].
+var chat_log: Array = []
+var _chat_times := {}
+var _ping_timer := 0.0
+## Hôte : votes d'abandon ouverts, par équipe : {team, until, yes: [pairs], no: [pairs], by}.
+var _votes := {}
+## Dernier état de vote reçu pour l'équipe de ce joueur ({} : aucun vote).
+var vote := {}
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+
+
+# =====================================================================================
+# Hôte
+# =====================================================================================
+
+## Ouvre le salon (l'hôte y figure, sauf --dedicated).
+func open(size: int, bots: bool, pname: String) -> void:
+	team_size = clampi(size, 1, 5)
+	fill_bots = bots
+	host_name = pname
+	players.clear()
+	pings.clear()
+	chat_log.clear()
+	if not Net.dedicated:
+		players.append(_new_player(1, pname, Game.BLUE))
+	changed.emit()
+
+
+func _new_player(peer: int, pname: String, team: int) -> Dictionary:
+	return {"peer": peer, "name": pname, "team": team, "hero": "", "lane": _free_lane(team), "ready": false}
+
+
+func capacity() -> int:
+	return team_size * 2
+
+
+func is_full() -> bool:
+	return players.size() >= capacity()
+
+
+## Un client arrive dans le salon. Renvoie un motif de refus, ou "".
+func add_peer(peer: int, pname: String) -> String:
+	if is_full():
+		return "Partie pleine"
+	var team := Game.BLUE if count(Game.BLUE) <= count(Game.RED) else Game.RED
+	if count(team) >= team_size:
+		team = 1 - team
+	players.append(_new_player(peer, _unique_name(pname), team))
+	_broadcast()
+	_system_message("%s rejoint le salon" % String(player(peer).name))
+	return ""
+
+
+func remove_peer(peer: int) -> void:
+	var p := player(peer)
+	if p.is_empty():
+		return
+	players.erase(p)
+	pings.erase(peer)
+	_system_message("%s a quitté le salon" % String(p.name))
+	_broadcast()
+
+
+func _unique_name(pname: String) -> String:
+	pname = pname.strip_edges().left(24)
+	if pname == "":
+		pname = "Joueur"
+	var base := pname
+	var k := 2
+	while not _player_named(pname).is_empty():
+		pname = "%s %d" % [base, k]
+		k += 1
+	return pname
+
+
+func _player_named(pname: String) -> Dictionary:
+	for p: Dictionary in players:
+		if String(p.name) == pname:
+			return p
+	return {}
+
+
+func player(peer: int) -> Dictionary:
+	for p: Dictionary in players:
+		if int(p.peer) == peer:
+			return p
+	return {}
+
+
+func count(team: int) -> int:
+	var n := 0
+	for p: Dictionary in players:
+		if int(p.team) == team:
+			n += 1
+	return n
+
+
+## Joueurs d'une équipe, dans l'ordre d'arrivée.
+func team_players(team: int) -> Array:
+	var out := []
+	for p: Dictionary in players:
+		if int(p.team) == team:
+			out.append(p)
+	return out
+
+
+## Héros déjà pris dans l'équipe `team` (par un autre que `except_peer`) -> nom du joueur.
+func taken_heroes(team: int, except_peer := 0) -> Dictionary:
+	var out := {}
+	for p: Dictionary in players:
+		if int(p.team) == team and int(p.peer) != except_peer and String(p.hero) != "":
+			out[String(p.hero)] = String(p.name)
+	return out
+
+
+func _free_lane(team: int) -> String:
+	var free := bot_lanes(team)
+	return free[0] if not free.is_empty() else "mid"
+
+
+## Voies laissées aux bots d'une équipe : celles du format (milieu, haut, bas, bas, haut) que les
+## humains n'occupent pas, dans cet ordre.
+func bot_lanes(team: int, size := -1) -> Array[String]:
+	var free: Array[String] = []
+	free.assign(LANE_ORDER.slice(0, team_size if size < 0 else size))
+	var extra := 0
+	for p: Dictionary in team_players(team):
+		var k := free.find(String(p.lane))
+		if k >= 0:
+			free.remove_at(k)
+		else:
+			extra += 1 # voie déjà pleine : un bot de moins quelque part
+	for i in extra:
+		if not free.is_empty():
+			free.pop_back()
+	return free
+
+
+func state() -> Dictionary:
+	return {"host": host_name, "team_size": team_size, "fill_bots": fill_bots, "players": players, "pings": pings}
+
+
+func _broadcast() -> void:
+	if Net.mode == Net.Mode.HOST:
+		_s_state.rpc(state())
+	changed.emit()
+
+
+## Hôte -> clients : état complet du salon.
+@rpc("authority", "call_remote", "reliable", 0)
+func _s_state(st: Dictionary) -> void:
+	apply_state(st)
+
+
+func apply_state(st: Dictionary) -> void:
+	host_name = String(st.get("host", ""))
+	team_size = int(st.get("team_size", 2))
+	fill_bots = bool(st.get("fill_bots", true))
+	players = st.get("players", [])
+	pings = st.get("pings", {})
+	changed.emit()
+
+
+## Demande du joueur de cette instance : appliquée ici sur l'hôte, envoyée à l'hôte sinon.
+## Actions : "hero" (identifiant), "team", "lane", "ready" (booléen), "settings" ([format, bots], hôte).
+func action(act: String, value: Variant = null) -> void:
+	if Net.mode == Net.Mode.CLIENT:
+		_c_action.rpc_id(1, act, value)
+	else:
+		_apply(1, act, value)
+
+
+@rpc("any_peer", "call_remote", "reliable", 0)
+func _c_action(act: String, value: Variant) -> void:
+	if Net.mode == Net.Mode.HOST and Net.phase == Net.Phase.LOBBY:
+		_apply(multiplayer.get_remote_sender_id(), act, value)
+
+
+func _apply(peer: int, act: String, value: Variant) -> void:
+	var p := player(peer)
+	if p.is_empty() and act != "settings":
+		return
+	match act:
+		"hero":
+			var id := String(value)
+			if Game.hero_info(id).id != id or taken_heroes(int(p.team), peer).has(id):
+				return
+			p.hero = id
+			p.ready = false
+		"team":
+			var t := 1 - int(p.team)
+			if count(t) >= team_size:
+				return
+			if taken_heroes(t).has(String(p.hero)):
+				p.hero = ""
+			p.lane = _free_lane(t)
+			p.team = t
+			p.ready = false
+			print("[lobby] %s passe dans l'équipe %s" % [p.name, Game.TEAM_NAMES[t]])
+			_system_message("%s passe dans l'équipe %s" % [p.name, String(Game.TEAM_NAMES[t]).to_lower()])
+		"lane":
+			var k := LANES.find(String(p.lane))
+			p.lane = LANES[(k + 1) % LANES.size()]
+		"ready":
+			p.ready = bool(value) and String(p.hero) != ""
+		"settings":
+			if peer != 1:
+				return
+			var size := clampi(int(value[0]), 1, 5)
+			if count(Game.BLUE) > size or count(Game.RED) > size:
+				return
+			team_size = size
+			fill_bots = bool(value[1])
+			for q: Dictionary in players:
+				q.ready = false
+		_:
+			return
+	_broadcast()
+
+
+## Motif qui empêche de lancer la partie, ou "".
+func launch_blocker() -> String:
+	if players.is_empty():
+		return "Aucun joueur"
+	var not_ready := 0
+	for p: Dictionary in players:
+		if not bool(p.ready) or String(p.hero) == "":
+			not_ready += 1
+	if not_ready > 0:
+		return "%d joueur%s pas encore prêt%s" % [not_ready, "s" if not_ready > 1 else "", "s" if not_ready > 1 else ""]
+	if not fill_bots and (count(Game.BLUE) == 0 or count(Game.RED) == 0):
+		return "Une équipe est vide (bots en renfort désactivés)"
+	return ""
+
+
+## Description de la partie : les humains de chaque équipe, puis des bots jusqu'au format choisi.
+func build_setup() -> Dictionary:
+	var slots: Array = []
+	var size := team_size
+	if not fill_bots:
+		size = maxi(count(Game.BLUE), count(Game.RED))
+	for team in [Game.BLUE, Game.RED]:
+		var used: Array[String] = []
+		var humans := team_players(team)
+		for p: Dictionary in humans:
+			used.append(String(p.hero))
+			slots.append({"team": team, "lane": String(p.lane), "hero_id": String(p.hero), "peer_id": int(p.peer),
+				"name": String(p.name), "bot": false})
+		if fill_bots:
+			var lanes := bot_lanes(team, size)
+			for i in range(humans.size(), size):
+				var pool: Array[String] = []
+				for info in Game.HEROES:
+					if not used.has(String(info.id)):
+						pool.append(String(info.id))
+				var id: String = pool[randi() % pool.size()] if not pool.is_empty() else Game.random_hero_id()
+				used.append(id)
+				slots.append({"team": team, "lane": lanes[i - humans.size()] if i - humans.size() < lanes.size() else LANE_ORDER[i], "hero_id": id, "peer_id": 0,
+					"name": Game.bot_hero_name(id, team, Game.BLUE), "bot": true})
+	return {"team_size": size, "map_seed": randi() % 1000000 + 1, "slots": slots, "from_lobby": true}
+
+
+## Retour au salon après une partie : personne n'est plus prêt.
+func reset_ready() -> void:
+	for p: Dictionary in players:
+		p.ready = false
+	_votes.clear()
+	vote = {}
+
+
+# =====================================================================================
+# Ping
+# =====================================================================================
+
+func _process(delta: float) -> void:
+	if Net.mode != Net.Mode.HOST:
+		return
+	_ping_timer -= delta
+	if _ping_timer <= 0.0:
+		_ping_timer = 1.0
+		_measure_pings()
+	if not _votes.is_empty():
+		_tick_votes()
+
+
+func _measure_pings() -> void:
+	var mp := multiplayer.multiplayer_peer as ENetMultiplayerPeer
+	if mp == null:
+		return
+	pings[1] = 0
+	for id in multiplayer.get_peers():
+		var pp := mp.get_peer(id)
+		if pp != null:
+			pings[id] = int(pp.get_statistic(ENetPacketPeer.PEER_ROUND_TRIP_TIME))
+	_s_pings.rpc(pings)
+	changed.emit()
+
+
+@rpc("authority", "call_remote", "unreliable_ordered", 1)
+func _s_pings(p: Dictionary) -> void:
+	pings = p
+	changed.emit()
+
+
+## Aller-retour du joueur de cette instance vers l'hôte (ms ; 0 sur l'hôte, -1 inconnu).
+func my_ping() -> int:
+	if Net.mode == Net.Mode.HOST:
+		return 0
+	return int(pings.get(Net.local_peer_id(), -1))
+
+
+# =====================================================================================
+# Discussion
+# =====================================================================================
+
+## Envoie un message à tous (salon ou partie).
+func send_chat(text: String) -> void:
+	text = text.strip_edges().left(CHAT_MAX)
+	if text == "":
+		return
+	if Net.mode == Net.Mode.CLIENT:
+		_c_chat.rpc_id(1, text)
+	elif Net.mode == Net.Mode.HOST:
+		_relay(1, text)
+	else:
+		_receive_chat(Net.player_name, Game.local_team, text)
+
+
+@rpc("any_peer", "call_remote", "reliable", 2)
+func _c_chat(text: String) -> void:
+	if Net.mode == Net.Mode.HOST:
+		_relay(multiplayer.get_remote_sender_id(), text)
+
+
+func _relay(peer: int, text: String) -> void:
+	text = text.strip_edges().left(CHAT_MAX)
+	var now := Time.get_ticks_msec() / 1000.0
+	if text == "" or now - float(_chat_times.get(peer, -10.0)) < CHAT_INTERVAL:
+		return
+	_chat_times[peer] = now
+	var sender := _sender_of(peer)
+	_s_chat.rpc(String(sender[0]), int(sender[1]), text)
+	_receive_chat(String(sender[0]), int(sender[1]), text)
+
+
+## Nom et équipe d'un pair : héros en partie, sinon place au salon.
+func _sender_of(peer: int) -> Array:
+	for h in Game.heroes:
+		if is_instance_valid(h) and h.controller_peer == peer and h.is_human():
+			return [h.display_name, h.team]
+	var p := player(peer)
+	if not p.is_empty():
+		return [String(p.name), int(p.team)]
+	return [String(Net.peers.get(peer, {}).get("name", "?")), -1]
+
+
+@rpc("authority", "call_remote", "reliable", 2)
+func _s_chat(sender: String, team: int, text: String) -> void:
+	_receive_chat(sender, team, text)
+
+
+func _receive_chat(sender: String, team: int, text: String) -> void:
+	chat_log.append([sender, team, text])
+	if chat_log.size() > 60:
+		chat_log.pop_front()
+	print("[chat] %s : %s" % [sender if sender != "" else "*", text])
+	chat_received.emit(sender, team, text)
+
+
+## Message du salon (arrivée, départ), sans auteur.
+func _system_message(text: String) -> void:
+	if Net.mode == Net.Mode.HOST:
+		_s_chat.rpc("", -1, text)
+	_receive_chat("", -1, text)
+
+
+# =====================================================================================
+# Vote d'abandon (décision 7 du plan)
+# =====================================================================================
+
+## Vote du joueur de cette instance (ouvre le vote s'il n'y en a pas pour son équipe).
+func vote_surrender(yes: bool) -> void:
+	if Net.mode == Net.Mode.CLIENT:
+		_c_vote.rpc_id(1, yes)
+	elif Net.mode == Net.Mode.HOST:
+		_on_vote(1, yes)
+
+
+@rpc("any_peer", "call_remote", "reliable", 0)
+func _c_vote(yes: bool) -> void:
+	if Net.mode == Net.Mode.HOST:
+		_on_vote(multiplayer.get_remote_sender_id(), yes)
+
+
+## Pairs humains d'une équipe en partie (l'hôte compte pour 1).
+func _team_humans(team: int) -> Array[int]:
+	var out: Array[int] = []
+	for h in Game.heroes:
+		if h.team == team and h.is_human():
+			out.append(h.controller_peer)
+	return out
+
+
+func _on_vote(peer: int, yes: bool) -> void:
+	if Game.ended:
+		return
+	var hero: Hero = null
+	for h in Game.heroes:
+		if h.controller_peer == peer:
+			hero = h
+	if hero == null:
+		return
+	var team := hero.team
+	if not _votes.has(team):
+		if not yes:
+			return
+		_votes[team] = {"team": team, "until": Game.time + VOTE_TIME, "yes": [], "no": [], "by": hero.display_name}
+	var v: Dictionary = _votes[team]
+	v.yes.erase(peer)
+	v.no.erase(peer)
+	(v.yes if yes else v.no).append(peer)
+	_tick_votes()
+
+
+## Bilan des votes ouverts : abandon à la majorité des humains de l'équipe, rejet sinon (ou au bout de 30 s).
+func _tick_votes() -> void:
+	for team in _votes.keys():
+		var v: Dictionary = _votes[team]
+		var humans := _team_humans(team)
+		var needed := humans.size() / 2 + 1
+		var outcome := ""
+		if v.yes.size() >= needed:
+			outcome = "yes"
+		elif v.no.size() > humans.size() - needed or Game.time >= float(v.until):
+			outcome = "no"
+		var st := {"team": team, "yes": v.yes.size(), "no": v.no.size(), "needed": needed, "humans": humans.size(),
+			"left": maxf(float(v.until) - Game.time, 0.0), "by": v.by, "voters": v.yes + v.no, "outcome": outcome}
+		if outcome != "" or not v.get("sent", false) or int(v.get("sent_n", -1)) != v.yes.size() + v.no.size():
+			v.sent = true
+			v.sent_n = v.yes.size() + v.no.size()
+			_send_vote(team, st)
+		if outcome == "":
+			continue
+		_votes.erase(team)
+		if outcome == "yes":
+			Game._announce("L'équipe %s abandonne la partie" % Game.TEAM_NAMES[team].to_lower(), Game.TEAM_COLORS[team])
+			Game.end_game(1 - team)
+		else:
+			Game._announce("Vote d'abandon rejeté (équipe %s)" % Game.TEAM_NAMES[team].to_lower(), Color(1, 0.85, 0.55))
+
+
+func _send_vote(team: int, st: Dictionary) -> void:
+	for h in Game.heroes:
+		if h.team == team and h.is_human() and h.controller_peer > 1:
+			_s_vote.rpc_id(h.controller_peer, st)
+	if Game.local_team == team:
+		_s_vote(st)
+
+
+@rpc("authority", "call_remote", "reliable", 0)
+func _s_vote(st: Dictionary) -> void:
+	vote = {} if String(st.get("outcome", "")) != "" else st
+	vote_changed.emit(st)

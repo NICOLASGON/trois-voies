@@ -301,6 +301,7 @@ func take_damage(amount: float, source: Node, true_damage := false) -> float:
 	if source is Unit and is_instance_valid(source):
 		var src := source as Unit
 		if src.kind == Kind.HERO:
+			(src as Hero).note_damage_dealt(self, dmg)
 			last_hero_damage[src] = Game.time
 			if kind == Kind.HERO and src.team != team:
 				src.hero_aggression_until = Game.time + 3.0

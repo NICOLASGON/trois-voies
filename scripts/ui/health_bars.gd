@@ -87,7 +87,12 @@ func _draw_bar(u: Unit, sp: Vector2, hovered: bool) -> void:
 		UiStyle.draw_diamond(self, lc, 11.5, UiStyle.GOLD_DARK)
 		UiStyle.draw_diamond(self, lc, 9.5, UiStyle.IRON_DEEP, false)
 		UiStyle.draw_text(self, Vector2(lc.x - 12.0, lc.y + 4.5), str(hero.level), 13, UiStyle.CREAM, 24.0, HORIZONTAL_ALIGNMENT_CENTER, 0, UiStyle.numeric())
-		UiStyle.draw_text(self, Vector2(r.get_center().x - 100.0, r.position.y - 8.0), hero.display_name, 12, UiStyle.CREAM, 200.0, HORIZONTAL_ALIGNMENT_CENTER, 4)
+		if Net.is_online() and hero.is_human():
+			# joueur humain en réseau : son nom en or, plus grand, au-dessus de celui du héros
+			UiStyle.draw_text(self, Vector2(r.get_center().x - 110.0, r.position.y - 9.0), hero.display_name, 15,
+				UiStyle.GOLD_LIGHT, 220.0, HORIZONTAL_ALIGNMENT_CENTER, 4, UiStyle.body_bold())
+		else:
+			UiStyle.draw_text(self, Vector2(r.get_center().x - 100.0, r.position.y - 8.0), hero.display_name, 12, UiStyle.CREAM, 200.0, HORIZONTAL_ALIGNMENT_CENTER, 4)
 		if hero.shield > 0.0:
 			# Bouclier (Rempart) : segment blanc au bout de la barre de vie.
 			var sw := minf(w, w * hero.shield / hero.max_hp)
