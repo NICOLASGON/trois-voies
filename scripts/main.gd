@@ -8,6 +8,7 @@ extends Node3D
 ##   --screenshot=chemin.png    enregistre une capture puis quitte (fenêtre requise)
 ##   --camera=x,z[,distance]    place la caméra (libre) sur un point de la carte
 ##   --hero-at=x,z              fait apparaître le héros du joueur en ce point (captures de test)
+##   --siege                    une catapulte (super-sbire) dans chaque vague, ateliers debout ou non (essais)
 ##   --no-fog                   retire le voile du brouillard à l'écran (captures d'ensemble)
 ##   --open=ui                  ouvre un écran pour les captures : select (choix du héros), shop, pause,
 ##                              victory, defeat, spell:N (infobulle du sort N, de 0 à 3 ; 4 : bonus d'attributs)
@@ -29,6 +30,7 @@ extends Node3D
 const WAVE_INTERVAL := 30.0
 const FIRST_WAVE := 8.0
 const MINIONS_PER_WAVE := 6 ## 3 de mêlée puis 3 lanceurs
+const SIEGE_EVERY := 3 ## une vague sur trois se termine par une catapulte (si l'atelier tient)
 
 var entities: Node3D
 var effects: Node3D
@@ -49,6 +51,7 @@ var screenshot_at := 4.0
 var camera_override := Vector3.INF
 var hero_at := Vector3.INF ## --hero-at=x,z
 var no_fog := false ## --no-fog
+var force_siege := false ## --siege
 var _report_timer := 0.0
 var _shot_taken := false
 var player_hero_id := ""
@@ -483,6 +486,8 @@ func _parse_args() -> void:
 			team_size = clampi(a.get_slice("=", 1).to_int(), 1, 5)
 		elif a.begins_with("--open="):
 			open_ui = a.get_slice("=", 1)
+		elif a == "--siege":
+			force_siege = true
 		elif a.begins_with("--screenshot-at="):
 			screenshot_at = a.get_slice("=", 1).to_float()
 		elif a.begins_with("--gold="):
@@ -670,12 +675,21 @@ func _notification(what: int) -> void:
 
 func _spawn_structures() -> void:
 	for team in [Game.BLUE, Game.RED]:
-		var inners: Array[Tower] = []
+		var inners: Array[Tower] = [] ## tours du donjon (tier 3)
 		for lane in Game.LANE_NAMES:
 			var path := Game.lane_path(lane, team)
 			var outer := _make_tower(team, lane, 1, Game.point_along(path, 0.36), null)
 			var inner := _make_tower(team, lane, 2, BaseBuilder.gate_tower_position(team, lane), outer)
-			inners.append(inner)
+			# Tour du donjon : sur la rue qui mène de la porte au donjon, attaquable une fois la
+			# tour de la porte tombée.
+			var keep_pos := BaseBuilder.to3(BaseBuilder.mirror(BaseBuilder.NEXUS_TOWERS[lane], team))
+			inners.append(_make_tower(team, lane, 3, keep_pos, inner))
+			var ws := Workshop.new()
+			var spec: Array = BaseBuilder.WORKSHOPS[lane]
+			ws.setup(team, lane, Workshop.TIER, inner)
+			ws.yaw_deg = float(spec[1]) + (0.0 if team == Game.BLUE else 180.0)
+			ws.position = BaseBuilder.to3(BaseBuilder.mirror(spec[0], team))
+			entities.add_child(ws)
 		var nexus := Nexus.new()
 		nexus.setup(team)
 		nexus.guards = inners
@@ -780,6 +794,10 @@ func _physics_process(_delta: float) -> void:
 			for lane in Game.LANE_NAMES:
 				for i in MINIONS_PER_WAVE:
 					spawn_queue.append({"t": Game.time + i * 0.8, "team": team, "lane": lane, "caster": i >= 3})
+				# Super-sbire : une catapulte ferme une vague sur SIEGE_EVERY, tant que l'atelier de
+				# siège de l'équipe sur cette voie est debout.
+				if force_siege or (wave_count % SIEGE_EVERY == 0 and _workshop_alive(team, lane)):
+					spawn_queue.append({"t": Game.time + MINIONS_PER_WAVE * 0.8, "team": team, "lane": lane, "siege": true})
 	for i in range(spawn_queue.size() - 1, -1, -1):
 		if Game.time >= spawn_queue[i].t:
 			_spawn_minion(spawn_queue[i])
@@ -788,9 +806,23 @@ func _physics_process(_delta: float) -> void:
 		_autotest_step(_delta)
 
 
+## Vrai si l'atelier de siège de `team` sur cette voie est encore debout.
+func _workshop_alive(team: int, lane: String) -> bool:
+	for t in Game.towers:
+		if t is Workshop and t.team == team and t.lane == lane:
+			return not t.dead
+	return false
+
+
 func _spawn_minion(d: Dictionary) -> void:
-	var m := Minion.new()
-	m.setup(d.team, d.lane, d.caster)
+	var m: Minion
+	if d.get("siege", false):
+		var s := SiegeMinion.new()
+		s.setup_siege(d.team, d.lane)
+		m = s
+	else:
+		m = Minion.new()
+		m.setup(d.team, d.lane, d.caster)
 	m.position = m.path[0]
 	entities.add_child(m)
 

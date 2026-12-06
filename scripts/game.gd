@@ -371,6 +371,9 @@ func _on_structure_death(victim: Unit) -> void:
 		end_game(1 - victim.team)
 	else:
 		var t := victim as Tower
+		if t is Workshop:
+			_announce("L'atelier de siège %s de la voie %s a été détruit : plus de catapultes sur cette voie" % ["bleu" if victim.team == BLUE else "rouge", LANE_LABELS[t.lane]], TEAM_COLORS[1 - victim.team])
+			return
 		_announce("Une tour %s de la voie %s a été détruite" % ["bleue" if victim.team == BLUE else "rouge", LANE_LABELS[t.lane]], TEAM_COLORS[1 - victim.team])
 
 

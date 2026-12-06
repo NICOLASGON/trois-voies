@@ -22,6 +22,10 @@ static func create(desc: Dictionary) -> Unit:
 			var m := Minion.new()
 			m.setup(int(desc.team), String(desc.lane), bool(desc.caster))
 			u = m
+		"siege":
+			var sm := SiegeMinion.new()
+			sm.setup_siege(int(desc.team), String(desc.lane))
+			u = sm
 		"monster":
 			var mo := Monster.new()
 			mo.setup(String(desc.species))

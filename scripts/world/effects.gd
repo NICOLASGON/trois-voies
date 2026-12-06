@@ -228,3 +228,26 @@ static func thorns(pos: Vector3, radius: float, duration: float) -> void:
 	tw.tween_interval(duration)
 	tw.tween_property(root, "scale", Vector3(1.0, 0.01, 1.0), 0.25)
 	tw.tween_callback(root.queue_free)
+
+
+## Rayon de lumière sacrée de l'église vers une cible : faisceau doré qui s'amincit et s'estompe.
+static func light_beam(from: Vector3, to: Vector3) -> void:
+	NetEvents.fx("light_beam", [from, to])
+	var span := to - from
+	var length := span.length()
+	if length < 0.1:
+		return
+	var orient := Basis(Quaternion(Vector3.UP, span / length))
+	var mid := from + span * 0.5
+	var glow := _spawn(Unit.cyl_mesh(1.0, 1.0, 1.0, 12), Color(1.0, 0.88, 0.45, 0.45), mid)
+	glow.basis = orient * Basis.from_scale(Vector3(1.0, length, 1.0))
+	var core := _spawn(Unit.cyl_mesh(1.0, 1.0, 1.0, 8), Color(1.0, 0.98, 0.85, 0.95), mid)
+	core.basis = orient * Basis.from_scale(Vector3(0.35, length, 0.35))
+	for mi in [glow, core]:
+		var tw := (mi as MeshInstance3D).create_tween().set_parallel(true)
+		tw.tween_property(mi, "basis", orient * Basis.from_scale(Vector3(0.02, length, 0.02)), 0.35).set_ease(Tween.EASE_IN)
+		tw.tween_property((mi as MeshInstance3D).material_override, "albedo_color:a", 0.0, 0.35)
+		tw.chain().tween_callback(mi.queue_free)
+	NetEvents.mute()
+	ring(to, 1.4, Color(1.0, 0.9, 0.5), 0.35)
+	NetEvents.unmute()

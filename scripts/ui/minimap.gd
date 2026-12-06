@@ -72,7 +72,7 @@ func _draw() -> void:
 				draw_circle(p, 2.5 if u.radius < 1.5 else 5.0, Game.TEAM_COLORS[Game.NEUTRAL])
 			Unit.Kind.HERO:
 				draw_circle(p, 6.5, UiStyle.CREAM if u == Game.local_hero else UiStyle.INK)
-				draw_circle(p, 5.0, (u as Hero).color)
+				draw_circle(p, 5.0, Game.TEAM_COLORS[u.team])
 	# Champ de la caméra
 	var vp := get_viewport_rect().size
 	var corners := [Vector2.ZERO, Vector2(vp.x, 0), vp, Vector2(0, vp.y)]

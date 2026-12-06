@@ -1,6 +1,6 @@
 class_name Nexus
 extends Unit
-## Donjon : cœur de la base (le « nexus » des MOBA). Attaquable dès qu'une tour intérieure
+## Donjon : cœur de la base (le « nexus » des MOBA). Attaquable dès qu'une des trois tours du donjon
 ## de son équipe est tombée. Sa destruction met fin à la partie.
 
 var guards: Array[Tower] = []

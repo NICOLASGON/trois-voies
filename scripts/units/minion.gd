@@ -4,17 +4,24 @@ extends Unit
 
 const AGGRO_RANGE := 8.0
 const LEASH := 12.0
+const HERO_CHASE := 6.0  ## distance maximale parcourue à la poursuite d'un héros
+const HERO_IGNORE := 2.0 ## secondes sans viser de héros après en avoir lâché un
 
 var lane := "mid"
 var path: Array[Vector3] = []
 var waypoint := 0
 var is_caster := false
+var _chase_from := Vector3.ZERO
+var _ignore_heroes_until := 0.0
 
 
 func setup(t: int, lane_name: String, caster: bool) -> void:
 	team = t
 	lane = lane_name
 	path = Game.lane_path(lane, team)
+	# La voie s'arrête au seuil de la base ennemie, hors de portée d'aggro du donjon :
+	# on prolonge jusqu'à lui pour que la vague (et les bots qui la suivent) aille l'attaquer.
+	path.append(Game.NEXUS_POS[1 - team])
 	is_caster = caster
 	kind = Kind.MINION
 	think_interval = 0.3
@@ -45,16 +52,34 @@ func setup(t: int, lane_name: String, caster: bool) -> void:
 
 
 func _think() -> void:
-	if target != null and is_valid_target(target) and flat_distance(target) > LEASH:
-		target = null
+	if is_valid_target(target):
+		if target.kind == Kind.HERO:
+			# Un héros n'est qu'une cible par défaut : dès qu'un sbire ou un bâtiment est à portée,
+			# on y retourne ; un héros qui fuit est lâché vite, et la vague reprend sa voie.
+			var other := Game.closest_unit(global_position, AGGRO_RANGE, _can_aggro_non_hero)
+			if other != null:
+				target = other
+			elif flat_distance(target) > AGGRO_RANGE + target.radius or flat_dist_to(_chase_from) > HERO_CHASE:
+				target = null
+				_ignore_heroes_until = Game.time + HERO_IGNORE
+		elif flat_distance(target) > LEASH:
+			target = null
 	if not is_valid_target(target):
-		target = Game.closest_unit(global_position, AGGRO_RANGE, _can_aggro)
+		target = Game.closest_unit(global_position, AGGRO_RANGE, _can_aggro_non_hero)
+		if target == null and Game.time >= _ignore_heroes_until:
+			target = Game.closest_unit(global_position, AGGRO_RANGE, _can_aggro)
+			if target != null:
+				_chase_from = global_position
 	if target == null:
 		_follow_lane()
 
 
 func _can_aggro(u: Unit) -> bool:
 	return u.team != team and u.team != Game.NEUTRAL and u.targetable and not u.invulnerable and u.visible_to[team]
+
+
+func _can_aggro_non_hero(u: Unit) -> bool:
+	return u.kind != Kind.HERO and _can_aggro(u)
 
 
 func _follow_lane() -> void:

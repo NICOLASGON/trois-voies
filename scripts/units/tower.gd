@@ -8,8 +8,6 @@ var tier := 1
 var requires: Tower = null
 
 var _crystal: MeshInstance3D
-var _ring: MeshInstance3D
-var _ring_mat: StandardMaterial3D
 
 
 func setup(t: int, lane_name: String, tier_n: int, previous: Tower) -> void:
@@ -58,17 +56,6 @@ func _hostile(u: Unit) -> bool:
 	return u.team != team and u.team != Game.NEUTRAL and u.targetable and not u.invulnerable and u.visible_to[team]
 
 
-func _process(_delta: float) -> void:
-	if dead or _ring == null:
-		return
-	var p := Game.local_hero
-	var show := p != null and not p.dead and p.flat_distance(self) < attack_range + radius + 6.0
-	_ring.visible = show
-	if show:
-		var aimed := target == p
-		_ring_mat.albedo_color = Color(1, 0.2, 0.15, 0.8) if aimed else (Color(1, 0.4, 0.3, 0.45) if team != p.team else Color(0.4, 0.7, 1.0, 0.35))
-
-
 func _attack_anim() -> void:
 	NetEvents.anim(self, "attack", 0.0)
 	if _crystal == null:
@@ -85,7 +72,6 @@ func _on_death() -> void:
 
 
 func _death_visual() -> void:
-	_ring.visible = false
 	_crystal.visible = false
 	var tw := create_tween()
 	tw.tween_property(body, "scale", Vector3(1.1, 0.25, 1.1), 0.6).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
@@ -98,20 +84,3 @@ func _build_visual() -> void:
 	building.scale = Vector3.ONE * 3.0
 	body.add_child(building)
 	_crystal = _add_mesh(Unit.sphere_mesh(0.45), c, Vector3(0, 7.3, 0), 3.0)
-	# Cercle de portée (visible quand le joueur approche)
-	var torus := TorusMesh.new()
-	torus.inner_radius = 0.97
-	torus.outer_radius = 1.0
-	torus.rings = 64
-	_ring = MeshInstance3D.new()
-	_ring.mesh = torus
-	_ring_mat = StandardMaterial3D.new()
-	_ring_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_ring_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_ring.material_override = _ring_mat
-	_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var r := attack_range + radius
-	_ring.scale = Vector3(r, 0.05, r)
-	_ring.position.y = 0.15
-	_ring.visible = false
-	add_child(_ring)
