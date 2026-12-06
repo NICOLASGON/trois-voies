@@ -1,0 +1,101 @@
+class_name NetEvents
+extends RefCounted
+## Crochets d'événements de présentation (effets, animations, projectiles).
+##
+## Les fonctions statiques de Effects et TeleportFx appellent `fx` en tête ; les unités appellent
+## `anim` (voir Unit.anim) et les projectiles `projectile`. Hors ligne, et chez un client, ces
+## crochets ne font rien. Sur l'hôte en réseau, ils enregistrent l'événement (unités converties en
+## identifiants réseau) dans la file que NetWorld envoie aux clients, qui le rejouent.
+##
+## `mute` / `unmute` encadrent un visuel que les clients reproduisent d'eux-mêmes à partir de
+## l'état reçu (mort, réapparition…) ou les appels imbriqués d'un effet déjà enregistré.
+
+enum Ev { FX, ANIM, PROJ, PROJ_END, SIGNAL }
+
+static var _mute := 0
+
+
+static func mute() -> void:
+	_mute += 1
+
+
+static func unmute() -> void:
+	_mute = maxi(_mute - 1, 0)
+
+
+## Vrai si l'événement doit être enregistré (hôte en réseau, hors section muette).
+static func recording() -> bool:
+	return _mute == 0 and Net.world != null and Net.is_host_online()
+
+
+## Effet visuel `fx_name` (« ring », « tp.blink_in »…) avec ses arguments.
+static func fx(fx_name: String, args: Array) -> void:
+	if not recording():
+		return
+	Net.world.push_event([Ev.FX, fx_name, encode_args(args)])
+
+
+## Animation d'une unité (voir Unit.anim : durée -2 pour une canalisation, rôle vide pour l'arrêt).
+static func anim(u: Unit, role: String, duration: float) -> void:
+	if not recording() or u.net_id == 0:
+		return
+	Net.world.push_event([Ev.ANIM, u.net_id, role, duration])
+
+
+## Signal de jeu de Game (hero_killed, structure_destroyed, game_over, announcement), réémis chez les clients.
+static func game_signal(signal_name: String, args: Array) -> void:
+	if not recording():
+		return
+	Net.world.push_event([Ev.SIGNAL, signal_name, encode_args(args)])
+
+
+## Projectile créé : décrit une image plus tard (le lanceur règle `look` après la création).
+static func projectile(p: Projectile) -> void:
+	if not recording():
+		return
+	Net.world.watch_projectile(p)
+
+
+## Unités -> {"u": identifiant}, récursivement dans les tableaux.
+static func encode_args(args: Array) -> Array:
+	var out := []
+	for a in args:
+		if a is Unit:
+			out.append({"u": (a as Unit).net_id})
+		elif a is Array:
+			out.append(encode_args(a))
+		elif a is Object:
+			out.append(null) # noeud de présentation (parent d'un effet) : sans équivalent ailleurs
+		else:
+			out.append(a)
+	return out
+
+
+## Inverse de encode_args ; renvoie null si une unité citée n'existe pas (ou plus) ici.
+static func decode_args(args: Array) -> Variant:
+	var out := []
+	for a in args:
+		if a is Dictionary and (a as Dictionary).has("u"):
+			var u := Game.unit_by_id(int(a.u))
+			if u == null:
+				return null
+			out.append(u)
+		elif a is Array:
+			var inner: Variant = decode_args(a)
+			if inner == null:
+				return null
+			out.append(inner)
+		else:
+			out.append(a)
+	return out
+
+
+## Rejoue chez le client un effet reçu de l'hôte.
+static func replay_fx(fx_name: String, args: Array) -> void:
+	var decoded: Variant = decode_args(args)
+	if decoded == null:
+		return
+	if fx_name.begins_with("tp."):
+		(TeleportFx as Script).callv(fx_name.substr(3), decoded)
+	else:
+		(Effects as Script).callv(fx_name, decoded)

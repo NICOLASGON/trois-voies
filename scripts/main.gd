@@ -1,0 +1,720 @@
+extends Node3D
+## Scène principale : construit la carte, les bâtiments, la jungle, le héros, la caméra et l'interface,
+## puis gère l'envoi des vagues de sbires.
+##
+## Arguments de lancement utiles (après `--`) :
+##   --autotest                 partie accélérée pilotée automatiquement, avec un rapport dans la console
+##   --autotest-seconds=N       durée simulée (secondes de jeu) avant de quitter
+##   --screenshot=chemin.png    enregistre une capture puis quitte (fenêtre requise)
+##   --camera=x,z[,distance]    place la caméra (libre) sur un point de la carte
+##   --hero-at=x,z              fait apparaître le héros du joueur en ce point (captures de test)
+##   --no-fog                   retire le voile du brouillard à l'écran (captures d'ensemble)
+##   --open=ui                  ouvre un écran pour les captures : select (choix du héros), shop, pause,
+##                              victory, defeat, spell:N (infobulle du sort N, de 0 à 3 ; 4 : bonus d'attributs)
+##   --gold=N --items=a,b --level=N   or, objets (voir Items) et niveau du joueur au départ (captures de test)
+##   --skills=q,w,q,e,s…        rangs appris par le joueur, dans l'ordre (q w e r : sorts, s : attributs) ;
+##                              --skills=auto suit l'ordre de l'IA. Sans cette option, les points restent à dépenser.
+##   --shop=onglet[,objet]      onglet (comp, str, agi, int, misc) et article montrés par la boutique
+##   --use-item=N               déclenche l'objet de l'emplacement N juste avant la capture
+##   --hero=id / --enemy=id     héros du joueur / de l'IA (archer, mage, barbarian, hunter, soldier, engineer ;
+##                              sans --hero, un écran de choix s'affiche ; sans --enemy, adversaire au hasard)
+##   --host, --join=ip, --name=nom, --windowed, --dedicated   partie en réseau local (voir net/net.gd)
+
+const WAVE_INTERVAL := 30.0
+const FIRST_WAVE := 8.0
+const MINIONS_PER_WAVE := 6 ## 3 de mêlée puis 3 lanceurs
+
+var entities: Node3D
+var effects: Node3D
+var camera_rig: CameraRig
+var player_controller: PlayerController
+var hud: Hud
+var player: Hero
+var enemy_hero: Hero
+var fog: FogOfWar
+
+var next_wave := FIRST_WAVE
+var wave_count := 0
+var spawn_queue: Array[Dictionary] = []
+
+var autotest_end := 300.0
+var screenshot_path := ""
+var screenshot_at := 4.0
+var camera_override := Vector3.INF
+var hero_at := Vector3.INF ## --hero-at=x,z
+var no_fog := false ## --no-fog
+var _report_timer := 0.0
+var _shot_taken := false
+var player_hero_id := ""
+var enemy_hero_id := ""
+var demo_kill_at := -1.0 ## --demo-kill=T : simule une élimination par le joueur (captures de test)
+var team_size := 5 ## héros par équipe (5 contre 5 par défaut ; --team-size=1 pour un duel)
+## Voies des héros de chaque équipe, dans l'ordre : le premier est le joueur (ou son vis-à-vis).
+const LANE_ORDER := ["mid", "top", "bot", "bot", "top"]
+var started := false
+var open_ui := "" ## --open=… : écran d'interface à montrer (captures de test)
+var debug_gold := -1.0 ## --gold=N : or du joueur au départ
+var debug_items := PackedStringArray() ## --items=a,b,c : objets donnés au joueur
+var debug_level := 0 ## --level=N : niveau du joueur au départ
+var debug_skills := PackedStringArray() ## --skills=q,w,… : rangs appris par le joueur
+var debug_shop := "" ## --shop=onglet[,objet] : onglet et article montrés par la boutique
+var debug_use_item := 0 ## --use-item=N : déclenche l'objet de l'emplacement N à l'ouverture de l'interface
+var _ui_opened := false
+## Description de la partie : {team_size, map_seed, slots: [{team, lane, hero_id, peer_id, name, bot}]}.
+## En solo, construite à partir de --hero, --enemy et --team-size (voir _solo_setup).
+var setup := {}
+var net_world: NetWorld = null
+var _net_smoke: Node = null
+
+
+func _ready() -> void:
+	Game.reset()
+	# Matériaux des modèles importés rendus mats dès leur ajout à la scène (voir _matte_imported).
+	if not get_tree().node_added.is_connected(_matte_imported):
+		get_tree().node_added.connect(_matte_imported)
+	get_tree().root.theme = UiStyle.theme() # direction artistique commune des menus
+	_parse_args()
+	_setup_input()
+	_setup_window()
+	if Net.loopback:
+		Net.loopback_self_test()
+	if Net.join_address != "":
+		_run_client()
+		return
+	var no_player := Net.dedicated or (Net.want_host and DisplayServer.get_name() == "headless")
+	if (player_hero_id == "" and not Game.autotest and screenshot_path == "" and not no_player) or open_ui == "select":
+		var select := HeroSelect.new()
+		add_child(select)
+		if open_ui == "select" and screenshot_path != "":
+			get_tree().create_timer(1.0).timeout.connect(_take_screenshot)
+		var picks: Array = await select.chosen
+		player_hero_id = picks[0]
+		if enemy_hero_id == "":
+			enemy_hero_id = picks[1]
+	if player_hero_id == "":
+		player_hero_id = Game.random_hero_id() if Game.autotest or no_player else "archer"
+	if enemy_hero_id == "":
+		enemy_hero_id = Game.random_hero_id()
+	setup = _solo_setup()
+	Game.time = 0.0
+	_build_world(true)
+	_spawn_heroes()
+	if Net.want_host:
+		_start_host()
+	_build_presentation(player)
+	if Game.autotest or Net.dedicated or (Net.want_host and DisplayServer.get_name() == "headless"):
+		# En test automatique (ou sur un hôte sans joueur), le héros du joueur est piloté par l'IA.
+		var bot := BotController.new()
+		bot.name = "Bot"
+		bot.hero = player
+		player.add_child(bot)
+		if not Game.autotest:
+			player.set_controller(0)
+	if camera_override != Vector3.INF:
+		camera_rig.locked = false
+		camera_rig.follow = null
+		camera_rig.distance = camera_override.y
+		camera_rig._update_camera()
+		camera_rig.focus(Vector3(camera_override.x, 0, camera_override.z))
+		print("[autotest] démarrage, durée simulée : %d s" % autotest_end)
+	if Game.autotest:
+		print("[autotest] %s (bleu) contre %s (rouge)" % [player.display_name, enemy_hero.display_name])
+	TeleportFx.setup_demo(self, player) # --demo-recall / --demo-blink (captures de test)
+	_apply_debug_kit()
+	started = true
+
+
+## Carte, bâtiments et racines des entités. `simulate` : instance qui fait tourner les règles
+## (solo, hôte) ; un client n'a ni camps de la jungle ni maillage de navigation.
+func _build_world(simulate: bool) -> void:
+	_setup_environment()
+	BaseBuilder.map_seed = int(setup.get("map_seed", Net.map_seed))
+	MapBuilder.skip_bake = not simulate
+	var nav_region := MapBuilder.build(self)
+	Game.nav_map = get_world_3d().navigation_map
+
+	entities = Node3D.new()
+	entities.name = "Entities"
+	add_child(entities)
+	effects = Node3D.new()
+	effects.name = "Effects"
+	add_child(effects)
+	Game.entity_root = entities
+	Game.fx_root = effects
+
+	_spawn_structures()
+	_add_structure_obstacles(nav_region)
+	_spawn_fountains()
+	if simulate:
+		_spawn_camps()
+
+
+## Caméra, brouillard affiché, contrôles et interface, liés au héros du joueur de cette instance.
+func _build_presentation(local: Hero) -> void:
+	Game.set_local_hero(local)
+	local.add_local_marker()
+	camera_rig = CameraRig.new()
+	camera_rig.name = "CameraRig"
+	add_child(camera_rig)
+	camera_rig.follow = local
+	camera_rig.focus(local.global_position)
+	Game.camera = camera_rig.camera
+
+	fog = FogOfWar.new()
+	fog.name = "FogOfWar"
+	add_child(fog)
+	fog.attach_to_camera(camera_rig.camera)
+	fog.set_veil_visible(not no_fog)
+	Game.fog = fog
+
+	player_controller = PlayerController.new()
+	player_controller.name = "PlayerController"
+	player_controller.hero = local
+	player_controller.rig = camera_rig
+	add_child(player_controller)
+
+	hud = Hud.new()
+	hud.name = "Hud"
+	add_child(hud)
+
+	Game.game_over.connect(_on_game_over)
+	if Game.autotest:
+		camera_rig.locked = true
+
+
+## Solo (et hôte en v1) : le joueur au milieu côté bleu, l'adversaire en face, puis les coéquipiers
+## et adversaires tirés au hasard parmi les héros pas encore pris dans leur équipe.
+func _solo_setup() -> Dictionary:
+	var slots: Array[Dictionary] = []
+	var me_name := Net.player_name if Net.want_host else ""
+	slots.append({"team": Game.BLUE, "lane": "mid", "hero_id": player_hero_id, "peer_id": 1, "name": me_name, "bot": false})
+	slots.append({"team": Game.RED, "lane": "mid", "hero_id": enemy_hero_id, "peer_id": 0,
+		"name": Game.bot_hero_name(enemy_hero_id, Game.RED, Game.BLUE), "bot": true})
+	for team in [Game.BLUE, Game.RED]:
+		var used: Array[String] = [player_hero_id if team == Game.BLUE else enemy_hero_id]
+		for i in range(1, team_size):
+			var pool: Array[String] = []
+			for info in Game.HEROES:
+				if not used.has(String(info.id)):
+					pool.append(String(info.id))
+			var id: String = pool[randi() % pool.size()] if not pool.is_empty() else Game.random_hero_id()
+			used.append(id)
+			slots.append({"team": team, "lane": LANE_ORDER[i], "hero_id": id, "peer_id": 0,
+				"name": Game.bot_hero_name(id, team, Game.BLUE), "bot": true})
+	return {"team_size": team_size, "map_seed": Net.map_seed, "slots": slots}
+
+
+# --- Réseau ------------------------------------------------------------------------
+
+func _start_host() -> void:
+	net_world = NetWorld.new()
+	net_world.name = "NetWorld"
+	net_world.team_size = team_size
+	add_child(net_world)
+	if Net.start_host() != OK:
+		Game.announcement.emit("Impossible d'héberger : port %d occupé" % Net.port, Color(1, 0.5, 0.4))
+
+
+## Client : connexion, poignée de main, carte, puis attente de son héros (créé par l'hôte).
+func _run_client() -> void:
+	Game.autotest = false
+	Engine.time_scale = 1.0
+	if OS.get_cmdline_user_args().has("--net-smoke") or Net.net_bot:
+		_net_smoke = NetSmokeDriver.new()
+		_net_smoke.name = "NetSmoke"
+		add_child(_net_smoke)
+	Net.connection_failed.connect(_on_connection_failed)
+	if Net.start_client() != OK:
+		return
+	var welcome: Dictionary = await Net.connected
+	team_size = int(welcome.team_size)
+	setup = {"team_size": team_size, "map_seed": int(welcome.map_seed), "slots": []}
+	Game.local_team = int(welcome.team)
+	Game.time = float(welcome.time)
+	net_world = NetWorld.new()
+	net_world.name = "NetWorld"
+	net_world.team_size = team_size
+	net_world.local_hero_id = int(welcome.hero_id)
+	add_child(net_world)
+	_build_world(false)
+	if NetWorld.structures_signature() != String(welcome.get("structures", "")):
+		push_error("[net] les bâtiments ne correspondent pas à ceux de l'hôte (identifiants ou positions)")
+	Net._c_ready.rpc_id(1)
+	var h: Hero = await net_world.local_hero_spawned
+	player = h
+	_build_presentation(h)
+	if Net.net_bot:
+		camera_rig.locked = true # test piloté : la caméra suit le héros
+	print("[net] partie rejointe : %s (équipe %s)" % [h.display_name, Game.TEAM_NAMES[h.team]])
+	started = true
+
+
+func _on_connection_failed(reason: String) -> void:
+	print("[net] ", reason)
+	if hud != null:
+		Game.announcement.emit(reason, Color(1, 0.5, 0.4))
+	if DisplayServer.get_name() == "headless" or not started:
+		get_tree().create_timer(1.0, true, false, true).timeout.connect(func() -> void: get_tree().quit(2))
+
+
+## --level, --items, --gold : équipe le héros du joueur pour les captures de test.
+func _apply_debug_kit() -> void:
+	while player.level < debug_level:
+		player.add_xp(player.xp_to_next())
+	if debug_skills.size() == 1 and debug_skills[0] == "auto":
+		player.bot_learn()
+	else:
+		for s in debug_skills:
+			player.learn_spell(Hero.STAT_SLOT if s == "s" else player.ability_index(s))
+	var at := player.global_position
+	player.global_position = Game.spawn_point(player.team) # les achats se font à l'église
+	for id in debug_items:
+		player.gold = 99999.0
+		player.buy(Items.get_item(id))
+		player.gold = 500.0
+	player.global_position = at
+	if debug_gold >= 0.0:
+		player.gold = debug_gold
+	player.hp = player.max_hp
+	player.mana = player.max_mana
+	if debug_shop != "":
+		hud.shop.show_item(debug_shop.get_slice(",", 0), debug_shop.get_slice(",", 1) if "," in debug_shop else "")
+	if Net.loopback:
+		_loopback_commands.call_deferred()
+
+
+## --net-loopback : envoie une commande de chaque type de jeu par Net.send_command (donc par la
+## sérialisation) pour le héros du joueur, et affiche chaque résultat.
+func _loopback_commands() -> void:
+	var h := player
+	var at := h.global_position
+	var foe: Unit = null
+	for t in Game.towers:
+		if t.team != h.team and t.tier == 1:
+			foe = t
+			break
+	var cmds: Array[Dictionary] = [HeroCommands.learn(0), HeroCommands.buy("boots"), HeroCommands.buy("heart"),
+		HeroCommands.sell(0), HeroCommands.buy("boots"), HeroCommands.use_item(0, at), HeroCommands.move(at + Vector3(3, 0, -3)),
+		HeroCommands.attack_move(at + Vector3(4, 0, -4)), HeroCommands.attack(foe), HeroCommands.stop(),
+		HeroCommands.cast(0, at + Vector3(5, 0, -5)), HeroCommands.recall(), HeroCommands.stop()]
+	for c in cmds:
+		var r := Net.send_command(h, c)
+		print("[net-loopback] %-12s -> %s%s" % [c.t, "accepté" if r.get("ok", false) else "refusé",
+			(" (%s)" % r.msg) if String(r.get("msg", "")) != "" else ""])
+	print(Net.loopback_report())
+
+
+func _parse_args() -> void:
+	for a in OS.get_cmdline_user_args():
+		if a == "--autotest":
+			Game.autotest = true
+		elif a.begins_with("--autotest-seconds="):
+			autotest_end = a.get_slice("=", 1).to_float()
+		elif a.begins_with("--screenshot="):
+			screenshot_path = a.get_slice("=", 1)
+		elif a.begins_with("--camera="):
+			var parts := a.get_slice("=", 1).split(",")
+			camera_override = Vector3(parts[0].to_float(), parts[2].to_float() if parts.size() > 2 else 34.0, parts[1].to_float())
+		elif a.begins_with("--hero-at="):
+			var parts := a.get_slice("=", 1).split(",")
+			hero_at = Vector3(parts[0].to_float(), 0.0, parts[1].to_float())
+		elif a == "--no-fog":
+			no_fog = true
+		elif a.begins_with("--hero="):
+			player_hero_id = a.get_slice("=", 1)
+		elif a.begins_with("--enemy="):
+			enemy_hero_id = a.get_slice("=", 1)
+		elif a.begins_with("--demo-kill="):
+			demo_kill_at = a.get_slice("=", 1).to_float()
+		elif a.begins_with("--team-size="):
+			team_size = clampi(a.get_slice("=", 1).to_int(), 1, 5)
+		elif a.begins_with("--open="):
+			open_ui = a.get_slice("=", 1)
+		elif a.begins_with("--screenshot-at="):
+			screenshot_at = a.get_slice("=", 1).to_float()
+		elif a.begins_with("--gold="):
+			debug_gold = a.get_slice("=", 1).to_float()
+		elif a.begins_with("--items="):
+			debug_items = a.get_slice("=", 1).split(",", false)
+		elif a.begins_with("--level="):
+			debug_level = a.get_slice("=", 1).to_int()
+		elif a.begins_with("--skills="):
+			debug_skills = a.get_slice("=", 1).split(",", false)
+		elif a.begins_with("--shop="):
+			debug_shop = a.get_slice("=", 1)
+		elif a.begins_with("--use-item="):
+			debug_use_item = a.get_slice("=", 1).to_int()
+	if Game.autotest and (Net.want_host or Net.join_address != ""):
+		push_warning("--autotest est ignoré en réseau (pas d'accélération du temps)")
+		Game.autotest = false
+	if Game.autotest:
+		Engine.time_scale = 8.0
+		# Le pas de la physique suit time_scale : on multiplie d'autant le nombre de pas par seconde,
+		# pour garder le pas de 1/60 s du jeu normal. Sinon un héros avance de plus d'une unité par
+		# pas, saute par-dessus les points rapprochés de son chemin (sentiers de la forêt) et piétine.
+		Engine.physics_ticks_per_second = 480
+		Engine.max_physics_steps_per_frame = 64
+
+
+func _setup_input() -> void:
+	var binds := {
+		"ability_1": KEY_Q, "ability_2": KEY_W, "ability_3": KEY_E, "ability_4": KEY_R,
+		"stop": KEY_S, "attack_move": KEY_A, "recall": KEY_B, "shop": KEY_P,
+		"camera_center": KEY_SPACE, "camera_lock": KEY_Y, "toggle_fullscreen": KEY_F11,
+		"cam_left": KEY_LEFT, "cam_right": KEY_RIGHT, "cam_up": KEY_UP, "cam_down": KEY_DOWN,
+		# actifs des objets : un par emplacement de la besace
+		"item_1": KEY_1, "item_2": KEY_2, "item_3": KEY_3, "item_4": KEY_4, "item_5": KEY_5, "item_6": KEY_6,
+	}
+	for action in binds:
+		if InputMap.has_action(action):
+			InputMap.erase_action(action)
+		InputMap.add_action(action)
+		var ev := InputEventKey.new()
+		ev.physical_keycode = binds[action]
+		InputMap.action_add_event(action, ev)
+
+
+func _setup_environment() -> void:
+	var env := Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color(0.03, 0.04, 0.05)
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(0.75, 0.8, 0.88)
+	env.ambient_light_energy = 0.4
+	env.tonemap_mode = Environment.TONE_MAPPER_AGX
+	env.tonemap_exposure = 1.0
+	# Occlusion ambiante : ancre les unités et bâtiments au sol.
+	env.ssao_enabled = true
+	env.ssao_radius = 1.6
+	env.ssao_intensity = 1.2
+	env.ssao_power = 1.2
+	env.glow_enabled = true
+	env.glow_intensity = 0.15
+	env.glow_bloom = 0.0
+	env.glow_hdr_threshold = 1.8
+	env.adjustment_enabled = true
+	env.adjustment_saturation = 1.05
+	env.adjustment_contrast = 1.0
+	var we := WorldEnvironment.new()
+	we.environment = env
+	add_child(we)
+	# Soleil chaud avec ombres douces…
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-52, -38, 0)
+	sun.light_color = Color(1.0, 0.95, 0.86)
+	sun.light_energy = 0.95
+	sun.shadow_enabled = true
+	sun.shadow_blur = 1.0
+	sun.shadow_bias = 0.03
+	sun.shadow_normal_bias = 1.2
+	sun.directional_shadow_blend_splits = true
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	sun.directional_shadow_max_distance = 75.0
+	add_child(sun)
+	# … et lumière d'appoint froide venant de l'autre côté.
+	var fill := DirectionalLight3D.new()
+	fill.rotation_degrees = Vector3(-35, 140, 0)
+	fill.light_color = Color(0.55, 0.65, 0.95)
+	fill.light_energy = 0.18
+	add_child(fill)
+
+
+## Plein écran exclusif : sous macOS, la barre des menus ne surgit plus quand le curseur
+## touche le haut de l'écran. Le curseur reste confiné dans la fenêtre (défilement par les bords).
+func _setup_window() -> void:
+	if DisplayServer.get_name() != "headless":
+		Cursors.apply_default() # curseur en forme d'épée
+	if DisplayServer.get_name() == "headless":
+		return
+	if Net.windowed:
+		_setup_windowed()
+		return
+	if Game.autotest or screenshot_path != "":
+		return
+	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN)
+	Input.mouse_mode = Input.MOUSE_MODE_CONFINED
+
+
+## --windowed : fenêtre sur une moitié de l'écran (hôte à gauche, client à droite), pour lancer
+## plusieurs instances côte à côte sur une même machine.
+func _setup_windowed() -> void:
+	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+	var area := DisplayServer.screen_get_usable_rect()
+	var w := area.size.x / 2
+	var h := mini(area.size.y, w * 9 / 16 + 40)
+	DisplayServer.window_set_size(Vector2i(w, h - 40))
+	var x := area.position.x + (w if Net.join_address != "" else 0)
+	DisplayServer.window_set_position(Vector2i(x, area.position.y + 30))
+	DisplayServer.window_set_title("Moba : %s (%s)" % [Net.player_name, "client" if Net.join_address != "" else "hôte"])
+
+
+## Garde des bords : sous macOS, le Dock (en bas) et la barre des menus (en haut) surgissent quand
+## le curseur pousse contre le bord physique de l'écran, même en plein écran. On le ramène donc à
+## quelques pixels de chaque bord de la fenêtre ; le défilement de la caméra (marge de 12 px) marche toujours.
+const EDGE_GUARD_PX := 4
+
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventMouseMotion and _edge_guard_active():
+		var win_pos := Vector2(DisplayServer.window_get_position())
+		var win_size := Vector2(DisplayServer.window_get_size())
+		var m := Vector2(DisplayServer.mouse_get_position()) - win_pos
+		var c := m.clamp(Vector2.ONE * EDGE_GUARD_PX, win_size - Vector2.ONE * (EDGE_GUARD_PX + 1))
+		if c != m:
+			Input.warp_mouse(c) # coordonnées en pixels de la fenêtre
+
+
+func _edge_guard_active() -> bool:
+	return OS.get_name() == "macOS" and not Game.autotest and screenshot_path == "" and not Net.windowed \
+		and DisplayServer.window_is_focused() and Input.mouse_mode == Input.MOUSE_MODE_CONFINED
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("toggle_fullscreen"):
+		Game.toggle_fullscreen()
+
+
+## Les modèles KayKit sortent avec rugosité 0,5 et spéculaire 0,5 : reflets brillants qui
+## jurent avec le sol mat. On rend leurs matériaux mats, une seule fois par matériau partagé.
+const IMPORTED_ROUGHNESS := 1.0
+const IMPORTED_SPECULAR := 0.12
+const IMPORTED_TONE := Color(0.93, 0.93, 0.93)
+
+
+func _matte_imported(node: Node) -> void:
+	var mi := node as MeshInstance3D
+	if mi == null or mi.mesh == null:
+		return
+	for i in mi.mesh.get_surface_count():
+		var mat := mi.mesh.surface_get_material(i) as StandardMaterial3D
+		if mat == null or mat.has_meta("matte") or not mat.resource_path.begins_with("res://assets/"):
+			continue
+		mat.set_meta("matte", true)
+		mat.roughness = IMPORTED_ROUGHNESS
+		mat.metallic = 0.0
+		mat.metallic_specular = IMPORTED_SPECULAR
+		mat.albedo_color = mat.albedo_color * IMPORTED_TONE
+
+
+func _exit_tree() -> void:
+	if Game.autotest and Net.loopback:
+		print(Net.loopback_report())
+	Net.shutdown()
+	Cursors.release()
+	MapBuilder.release()
+
+
+func _notification(what: int) -> void:
+	# Libère le curseur quand la fenêtre perd le focus (Cmd+Tab), le reconfine au retour.
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	elif what == NOTIFICATION_APPLICATION_FOCUS_IN and not Game.autotest and screenshot_path == "" and not Net.windowed:
+		Input.mouse_mode = Input.MOUSE_MODE_CONFINED
+
+
+func _spawn_structures() -> void:
+	for team in [Game.BLUE, Game.RED]:
+		var inners: Array[Tower] = []
+		for lane in Game.LANE_NAMES:
+			var path := Game.lane_path(lane, team)
+			var outer := _make_tower(team, lane, 1, Game.point_along(path, 0.36), null)
+			var inner := _make_tower(team, lane, 2, BaseBuilder.gate_tower_position(team, lane), outer)
+			inners.append(inner)
+		var nexus := Nexus.new()
+		nexus.setup(team)
+		nexus.guards = inners
+		nexus.position = Game.NEXUS_POS[team]
+		entities.add_child(nexus)
+
+
+## Les tours et les donjons sont des unités (pas des obstacles du décor) : on leur ajoute une
+## collision fixe intégrée au maillage de navigation, puis on le recalcule, pour que personne
+## ne les traverse. Une tour détruite reste en ruine sur place : l'obstacle demeure.
+func _add_structure_obstacles(region: NavigationRegion3D) -> void:
+	for u in entities.get_children():
+		if not (u is Tower or u is Nexus):
+			continue
+		var unit := u as Unit
+		var sb := StaticBody3D.new()
+		sb.collision_layer = 1
+		sb.collision_mask = 0
+		sb.position = Vector3(unit.position.x, 2.0, unit.position.z)
+		var cs := CollisionShape3D.new()
+		var cyl := CylinderShape3D.new()
+		cyl.radius = unit.radius
+		cyl.height = 4.0
+		cs.shape = cyl
+		sb.add_child(cs)
+		region.add_child(sb)
+	MapBuilder.bake(region)
+
+
+func _make_tower(team: int, lane: String, tier: int, pos: Vector3, previous: Tower) -> Tower:
+	var t := Tower.new()
+	t.setup(team, lane, tier, previous)
+	t.position = pos
+	entities.add_child(t)
+	return t
+
+
+func _spawn_fountains() -> void:
+	for team in [Game.BLUE, Game.RED]:
+		var f := Fountain.new()
+		f.team = team
+		f.position = Game.FOUNTAIN_POS[team]
+		entities.add_child(f)
+
+
+func _spawn_camps() -> void:
+	for c in MapBuilder.QUADRANT_CAMPS:
+		for q in 4:
+			var p := MapBuilder.transform_point(c.pos, q)
+			_make_camp(Vector3(p.x, 0, p.y), c.types, 20.0, 75.0)
+	_make_camp(Vector3(40, 0, 40), ["dragon"], 90.0, 180.0)
+	_make_camp(Vector3(-40, 0, -40), ["baron"], 180.0, 240.0)
+
+
+func _make_camp(pos: Vector3, types: Array, first_spawn: float, delay: float) -> void:
+	var camp := JungleCamp.new()
+	camp.setup(types, first_spawn, delay)
+	camp.position = pos
+	entities.add_child(camp)
+
+
+## Crée les héros décrits par les places de `setup` (la première est le joueur de cette instance).
+func _spawn_heroes() -> void:
+	var slots: Array = setup.slots
+	for k in slots.size():
+		var slot: Dictionary = slots[k]
+		var h := Game.create_hero(String(slot.hero_id))
+		h.team = int(slot.team)
+		h.lane = String(slot.lane)
+		h.set_controller(int(slot.peer_id))
+		if String(slot.name) != "":
+			h.display_name = String(slot.name)
+		if h.team == Game.RED:
+			h.color = Color(0.9, 0.35, 0.3)
+		var mine := int(slot.peer_id) == Net.local_peer_id()
+		h.position = hero_at if mine and hero_at != Vector3.INF else Game.spawn_point(h.team)
+		entities.add_child(h)
+		if mine and player == null:
+			player = h
+		elif enemy_hero == null and h.team == Game.RED:
+			enemy_hero = h
+		if bool(slot.bot):
+			var bot := BotController.new()
+			bot.name = "Bot"
+			bot.hero = h
+			h.add_child(bot)
+
+
+func _physics_process(_delta: float) -> void:
+	if not started or Net.is_client():
+		return
+	if Game.time >= next_wave:
+		next_wave += WAVE_INTERVAL
+		wave_count += 1
+		for team in [Game.BLUE, Game.RED]:
+			for lane in Game.LANE_NAMES:
+				for i in MINIONS_PER_WAVE:
+					spawn_queue.append({"t": Game.time + i * 0.8, "team": team, "lane": lane, "caster": i >= 3})
+	for i in range(spawn_queue.size() - 1, -1, -1):
+		if Game.time >= spawn_queue[i].t:
+			_spawn_minion(spawn_queue[i])
+			spawn_queue.remove_at(i)
+	if Game.autotest:
+		_autotest_step(_delta)
+
+
+func _spawn_minion(d: Dictionary) -> void:
+	var m := Minion.new()
+	m.setup(d.team, d.lane, d.caster)
+	m.position = m.path[0]
+	entities.add_child(m)
+
+
+func _process(_delta: float) -> void:
+	if not started:
+		return
+	if Net.is_client():
+		if screenshot_path != "" and not _shot_taken and Game.time >= screenshot_at:
+			_shot_taken = true
+			_take_screenshot()
+		return
+	if demo_kill_at >= 0.0 and Game.time >= demo_kill_at:
+		demo_kill_at = -1.0
+		hud.kill_feedback.on_kill(enemy_hero, player)
+	if open_ui != "" and not _ui_opened and Game.time >= maxf(screenshot_at - 0.6, 0.5):
+		_ui_opened = true
+		if debug_use_item > 0:
+			player.use_item(debug_use_item - 1, player.global_position + Vector3(6, 0, -6))
+		_open_ui()
+	if screenshot_path != "" and not _shot_taken and Game.time >= screenshot_at:
+		_shot_taken = true
+		_take_screenshot()
+
+
+## --open=… : montre un écran de l'interface. Pause et fin de partie figent le temps de jeu :
+## la capture éventuelle est alors déclenchée par un minuteur en temps réel.
+func _open_ui() -> void:
+	if open_ui.begins_with("spell:"):
+		hud.hero_panel.show_tip(open_ui.get_slice(":", 1).to_int())
+		return
+	match open_ui:
+		"shop":
+			hud.shop.visible = true
+			return
+		"pause":
+			hud.open_pause_menu()
+		"victory":
+			Game.end_game(player.team)
+		"defeat":
+			Game.end_game(1 - player.team)
+		_:
+			return
+	if screenshot_path != "" and not _shot_taken:
+		_shot_taken = true
+		get_tree().create_timer(0.5, true, false, true).timeout.connect(_take_screenshot)
+
+
+func _take_screenshot() -> void:
+	await RenderingServer.frame_post_draw
+	var img := get_viewport().get_texture().get_image()
+	img.save_png(screenshot_path)
+	print("Capture enregistrée : ", screenshot_path)
+	get_tree().quit()
+
+
+# --- Test automatique ------------------------------------------------------
+
+func _autotest_step(delta: float) -> void:
+	_report_timer -= delta
+	if _report_timer <= 0.0:
+		_report_timer = 30.0
+		_report()
+	if Game.time >= autotest_end:
+		_report()
+		print("[autotest] fin")
+		get_tree().quit()
+
+
+func _report() -> void:
+	var alive := [0, 0]
+	for t in Game.towers:
+		if not t.dead:
+			alive[t.team] += 1
+	var counts := {}
+	for u in Game.units:
+		var k: String = Unit.Kind.keys()[u.kind]
+		counts[k] = counts.get(k, 0) + 1
+	print("[autotest t=%3ds] vague %d | unités %s | tours B%d R%d" % [int(Game.time), wave_count, counts, alive[0], alive[1]])
+	for h in Game.heroes:
+		print("      %-16s niv %2d | %4d or | %d/%d/%d | %3d sbires | PV %4d/%4d | objets %d | %s" % [
+			h.display_name, h.level, int(h.gold), h.kills, h.deaths, h.assists, h.cs, int(h.hp), int(h.max_hp),
+			h.items.size(), "mort" if h.dead else ("vu par l'adversaire" if h.visible_to[1 - h.team] else "caché")])
+
+
+func _on_game_over(winning_team: int) -> void:
+	if Game.autotest:
+		print("[autotest] partie terminée, vainqueur : équipe %s" % Game.TEAM_NAMES[winning_team])
+		get_tree().quit()

@@ -1,0 +1,220 @@
+class_name PlayerController
+extends Node
+## Traduit les entrées du joueur en ordres pour son héros.
+##  - Clic droit : se déplacer (maintenu : suivre le curseur) ou attaquer l'ennemi visé.
+##  - Clic gauche sur un ennemi : l'attaquer.
+##  - Touche de sort : affiche l'indicateur de visée ; clic gauche (ou la même touche) pour lancer,
+##    clic droit ou Échap pour annuler.
+##  - Touches 1 à 6 : actif de l'objet de l'emplacement correspondant, lancé aussitôt vers le curseur.
+##  - Ctrl + touche de sort : apprend un rang du sort (point de compétence) ; Ctrl + T : bonus d'attributs.
+## Les touches de sorts sont liées à la *position* QWER : sur un clavier AZERTY ce sont A Z E R.
+
+## Touches physiques d'apprentissage (avec Ctrl) : Q W E R pour les sorts, T pour les attributs.
+const LEARN_KEYS: Array[Key] = [KEY_Q, KEY_W, KEY_E, KEY_R, KEY_T]
+
+var hero: Hero
+var rig: CameraRig
+var hovered: Unit = null
+var aiming := -1 ## sort en cours de visée (-1 : aucun)
+var indicator: AimIndicator
+var _rmb_held := false
+var _rmb_timer := 0.0
+
+
+func _ready() -> void:
+	add_to_group("player_controller")
+	Net.command_result.connect(_on_command_result)
+	indicator = AimIndicator.new()
+	indicator.name = "AimIndicator"
+	Game.fx_root.add_child(indicator)
+
+
+func _process(delta: float) -> void:
+	if hero == null:
+		return
+	var mouse := get_viewport().get_mouse_position()
+	hovered = pick_unit(mouse)
+	Cursors.set_mode("attack" if hovered != null and hero.is_valid_target(hovered) else "normal")
+	_update_aim(mouse)
+	# Clic droit maintenu : le héros suit le curseur.
+	if _rmb_held:
+		if not Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):
+			_rmb_held = false
+		else:
+			_rmb_timer -= delta
+			if _rmb_timer <= 0.0:
+				_rmb_timer = 0.15
+				var g = Game.screen_to_ground(mouse)
+				if g != null and hero.target == null:
+					_send(HeroCommands.move(g))
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if hero == null or Game.ended:
+		return
+	if event is InputEventMouseButton and event.pressed:
+		if event.button_index == MOUSE_BUTTON_LEFT:
+			_left_click(event.position)
+			get_viewport().set_input_as_handled()
+		elif event.button_index == MOUSE_BUTTON_RIGHT:
+			cancel_aim()
+			_right_click(event.position)
+		return
+	# Ctrl + touche : apprentissage (à tester avant les sorts, que Ctrl n'empêche pas de déclencher).
+	var key := event as InputEventKey
+	if key != null and key.pressed and key.ctrl_pressed:
+		var slot := LEARN_KEYS.find(key.physical_keycode)
+		if slot >= 0:
+			if not key.echo:
+				_send(HeroCommands.learn(slot))
+			get_viewport().set_input_as_handled()
+			return
+	for i in 4:
+		if event.is_action_pressed("ability_%d" % (i + 1)):
+			if aiming == i:
+				_confirm_cast()
+			elif hero.can_cast(i):
+				if String(hero.abilities[i].get("aim", "")) == "self":
+					cancel_aim()
+					_send(HeroCommands.cast(i, hero.global_position + hero.body.global_transform.basis.z))
+				else:
+					_start_aim(i)
+			return
+	for k in Hero.MAX_ITEMS:
+		if event.is_action_pressed("item_%d" % (k + 1)):
+			_use_item(k)
+			return
+	if event.is_action_pressed("ui_cancel") and aiming >= 0:
+		cancel_aim()
+		get_viewport().set_input_as_handled()
+	elif event.is_action_pressed("stop"):
+		cancel_aim()
+		_send(HeroCommands.stop())
+	elif event.is_action_pressed("attack_move"):
+		var g = Game.screen_to_ground(get_viewport().get_mouse_position())
+		if g != null:
+			_send(HeroCommands.attack_move(g))
+			Effects.click_marker(g, Color(1, 0.3, 0.2))
+	elif event.is_action_pressed("recall"):
+		cancel_aim()
+		_send(HeroCommands.recall())
+	elif event.is_action_pressed("camera_lock"):
+		rig.locked = not rig.locked
+
+
+# --- Visée des sorts -------------------------------------------------------
+
+func _start_aim(i: int) -> void:
+	aiming = i
+	var a := hero.abilities[i]
+	indicator.show_for(a)
+
+
+func cancel_aim() -> void:
+	aiming = -1
+	indicator.hide_all()
+
+
+func _confirm_cast() -> void:
+	var g = Game.screen_to_ground(get_viewport().get_mouse_position())
+	if g != null and aiming >= 0:
+		_send(HeroCommands.cast(aiming, g))
+	cancel_aim()
+
+
+func _update_aim(mouse: Vector2) -> void:
+	if aiming < 0:
+		return
+	if hero.dead or not hero.can_cast(aiming):
+		cancel_aim()
+		return
+	var g = Game.screen_to_ground(mouse)
+	if g != null:
+		indicator.update(hero.global_position, g)
+
+
+# --- Objets ----------------------------------------------------------------
+
+## Déclenche l'actif de l'objet de l'emplacement `slot`, aussitôt : ceux qui se visent partent
+## vers le curseur (l'Entrave prend le héros ennemi le plus proche du curseur).
+func _use_item(slot: int) -> void:
+	if slot >= hero.items.size() or not hero.items[slot].has("active"):
+		return
+	var g = Game.screen_to_ground(get_viewport().get_mouse_position())
+	var point: Vector3 = g if g != null else hero.global_position
+	_send(HeroCommands.use_item(slot, point))
+
+
+## Envoie un ordre pour le héros du joueur (appliqué aussitôt hors ligne, transmis à l'hôte en réseau).
+func _send(cmd: Dictionary) -> void:
+	Net.send_command(hero, cmd)
+
+
+## Retour d'un ordre : objet utilisé (on quitte la visée) ou message pour le joueur.
+func _on_command_result(cmd: Dictionary, result: Dictionary) -> void:
+	var t := String(cmd.get("t", ""))
+	if t == "use_item" and bool(result.get("ok", false)):
+		cancel_aim()
+	elif t in ["use_item", "attack"] and String(result.get("msg", "")) != "":
+		Game.announcement.emit(String(result.msg), result.get("color", HeroCommands.MSG_COLOR))
+
+
+# --- Clics -----------------------------------------------------------------
+
+func _left_click(screen_pos: Vector2) -> void:
+	if aiming >= 0:
+		_confirm_cast()
+		return
+	var u := pick_unit(screen_pos)
+	if u != null and hero.is_valid_target(u):
+		_send(HeroCommands.attack(u))
+		Effects.click_marker(u.global_position, Color(1, 0.3, 0.2))
+	elif u != null and u.invulnerable and u.team != hero.team:
+		_send(HeroCommands.attack(u)) # refusé : l'hôte répond par le message d'invulnérabilité
+
+
+func _right_click(screen_pos: Vector2) -> void:
+	var u := pick_unit(screen_pos)
+	if u != null and hero.is_valid_target(u):
+		_send(HeroCommands.attack(u))
+		Effects.click_marker(u.global_position, Color(1, 0.3, 0.2))
+		return
+	var g = Game.screen_to_ground(screen_pos)
+	if g != null:
+		_send(HeroCommands.move(g))
+		Effects.click_marker(g, Color(0.4, 1.0, 0.5))
+		_rmb_held = true
+		_rmb_timer = 0.15
+
+
+## Unité sous le curseur : on teste toute la silhouette (du pied au sommet, sur sa largeur à
+## l'écran), ce qui permet de cliquer n'importe où sur une tour ou un donjon.
+func pick_unit(screen_pos: Vector2) -> Unit:
+	var cam := Game.camera
+	if cam == null:
+		return null
+	var right := cam.global_transform.basis.x
+	var best: Unit = null
+	var best_score := INF
+	for u in Game.units:
+		if u.dead or u == hero or not u.targetable or u.fog_hidden:
+			continue
+		var base := u.global_position
+		var top := base + Vector3(0, u.height, 0)
+		if cam.is_position_behind(base) or cam.is_position_behind(top):
+			continue
+		var a := cam.unproject_position(base)
+		var b := cam.unproject_position(top)
+		var structure := u.kind == Unit.Kind.TOWER or u.kind == Unit.Kind.NEXUS
+		var half_w := u.radius * (1.4 if structure else 1.8)
+		var px := cam.unproject_position(base + right * half_w).distance_to(a)
+		var tolerance := maxf(px, 16.0 if structure else 30.0)
+		var d := screen_pos.distance_to(Geometry2D.get_closest_point_to_segment(screen_pos, a, b))
+		if d > tolerance:
+			continue
+		# Priorité aux petites unités devant les bâtiments (score relatif à la tolérance).
+		var score := d / tolerance + (0.5 if structure else 0.0)
+		if score < best_score:
+			best_score = score
+			best = u
+	return best

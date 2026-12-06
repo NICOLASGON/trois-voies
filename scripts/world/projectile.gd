@@ -1,0 +1,157 @@
+class_name Projectile
+extends Node3D
+## Projectile : soit à tête chercheuse (attaques de base), soit en ligne droite (sorts).
+
+var source: Unit
+var source_team := 0
+var target: Unit
+var damage := 0.0
+var speed := 25.0
+var color := Color.WHITE
+var skillshot := false
+var direction := Vector3.ZERO
+var max_distance := 0.0
+var travelled := 0.0
+var width := 0.8
+var pierce := false
+var slow := 0.0
+var slow_duration := 0.0
+var scale_factor := 1.0
+var hit_registry := {} ## unités déjà touchées (peut être partagé entre plusieurs flèches)
+var look := "bolt" ## "bolt" (flèche), "orb" (boule d'énergie), "net" (filet)
+var on_hit: Callable = Callable() ## appelé avec l'unité touchée (en plus des dégâts)
+var on_end: Callable = Callable() ## appelé avec la position finale (impact ou portée atteinte)
+var can_hit_structures := false
+var heroes_only := false ## traverse tout sauf les héros (Tir du traqueur)
+var is_attack := false ## attaque de base : déclenche les effets à l'impact du tireur
+## Copie purement visuelle chez un client (ni dégâts ni effets ; l'hôte annonce la fin).
+var visual_only := false
+
+var _mesh: MeshInstance3D
+
+
+static func spawn_homing(src: Unit, tgt: Unit, dmg: float, spd: float, col: Color) -> Projectile:
+	var p := Projectile.new()
+	p.source = src
+	p.source_team = src.team
+	p.target = tgt
+	p.damage = dmg
+	p.speed = spd
+	p.color = col
+	p.position = src.global_position + Vector3(0, src.height * 0.8, 0)
+	Game.fx_root.add_child(p)
+	NetEvents.projectile(p)
+	return p
+
+
+static func spawn_skillshot(src: Unit, from: Vector3, dir: Vector3, dist: float, spd: float, w: float, dmg: float, col: Color) -> Projectile:
+	var p := Projectile.new()
+	p.source = src
+	p.source_team = src.team
+	p.skillshot = true
+	p.direction = dir.normalized()
+	p.max_distance = dist
+	p.speed = spd
+	p.width = w
+	p.damage = dmg
+	p.color = col
+	p.position = from
+	Game.fx_root.add_child(p)
+	NetEvents.projectile(p)
+	return p
+
+
+func _ready() -> void:
+	# Différé : le lanceur règle look / scale_factor juste après spawn_*(), qui ajoute déjà le nœud.
+	_build_mesh.call_deferred()
+
+
+func _build_mesh() -> void:
+	_mesh = MeshInstance3D.new()
+	match look:
+		"orb":
+			_mesh.mesh = Unit.sphere_mesh(0.35 * scale_factor)
+		"net":
+			_mesh.mesh = Unit.box_mesh(Vector3(1.2, 0.05, 1.2) * scale_factor)
+		_:
+			_mesh.mesh = Unit.box_mesh(Vector3(0.08, 0.08, 0.7) * scale_factor)
+	_mesh.material_override = Unit.make_mat(color, 2.5)
+	_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_mesh)
+	if skillshot:
+		_orient(direction)
+
+
+func _orient(dir: Vector3) -> void:
+	if _mesh != null and dir.length_squared() > 0.0001:
+		_mesh.rotation = Vector3(0, atan2(dir.x, dir.z), 0)
+		_mesh.rotation.x = -asin(clampf(dir.normalized().y, -1.0, 1.0))
+
+
+func _physics_process(delta: float) -> void:
+	if skillshot:
+		_move_skillshot(delta)
+	else:
+		_move_homing(delta)
+
+
+func _move_homing(delta: float) -> void:
+	if not is_instance_valid(target) or target.dead:
+		queue_free()
+		return
+	var goal := target.global_position + Vector3(0, target.height * 0.6, 0)
+	var to := goal - global_position
+	var step := speed * Game.PACE_PROJECTILE * delta
+	if to.length() <= step + 0.2:
+		if visual_only:
+			queue_free()
+			return
+		if is_attack and is_instance_valid(source):
+			source.attack_hit(target, damage)
+		else:
+			target.take_damage(damage, source if is_instance_valid(source) else null)
+		if on_hit.is_valid():
+			on_hit.call(target)
+		queue_free()
+		return
+	global_position += to.normalized() * step
+	_orient(to)
+
+
+func _move_skillshot(delta: float) -> void:
+	var step := speed * Game.PACE_PROJECTILE * delta
+	global_position += direction * step
+	travelled += step
+	if visual_only:
+		if travelled >= max_distance:
+			queue_free()
+		return
+	var hits := Game.find_units(global_position, width, _can_hit)
+	for u in hits:
+		hit_registry[u] = true
+		if damage > 0.0:
+			u.take_damage(damage, source if is_instance_valid(source) else null)
+		if slow > 0.0:
+			u.apply_slow(slow, slow_duration)
+		if on_hit.is_valid():
+			on_hit.call(u)
+		Effects.burst(u.global_position + Vector3(0, u.height * 0.6, 0), color, 0.6)
+		if not pierce:
+			_end()
+			return
+	if travelled >= max_distance:
+		_end()
+
+
+func _end() -> void:
+	if on_end.is_valid():
+		on_end.call(global_position)
+	queue_free()
+
+
+func _can_hit(u: Unit) -> bool:
+	if heroes_only and u.kind != Unit.Kind.HERO:
+		return false
+	if not can_hit_structures and (u.kind == Unit.Kind.TOWER or u.kind == Unit.Kind.NEXUS):
+		return false
+	return u.team != source_team and not hit_registry.has(u) and u.targetable and not u.invulnerable

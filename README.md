@@ -1,0 +1,248 @@
+# Moba, prototype Godot 4.7
+
+Prototype de MOBA en 3D, vue de dessus, écrit en GDScript. Tout (carte, unités, interface) est généré par le code.
+
+## Lancer
+
+Ouvrir le dossier dans Godot 4.7 puis F5, ou :
+
+```sh
+/Applications/Godot.app/Contents/MacOS/Godot --path .
+```
+
+## Contenu
+
+- **6 héros au choix** (écran de sélection au lancement), contre un héros adverse piloté par l'IA (au hasard ou choisi). Sorts Q W E (4 rangs), ultime R (3 rangs, aux niveaux 6, 11 et 16), appris avec les points de compétence : voir « Niveaux et points de compétence » plus bas.
+
+| Héros | Rôle | Q | W | E | R |
+|---|---|---|---|---|---|
+| **Archère** | tireuse | Flèche perçante (ligne, transperce) | Volée (7 flèches, ralentit) | Roulade (bond, attaque +60 %) | Pluie de flèches (zone ×4) |
+| **Mage** | sorts | Boule de feu (explose en zone) | Prison de givre (immobilise) | Transfert (téléportation) | Météore (zone, étourdit) |
+| **Barbare** | mêlée, force | Fendoir (arc, se soigne) | Cri de guerre (frénésie, ralentit) | Bond (saut, dégâts à l'atterrissage) | Tourbillon (3 s autour de lui) |
+| **Chasseur** | arbalète | Carreau lourd (marque : +15 % dégâts subis) | Instinct du traqueur (VA, vitesse) | Filet (immobilise, recule) | Tir du traqueur (très longue portée, héros seulement, exécute) |
+| **Soldat** | tank | Coup de bouclier (étourdit) | Rempart (bouclier + armure) | Charge (ligne, ralentit) | Étendard de guerre (zone : buff alliés, blesse les ennemis) |
+| **Ingénieur** | contrôle | Tourelle automatique (3 max, 25 s) | Piège à ressort (invisible, immobilise, 3 max) | Grenade (repousse) | Canon d'artillerie (tourelle lourde, tirs en zone) |
+
+- Effets de contrôle communs (`units/unit.gd`) : étourdissement, immobilisation, ralentissement, repoussement, bouclier, vulnérabilité ; bonus temporaires des héros (`Hero.add_buff`).
+- **Carte 3 voies + jungle** : 2 tours par voie et par équipe, donjons (nexus), églises (soin et réapparition), 8 camps de jungle, 2 monstres épiques (Seigneur barbare, Chevalier déchu).
+- **Jungle en forêt dense** (`world/jungle_layout.gd`) : tout l'intérieur de l'anneau des voies est une masse d'arbres, où sont creusés des sentiers étroits et sinueux, les clairières des camps et quelques clairières secondaires (dont une clairière secrète en cul-de-sac). Les arbres sont l'obstacle principal et le principal écran à la vue.
+  - *Relief* : collines boisées, crêtes rocheuses, bosquets de plaine aux arbres serrés, chaos rocheux bas (infranchissables, mais on voit par-dessus).
+  - *Bouquets d'arbres isolés* : au bord des voies, sur les berges et le long des sentiers, de petites trouées entourent un bouquet d'arbres dont on peut faire le tour pour rompre la ligne de vue d'un poursuivant.
+  - *Hautes terres* : le petit camp de chaque quadrant est sur un plateau ceint d'un escarpement rocheux, prolongé par une corniche qui surplombe la fosse d'un monstre épique ; la clairière secrète est elle aussi en hauteur. On y accède par des rampes dallées. Depuis le bas on ne voit pas ce qui s'y trouve, depuis le haut on voit en contrebas. Le déplacement reste à plat : la hauteur est une règle de vision, signalée par le sol sec et pierreux, l'escarpement et les rampes.
+  - Le plan est décrit pour un quadrant (listes `CLEARINGS`, `CORRIDORS`, `CLUMPS`, `HIGH_GROUND`…) puis reproduit par symétrie ; il est converti en grille de 200 × 200 cellules d'où sortent les collisions, le relief, les arbres (MultiMesh par blocs de carte), le fond de la mini-carte et la ligne de vue. Les poches inaccessibles sont bouchées, et le maillage de navigation ne garde que le sol relié au centre de la carte : aucune unité ne peut se retrouver enfermée.
+- **Bases en village médiéval fortifié** (`world/base_builder.gd`) : enceinte de remparts entièrement close, sauf trois portes de la largeur d'une voie, flanquées de tours de garde à bannières ; les tours intérieures gardent les portes ; donjon (le nexus) au centre, église au fond (soin, réapparition, boutique), caserne, forge, maisons, moulin, taverne, marché, puits et rues pavées. Murs et bâtiments sont des obstacles.
+- **Vagues de sbires** toutes les 30 s (3 mêlée + 3 lanceurs par voie).
+- Or, expérience (niveau 25 max, un point de compétence par niveau), attributs (Force, Agilité, Intelligence), boutique de 36 objets à recettes, rappel, mini-carte : voir « Attributs et objets » plus bas.
+- **Téléportations mises en scène** (`world/recall_fx.gd`, `world/teleport_fx.gd`, shaders `recall_circle`, `light_beam`, `dissolve`, `ghost`, `streak`) :
+  - *Rappel* (6 s) : un cercle runique à la couleur de l'équipe s'inscrit au sol dans le sens des aiguilles d'une montre (c'est la jauge du rappel), un rideau de lumière monte du tracé, des lucioles s'élèvent et une colonne de lumière s'intensifie ; à la fin le héros se dissout en lumière, le cercle implose, puis le héros se matérialise devant son église sous une colonne descendante. Une interruption fait grésiller et s'éteindre le tracé. Les ennemis ne voient l'effet que s'ils voient le héros.
+  - *Transfert du Mage* : image rémanente au départ, traînée d'arcane entre les deux points, éclat et matérialisation à l'arrivée (moins de 0,4 s, le déplacement reste instantané).
+- Victoire en détruisant le donjon rouge (il faut d'abord une tour intérieure).
+- **IA adverse** (`controllers/bot_controller.gd`) : farm avec coups de grâce, échanges quand ils sont favorables, pas de plongée sous tour, retraite, rappel, achats. Le choix des sorts et le plan d'achat sont propres à chaque héros (`bot_fight`, `bot_escape`, `bot_farm`, `bot_build`) : l'IA vise le prochain objet de son plan, achète ses composants un à un, l'assemble dès que l'or suffit, et revend son objet le moins cher quand la besace est pleine. Elle se sert des actifs simples (Frénésie au contact d'un héros, Entrave, Bénédiction quand un allié est blessé, Passage pour fuir) ; elle ne change pas l'attribut des Bottes de l'errant.
+  - *En forêt* (`controllers/bot_jungle.gd`) : quand sa voie est calme, l'IA part nettoyer un camp à sa portée (elle estime la durée du combat et les dégâts subis, se limite à sa moitié de forêt tant qu'un ennemi peut rôder en face) et rentre si une vague arrive ou si sa tour est menacée ; à haut niveau, en pleine forme et les ennemis morts ou vus au loin, elle tente un monstre épique, seule ou avec un allié qu'elle appelle. De temps en temps elle monte une embuscade : approche par les sentiers hors de la vue de sa proie, affût derrière les arbres, puis assaut si l'échange est favorable. En fuite, elle rompt la ligne de vue de son poursuivant (sentier, bouquet d'arbres) et attend de l'avoir semé pour se rappeler. Elle ne triche pas avec le brouillard : dernière position vue des ennemis, camps supposés occupés d'après les délais de réapparition, pas de poste d'embuscade au pied d'un plateau adverse.
+- **Brouillard de guerre avec ligne de vue** (`world/fog_of_war.gd`, `shaders/fog.gdshader`) : chaque unité alliée éclaire un rayon, mais les arbres, collines, crêtes et remparts arrêtent la vue. Chaque source de vision lance des rayons sur la grille de la jungle et dessine son polygone de visibilité dans la carte de vision (256 × 256, rendue par le GPU, bords adoucis par le shader). On se cache en passant derrière les arbres ; depuis le bas, on ne voit pas sur les hautes terres. Les ennemis et monstres hors de vue sont cachés (écran, mini-carte, barres de vie) et ne peuvent plus être ciblés : une unité perd sa cible quand elle la perd de vue, et sbires, tours et tourelles n'attaquent que ce que leur équipe voit. L'IA y est soumise aussi. Les bâtiments (tours, donjons) restent toujours visibles.
+- **Modèles 3D animés** (`visual/character_model.gd`) : héroïnes, sbires squelettes, monstres, tours, châteaux et arbres issus des packs KayKit. Les personnages sont agrandis par `Game.CHARACTER_SCALE` (1,6).
+- **Rendu** : sol procédural (`shaders/ground.gdshader`) dont les chemins de terre, places et rues pavées sont peints dans un masque (virages arrondis, bords irréguliers) ; jungle en forêt dense sur un relief bosselé (herbe sur le dessus, roche sur les pentes et les crêtes), sous-bois sombre, arbres petits en lisière et grands au cœur des massifs pour ne pas masquer les sentiers à la caméra ; rivière animée aux bords fondus (`shaders/water.gdshader`) ; tonemapping ACES, occlusion ambiante (SSAO), halo lumineux, ombres douces, MSAA ×8.
+- **Interface** (`ui/ui_style.gd`) : système de design médiéval, entièrement vectoriel et dessiné dans le code : manuscrit enluminé, parchemin patiné, cuir et bronze noirci, filets et écoinçons dorés, émaux lapis (équipe bleue) et sang-de-bœuf (équipe rouge). Typographie : Cinzel et Cinzel Decorative pour les titres, EB Garamond pour le texte et les chiffres (`assets/fonts/`, licence OFL ; polices système à empattements en secours).
+  - *En jeu* : bandeau héraldique du score et du chronomètre (`ui/top_banner.gd`) ; pupitre du héros (`ui/hero_panel.gd`) avec portrait en médaillon cerclé de l'expérience, sorts dans des alvéoles dorées (voile de recharge en secteur, touche sur un cartouche de parchemin), jauges émaillées, attributs (le principal rehaussé d'or), besace d'objets (voile de recharge et chiffre de la touche sur les objets à actif, infobulles) et bourse cliquable ; mini-carte encadrée de fer et d'or ; barres de vie assorties (`ui/health_bars.gd`).
+  - *Boutique* (`ui/shop_panel.gd`) : le « Registre du Marchand », feuille de parchemin à cinq onglets (Composants par palier, Force, Agilité, Intelligence, Divers ; l'onglet et les articles qui servent l'attribut principal du héros portent un losange à sa couleur). Chaque article a sa carte (icône, stats, passif ou actif, recette en miniature avec les pièces déjà possédées, somme restant à payer, sceau de cire s'il est acquis). À droite, la besace (clic droit : revendre) et la notice de l'article choisi : effets, recette pièce par pièce (composants acquis cochés, prix du parchemin de recette), « Utilisé dans », et un bouton qui assemble l'objet ou, si l'or manque, achète le prochain composant abordable.
+  - *Portraits des héros* (`ui/hero_portraits.gd`) : le vrai modèle 3D de chaque héros (même modèle, équipement et teinte d'équipe qu'en jeu) est photographié en buste, de trois quarts, dans un studio hors écran (lumière principale chaude, contre-jour à sa couleur), une seule fois au démarrage, puis gardé en texture (version en couleurs et version grisée). On les retrouve en niche cintrée sur l'écran de choix, en médaillon dans le pupitre (grisé pendant la réapparition), aux deux bouts des bannières d'élimination et sur l'écran de fin ; l'écu de classe reste en insigne sur le coin du cadre. Sans affichage (mode `--headless`) ou avec `--no-portraits`, l'emblème héraldique les remplace.
+  - *Icônes* (`ui/ui_icons.gd`) : les 36 objets (teintés par famille : rouge sang-de-bœuf pour la Force, vert pour l'Agilité, lapis pour l'Intelligence, or et cuir pour le reste), le parchemin de recette et les emblèmes héraldiques des 6 héros sont des dessins vectoriels partagés par la boutique, l'inventaire et les écrans.
+  - *Écrans* : choix du héros en salle d'armes (bannières des deux camps, un cartouche à portrait par héros, `ui/hero_select.gd`), menu de pause et écran de victoire / défaite sur panneaux ornés (`ui/ornate_panel.gd`, `ui/ornate_button.gd`).
+  - Curseur en pointe d'ivoire, épée au survol d'une cible (`ui/cursors.gd`) ; éliminations mises en scène (`ui/kill_feedback.gd` : cartouche aux portraits du tueur et de la victime, titre doré, pièces qui volent jusqu'à la bourse).
+- **Sorts dirigés** (`controllers/aim_indicator.gd`) : appuyer sur un sort affiche son indicateur au sol (ligne, éventail, bond, zone), qu'on oriente à la souris.
+
+## Niveaux et points de compétence
+
+Le modèle est celui des cartes d'arène de Warcraft III (genre DotA) ; les sorts et leurs noms restent ceux de ce jeu.
+
+- **25 niveaux.** Chaque niveau, le premier compris, donne un **point de compétence** à dépenser. Le héros commence au niveau 1 avec un point.
+- **Sorts de base (Q W E) : 4 rangs.** Le rang n s'apprend au niveau 2n − 1 au plus tôt (rangs aux niveaux 1, 3, 5 et 7).
+- **Ultime (R) : 3 rangs**, aux niveaux 6, 11 et 16.
+- **Bonus d'attributs : 10 rangs**, chacun +2 Force, +2 Agilité et +2 Intelligence, sans condition de niveau.
+- Total : 4 × 3 + 3 + 10 = 25 points, un par niveau. Un sort de rang 0 ne se lance pas.
+- **Expérience** (`Hero.xp_to_next`) : 250 + 45 (n − 1) + 4 (n − 1)² pour passer du niveau n au suivant (250 au niveau 1, 1100 au niveau 11, 3401 au niveau 24 ; 35 700 en tout). En 3 contre 3 (tests automatiques), le niveau 6 arrive vers 6 min, le 11 vers 13 min, le 16 vers 21 min (médianes) ; le 25 seulement dans les longues parties (niveau 19 au mieux à 25 min). Sbires et monstres rapportent plus avec le temps (`Game.scale_creep`). Tuer un héros rapporte 60 + 30 % de l'expérience de son prochain niveau, partagée entre les héros proches.
+- **Réapparition** : (5 + 1,75 × niveau) s, au rythme de `Game.PACE_RESPAWN` (environ 5,5 s au niveau 1, 39 s au niveau 25).
+- **Rangs des sorts** (`ranks` dans la fiche de chaque sort) : dégâts, durées des contrôles, ralentissements, rayons, distances, recharges et coûts en mana montent avec le rang ; les dégâts gardent une petite part qui suit le niveau du héros (`scale`) et leurs ratios (dégâts d'attaque, puissance des sorts du Mage, PV max du Soldat). Réglage : pour un sort qui valait autrefois A + B × niveau, le rang r vaut A − 1,5 B + 2,5 B r (sorts de base) ou A + B + 2,5 B r (ultime), plus 0,5 B par niveau au-delà du premier : un sort monté en premier gagne en puissance tôt, les autres plus tard, et l'ensemble reste proche de l'ancien équilibre au même moment de la partie (niveaux 1, 6, 11, 16), un peu au-dessus au niveau 25.
+
+| Héros | Q | W | E | R |
+|---|---|---|---|---|
+| Archère | Flèche perçante : 85 à 275 dégâts, recharge 7 à 5,5 s | Volée : 44 à 149 dégâts, ralentit de 20 à 35 % | Roulade : attaque suivante +30 à +75 %, bond de 4 à 5,5 m | Pluie de flèches : 120 à 220 par vague, ralentit de 30 à 50 %, rayon 5 à 6 m |
+| Mage | Boule de feu : 100 à 325 dégâts, recharge 6 à 4,5 s | Prison de givre : 72 à 237 dégâts, immobilise 0,9 à 1,5 s | Transfert : 5,5 à 8,5 m, recharge 17 à 11 s | Météore : 410 à 710 dégâts, étourdit 0,8 à 1,2 s |
+| Barbare | Fendoir : 78 à 288 dégâts, soin 4 à 7 % par héros | Cri de guerre : +25 à +55 % vitesse d'attaque, ralentit de 20 à 35 % | Bond : 62 à 227 dégâts, 6,5 à 8 m | Tourbillon : 74 à 144 par coup, +20 à +40 % vitesse |
+| Chasseur | Carreau lourd : 90 à 315 dégâts, marque +10 à +20 % | Instinct : +30 à +60 % vitesse d'attaque, +14 à +26 % vitesse | Filet : 45 à 158 dégâts, immobilise 1 à 1,75 s | Tir du traqueur : 345 à 620 dégâts (jusqu'au double sur cible blessée) |
+| Soldat | Coup de bouclier : 65 à 255 dégâts, étourdit 0,75 à 1,2 s | Rempart : bouclier 110 à 335 (+6 % PV max), armure +15 à +30 | Charge : 60 à 210 dégâts, ralentit de 30 à 45 %, 6 à 7,5 m | Étendard : alliés +22 à +32 dégâts et +20 à +30 armure, 36 à 66 dégâts par impulsion, 5 à 7 s |
+| Ingénieur | Tourelle : 24 à 69 dégâts par tir, 295 à 557 PV, 2 puis 3 tourelles | Piège : 62 à 227 dégâts, immobilise 1 à 1,75 s | Grenade : 80 à 270 dégâts, rayon 2,6 à 3,2 m | Canon : 119 à 189 par obus, 945 à 1295 PV, 25 à 35 s |
+
+(Valeurs de base par rang, avant la part qui suit le niveau et les ratios.)
+
+- **Interface** : sous chaque alvéole de sort, des losanges d'or marquent les rangs appris (4, ou 3 pour l'ultime) ; un sort pas encore appris est grisé (avec « NIV. 6 » sur l'ultime avant le niveau 6). À droite des sorts, l'alvéole « +2 » du bonus d'attributs et ses 10 barrettes. Quand un point est disponible, un médaillon d'or « + » luit au-dessus de chaque ligne qui peut le recevoir (éclat au passage d'un niveau), une pastille dorée accrochée au cartouche du niveau compte les points à dépenser et la ligne d'expérience l'annonce. L'infobulle d'un sort donne les valeurs de tous les rangs (le rang actuel en or souligné, le suivant en clair) et le niveau requis pour le prochain rang.
+- **IA** : chaque héros a son ordre d'apprentissage (`Hero.bot_skill_order`) : le sort principal monté en premier, l'ultime aux niveaux 6, 11 et 16, le bonus d'attributs en dernier. Elle dépense ses points dès qu'elle les gagne ; un sort de rang 0 ne se lance pas, ce que ses choix de sorts respectent déjà (`can_cast_id`).
+
+## Attributs et objets
+
+**Analyse.** Le modèle est celui des cartes d'arène de Warcraft III, pas celui de League of Legends : la puissance d'un héros se lit dans trois attributs, et la boutique est un arbre de recettes plutôt qu'une liste d'objets finis. Chaque héros a une Force, une Agilité et une Intelligence qui montent à chaque niveau, et un attribut principal dont chaque point vaut aussi +1 dégât : un même objet ne vaut donc pas la même chose pour tous, et c'est ce qui donne un sens à des rayons « Force », « Agilité » et « Intelligence ». Côté boutique, on achète de petits composants bon marché, utiles tout de suite, puis on les fond dans un objet assemblé en payant un parchemin de recette : la somme des stats, souvent un peu plus, et surtout un effet unique (passif ou actif). Les composants gardent leur valeur et servent plusieurs recettes (l'Épée longue entre dans cinq objets), ce qui laisse bifurquer en cours de partie ; les six emplacements de la besace obligent à assembler et à revendre les objets de début de partie. Les noms, les icônes et les recettes sont propres à ce jeu.
+
+**Attributs** (`units/hero.gd`) :
+
+| Attribut | Par point gagné | Héros |
+|---|---|---|
+| Force | +18 PV, +0,05 PV/s | Barbare, Soldat |
+| Agilité | +0,4 armure, +0,7 % de vitesse d'attaque | Archère, Chasseur |
+| Intelligence | +12 mana, +0,06 mana/s | Mage, Ingénieur |
+
+L'attribut principal donne en plus +1 dégât par point (pour le Mage, la mana gagnée nourrit aussi la puissance des sorts). Les statistiques de base valent pour les attributs de départ ; seuls les points gagnés (niveaux, bonus d'attributs, objets) comptent. La croissance par niveau est répartie entre attributs et croissance propre ; elle est étalée sur 24 niveaux (`Hero.LEVEL_GROWTH` = 17/24) de sorte qu'un héros niveau 25 sans bonus d'attributs vaille l'ancien niveau 18 (le maximum avant le passage à 25 niveaux).
+
+**Règles de la boutique** (`world/items.gd`, `Hero.buy` / `sell`) :
+
+- Un composant s'achète tel quel. Un objet assemblé coûte ses composants plus sa recette : l'acheter consomme les composants déjà dans la besace et fait payer d'un coup ce qui manque. Si l'or ne suffit pas, le bouton (ou le double-clic) achète le prochain composant abordable.
+- Besace pleine : l'achat reste possible s'il consomme au moins un composant de la besace.
+- Revente à moitié prix (clic droit sur la besace, à l'église).
+- Passifs uniques : deux objets au même passif cumulent leurs stats, pas leur passif.
+- Actifs : touches 1 à 6 selon l'emplacement, lancés aussitôt vers le curseur.
+
+**Composants**
+
+| Palier | Objet | Prix | Effet |
+|---|---|---|---|
+| 1 | Poing de fer / Plume d'épervier / Grimoire d'apprenti | 150 | +3 Force / Agilité / Intelligence |
+| 1 | Diadème de cuivre | 180 | +2 tous attributs |
+| 1 | Anneau de jouvence | 175 | +1,5 PV/s |
+| 1 | Fiole de rosée | 175 | +1,5 mana/s |
+| 2 | Épée longue | 350 | +12 dégâts |
+| 2 | Cotte de mailles | 320 | +18 armure |
+| 2 | Gants d'escrime | 300 | +12 % vitesse d'attaque |
+| 2 | Bottes de marche | 300 | +0,8 vitesse |
+| 2 | Cristal de rubis | 400 | +160 PV |
+| 2 | Orbe de mana | 350 | +180 mana |
+| 3 | Masse du colosse / Griffe de lynx / Sceptre d'augure | 900 | +10 Force / Agilité / Intelligence |
+| 3 | Larme d'étoile | 1300 | +7 tous attributs |
+
+**Objets assemblés** (prix total, recette comprise)
+
+| Famille | Objet | Recette | Prix | Stats | Effet |
+|---|---|---|---|---|---|
+| Force | Brassard du bûcheron | Poing de fer + Diadème + 120 | 450 | +6 For, +3 Agi, +3 Int, +1 PV/s | |
+| Force | Cognée du défricheur | Épée + Rubis + Anneau + 275 | 1200 | +16 dégâts, +200 PV, +2 PV/s | Passif Fauchage : 35 % des dégâts de mêlée autour de la cible |
+| Force | Maillet du carrier | Masse + Épée + 300 | 1550 | +10 For, +15 dégâts | Passif Commotion : 20 % (10 % à distance) d'étourdir 0,9 s, +40 dégâts, recharge 2,5 s |
+| Force | Haubert du croisé | Cotte + Rubis + Poing de fer + 280 | 1150 | +24 armure, +200 PV, +4 For | Passif Garde haute : chaque attaque subie perd 14 dégâts |
+| Force | Cœur de géant | Masse + 2 Rubis + 400 | 2100 | +12 For, +420 PV | Passif Sang épais : 1,5 % des PV max par seconde hors combat |
+| Agilité | Bandeau du rôdeur | Plume + Diadème + 120 | 450 | +6 Agi, +3 For, +3 Int, +3 dégâts | |
+| Agilité | Masque du loup | Épée + Gants + 400 | 1050 | +12 dégâts, +12 % VA | Passif Morsure : vol de vie 10 %. Actif Frénésie (25 s) : +40 % VA, +10 % vitesse, +15 % dégâts subis, 5 s |
+| Agilité | Cape de brume | Griffe + Cotte + 230 | 1450 | +10 Agi, +18 armure | Passif Insaisissable : 18 % d'esquive |
+| Agilité | Croc de vouivre | 2 Épées + Gants + 500 | 1500 | +26 dégâts, +12 % VA | Passif Coup fatal : 20 % de chances de frapper à 175 % |
+| Agilité | Lames jumelles | Griffe + 2 Gants + 600 | 2100 | +14 Agi, +28 % VA | Passif Rafale : une attaque sur quatre frappe deux fois (60 %) |
+| Intelligence | Talisman du novice | Grimoire + Diadème + 120 | 450 | +6 Int, +3 For, +3 Agi, +1 mana/s | |
+| Intelligence | Encensoir des veilleurs | Orbe + Fiole + 275 | 800 | +200 mana, +2 mana/s | Aura Recueillement : +2 mana/s aux héros alliés proches |
+| Intelligence | Codex des braises | Sceptre + Grimoire + 350 | 1400 | +14 Int | Passif Embrasement : sorts, tourelles et pièges +15 % de dégâts |
+| Intelligence | Sceptre des ronces | Sceptre + Orbe + 350 | 1600 | +10 Int, +200 mana, +1 mana/s | Actif Entrave (30 s) : immobilise un héros 2 s, 80 dégâts, portée 9 |
+| Intelligence | Couronne de l'archimage | Larme + Sceptre + Fiole + 325 | 2700 | +18 Int, +7 For, +7 Agi, +2,5 mana/s | Passif Clairvoyance : recharges des sorts réduites de 20 % |
+| Divers | Bottes de l'errant | Bottes + Gants + 200 | 800 | +1,2 vitesse, +12 % VA, +6 à un attribut | Actif : change l'attribut (Force, Agilité, Intelligence) |
+| Divers | Scapulaire de l'exorciste | Rubis + Anneau + 325 | 900 | +180 PV, +2,5 PV/s | Passif Conjuration : 25 % de dégâts des sorts en moins |
+| Divers | Reliquaire du pèlerin | Diadème + Anneau + Cotte + 325 | 1000 | +3 tous attributs, +18 armure, +2 PV/s | Actif Bénédiction (45 s) : soigne les héros alliés proches de 150 PV + 8 % |
+| Divers | Pierre de passage | Plume + Grimoire + 900 | 1200 | +4 Agi, +4 Int | Actif Passage (14 s) : transport de 8 m, bloqué 3 s après un coup de héros |
+| Divers | Lame du vaillant | Larme + Épée + Gants + 450 | 2400 | +8 tous attributs, +22 dégâts, +12 % VA | Passif Brise-garde : la cible subit 8 % de dégâts en plus, 3 s |
+
+Les passifs s'accrochent au combat par trois points de `units/unit.gd` : `attack_hit` (impact d'une attaque de base, au contact ou à l'arrivée du projectile), `_modify_damage_dealt` et `_modify_damage_taken`, que `Hero` surcharge. Les dégâts portent une nature (`DamageKind` : sort, attaque, effet d'objet) pour que l'esquive et la parade ne jouent que sur les attaques, la Conjuration et l'Embrasement que sur les sorts.
+
+## Contrôles
+
+Les touches suivent la **position** QWERTY : sur AZERTY, les sorts sont **A Z E R**.
+
+| Action | Touche (AZERTY) |
+|---|---|
+| Se déplacer / attaquer | Clic droit (maintenu : suit le curseur) |
+| Attaquer une cible | Clic gauche sur l'ennemi |
+| Sorts | A Z E R pour viser, puis clic gauche (ou la même touche) pour lancer ; clic droit / Échap pour annuler |
+| Apprendre un rang (point de compétence) | Ctrl + A Z E R, Ctrl + T pour le bonus d'attributs, ou clic sur le « + » doré |
+| Attaque-déplacement | Q |
+| Stop | S |
+| Objets à actif | 1 à 6 (rangée des chiffres, sans Maj), selon l'emplacement dans la besace |
+| Rappel à la base | B |
+| Boutique | P, ou clic sur la bourse (achats à l'église) : clic pour lire, double-clic ou clic droit pour acheter, clic droit sur la besace pour revendre |
+| Recentrer / verrouiller la caméra | Espace / Y |
+| Caméra | bords de l'écran, flèches, molette, mini-carte |
+| Plein écran / fenêtre | F11 |
+| Menu (pause, abandonner, quitter) | Échap |
+
+Le jeu démarre en plein écran exclusif avec le curseur confiné à la fenêtre : sous macOS, pousser la souris en haut de l'écran fait défiler la caméra sans faire apparaître la barre de menus.
+
+## Architecture
+
+```
+scripts/
+  game.gd                 autoload « Game » : constantes, registre des unités, récompenses
+  main.gd                 assemble la partie, vagues de sbires, mode autotest
+  units/unit.gd           base : PV, combat, déplacement (NavigationAgent3D + évitement)
+  units/hero.gd           base des héros : niveaux, points de compétence et rangs des sorts, attributs, or, objets
+                          (achat, recettes, passifs, actifs), sorts, rappel
+  units/archer.gd, mage.gd, barbarian.gd, hunter.gd, soldier.gd, engineer.gd
+                          les héros (ajouter un personnage = une sous-classe de Hero + une ligne dans Game.HEROES)
+  units/turret.gd         tourelles de l'Ingénieur
+  units/minion.gd, tower.gd, nexus.gd, monster.gd
+  world/                  carte (map_builder), plan de la jungle (jungle_layout), bases (base_builder), camps, brouillard de guerre
+                          et ligne de vue (fog_of_war), zone de l'église (fountain), projectiles, effets (effects, recall_fx, teleport_fx), objets
+  controllers/            caméra, contrôles du joueur
+  ui/                     système de design (ui_style, ui_icons), HUD, barres de vie, panneau du héros, mini-carte, boutique, écrans
+  net/net.gd              autoload « Net » : mode (hors ligne, hôte, client), connexion ENet, poignée de main, commandes
+  net/hero_commands.gd    API des commandes d'un héros (déplacement, attaque, sorts, apprentissage, achat, revente, objets,
+                          rappel) : validation, exécution, sérialisation
+  net/net_world.gd        réplication : annonces d'apparition, instantanés à 20 Hz, état privé de l'équipe, événements,
+                          interpolation et horloge chez le client
+  net/net_events.gd       crochets d'événements (effets, animations, projectiles, signaux de jeu), muets hors réseau
+  net/net_factory.gd      marionnettes du client (mêmes classes, `simulated = false`)
+  net/net_smoke.gd        pilote du test de fumée réseau (--net-bot)
+```
+
+## Multijoueur en réseau local
+
+Plan complet et avancement : `docs/PLAN_MULTIJOUEUR.md`. L'hôte simule toute la partie (il joue aussi) ; les clients
+affichent des marionnettes interpolées et envoient les ordres de leur héros à l'hôte. Pas encore de salon : un client
+rejoint une partie en cours et prend la place d'un bot (le premier héros rouge encore tenu par l'IA) ; s'il se
+déconnecte, un bot reprend aussitôt son héros.
+
+Deux instances sur une même machine (fenêtres côte à côte, l'hôte à gauche, le client à droite) :
+
+```sh
+Godot --path . -- --host --team-size=3 --hero=mage --name=Alice --windowed
+Godot --path . -- --join=127.0.0.1 --name=Bob --windowed
+```
+
+Sur deux machines du même réseau, remplacer `127.0.0.1` par l'adresse IP de l'hôte (port UDP 7350 ; macOS peut
+demander d'autoriser les connexions entrantes de Godot sur l'hôte). Hôte sans fenêtre ni joueur :
+`Godot --headless --path . -- --host --team-size=5` (son héros est confié à un bot).
+
+Arguments : `--host` (héberger), `--join=adresse` (rejoindre), `--port=N` (7350 par défaut), `--name=nom` (nom du
+joueur), `--windowed` (fenêtre sur une moitié d'écran au lieu du plein écran exclusif), `--dedicated` (hôte sans
+joueur), `--team-size=N` (format, côté hôte), `--net-stats` (débit toutes les 5 s), `--net-loopback` (solo : chaque
+commande passe par la sérialisation, avec un essai de tous les types au démarrage). `--autotest` est ignoré en réseau.
+
+Ce qui passe par le réseau : déplacements, PV, morts et réapparitions, états (étourdi, immobilisé, ralenti, bouclier,
+invulnérable, rappel), niveau, mana, or, XP et scores des héros ; pour l'équipe du joueur, rangs des sorts, recharges,
+besace, bonus et statistiques. Les ordres (déplacement, attaque, attaque-déplacement, stop, sorts, apprentissage, achat,
+revente, objets, rappel) partent en commandes validées par l'hôte. Effets, animations, projectiles, cercle du rappel,
+fil des éliminations, annonces et fin de partie sont rejoués chez les clients. Le voile du brouillard est calculé
+localement à partir des alliés (pas encore de filtrage par équipe : un client reçoit tout).
+
+Test de fumée automatique (hôte et client sans fenêtre sur 127.0.0.1, le client piloté par `NetSmokeDriver` qui
+n'utilise que l'état répliqué et de vraies commandes : déplacement, sbire tué, apprentissage, revente et achat, sort,
+mort sous une tour, réapparition, rappel ; l'hôte mesure l'écart de position et de PV vu par le client) :
+
+```sh
+tools/net_smoke.sh        # « [net-smoke] OK » et code 0, sinon « [net-smoke] ÉCHEC » et code 1
+```
+
+## Test automatique
+
+```sh
+Godot --headless --path . -- --autotest --autotest-seconds=420
+```
+
+Simule une partie accélérée (x8, à 480 pas de physique par seconde pour garder le pas de 1/60 s du jeu), les deux héros pilotés par l'IA, et affiche un rapport toutes les 30 s.
+Héros : `--hero=mage --enemy=engineer` (identifiants : archer, mage, barbarian, hunter, soldier, engineer ; au hasard sinon). Sans `--hero`, le jeu normal ouvre l'écran de choix.
+Options : `--screenshot=capture.png --screenshot-at=30` (capture, avec fenêtre) et `--camera=x,z,distance` (caméra libre sur un point), `--hero-at=x,z` (fait apparaître le héros du joueur en ce point), `--no-fog` (retire le voile du brouillard, pour les vues d'ensemble), `--team-size=1` (duel), `--demo-kill=T` (simule une élimination par le joueur), `--demo-recall=T`, `--demo-recall-cancel=T` et `--demo-blink=T` (rappel, annulation du rappel, Transfert du Mage à l'instant T), `--open=select|shop|pause|victory|defeat` (ouvre un écran de l'interface, pour les captures), `--gold=N`, `--items=a,b,c` et `--level=N` (or, objets et niveau du joueur au départ), `--skills=q,w,q,e,s` (rangs appris par le joueur dans l'ordre, `s` pour le bonus d'attributs ; `--skills=auto` suit l'ordre de l'IA ; sinon les points restent à dépenser), `--open=spell:N` (infobulle du sort N, 4 pour le bonus d'attributs), `--shop=onglet[,objet]` (onglet `comp`, `str`, `agi`, `int` ou `misc` et article montrés par la boutique ; `@2` pour le deuxième emplacement de la besace), `--use-item=N` (déclenche l'objet de l'emplacement N avant la capture), `--dump-portraits=dossier` (enregistre les portraits des héros en PNG), `--no-portraits` (emblèmes à la place des portraits).
+
+## Crédits
+
+Modèles 3D : packs **KayKit** de Kay Lousberg (www.kaylousberg.com), licence CC0 : Adventurers (dont le Mage), Skeletons et Medieval Hexagon. Les licences sont dans `assets/`. L'arc, la clé de l'Ingénieur, les tourelles et les pièges sont modélisés en code.
+
+Polices : **Cinzel** et **Cinzel Decorative** (Natanael Gama), **EB Garamond** (Georg Duffner, Octavio Pardo), sous licence SIL Open Font License 1.1 (textes des licences dans `assets/fonts/`).

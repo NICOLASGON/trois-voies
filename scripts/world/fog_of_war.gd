@@ -1,0 +1,204 @@
+class_name FogOfWar
+extends Node
+## Brouillard de guerre, avec ligne de vue et niveaux de terrain.
+## - Calcule, pour chaque équipe, quelles unités elle voit : il faut être dans le rayon de vision
+##   d'un allié (ou de l'église) ET que rien de haut (arbres, colline, crête, rempart) ne coupe
+##   la ligne entre les deux (JungleLayout.sight_clear). On se cache donc en passant derrière
+##   les arbres, pas autrement.
+## - Hautes terres : depuis le bas, on ne voit pas ce qui se trouve sur un plateau ; depuis le
+##   plateau, on voit en contrebas. Il faut une unité en haut pour y voir.
+## - Masque les unités ennemies et neutres hors de la vue du joueur (écran, mini-carte, barres
+##   de vie).
+## - Produit la carte de vision utilisée par le shader plein écran et la mini-carte : chaque
+##   source de vision y dessine son polygone de visibilité (rayons arrêtés par les obstacles).
+## Les bâtiments (tours, donjons) restent toujours visibles.
+
+const RES := 256 ## taille de la carte de vision (1 pixel ≈ 0,8 unité)
+const UPDATE_INTERVAL := 0.1
+const FOUNTAIN_VISION := 16.0
+const RAYS_HERO := 96 ## rayons du polygone de vision d'un héros
+const RAYS_OTHER := 40 ## … et des autres sources (sbires, tours, tourelles)
+
+var texture: Texture2D
+var _viewport: SubViewport
+var _canvas: VisionCanvas
+var _timer := 0.0
+var _frame := 0
+var _quad: MeshInstance3D
+var _polys := {} ## identifiant de source -> polygone de vision (pixels de la carte)
+var _dirs := {} ## nombre de rayons -> directions unitaires
+var _headless := false
+
+
+## Dessine les polygones de vision dans la carte (éventails de triangles autour de chaque source).
+class VisionCanvas extends Node2D:
+	var fans: Array[PackedVector2Array] = []
+	var _indices := {}
+
+	func _draw() -> void:
+		var item := get_canvas_item()
+		draw_rect(Rect2(0, 0, FogOfWar.RES, FogOfWar.RES), Color(0, 0, 0, 1))
+		var clear := PackedColorArray([Color(0, 0, 0, 0)])
+		for pts in fans:
+			var n := pts.size() - 1
+			if not _indices.has(n):
+				var idx := PackedInt32Array()
+				for i in n:
+					idx.append_array([0, i + 1, (i + 1) % n + 1])
+				_indices[n] = idx
+			RenderingServer.canvas_item_add_triangle_array(item, _indices[n], pts, clear)
+
+
+func _ready() -> void:
+	JungleLayout.build()
+	_headless = DisplayServer.get_name() == "headless"
+	_viewport = SubViewport.new()
+	_viewport.name = "VisionMap"
+	_viewport.size = Vector2i(RES, RES)
+	_viewport.transparent_bg = true
+	_viewport.disable_3d = true
+	_viewport.msaa_2d = Viewport.MSAA_4X
+	_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+	add_child(_viewport)
+	_canvas = VisionCanvas.new()
+	var mat := ShaderMaterial.new()
+	mat.shader = load("res://shaders/fog_vision.gdshader")
+	_canvas.material = mat
+	_viewport.add_child(_canvas)
+	texture = _viewport.get_texture()
+	for n in [RAYS_HERO, RAYS_OTHER]:
+		var dirs := PackedVector2Array()
+		for i in n:
+			dirs.append(Vector2.from_angle(TAU * i / n))
+		_dirs[n] = dirs
+	_update()
+	_refresh_vision_map()
+
+
+## Crée le quad de post-traitement, enfant de la caméra.
+func attach_to_camera(cam: Camera3D) -> void:
+	_quad = MeshInstance3D.new()
+	_quad.name = "FogQuad"
+	var q := QuadMesh.new()
+	q.size = Vector2(2, 2)
+	_quad.mesh = q
+	var mat := ShaderMaterial.new()
+	mat.shader = load("res://shaders/fog.gdshader")
+	mat.set_shader_parameter("fog_tex", texture)
+	mat.set_shader_parameter("map_half", Game.MAP_HALF)
+	mat.set_shader_parameter("strength", 0.86)
+	mat.render_priority = 100
+	_quad.material_override = mat
+	_quad.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_quad.extra_cull_margin = 16384.0
+	_quad.position = Vector3(0, 0, -1)
+	cam.add_child(_quad)
+
+
+## Affiche ou masque le voile du brouillard à l'écran (les règles de vision restent actives).
+func set_veil_visible(on: bool) -> void:
+	if _quad != null:
+		_quad.visible = on
+
+
+func _physics_process(delta: float) -> void:
+	_frame += 1
+	_timer -= delta
+	if _timer <= 0.0:
+		_timer = UPDATE_INTERVAL
+		_update()
+	_refresh_vision_map()
+
+
+# --- Qui voit qui -------------------------------------------------------------
+
+func _update() -> void:
+	var sources: Array = [[], []] # par équipe : [x, z, rayon, rayon sans obstacle]
+	for t in 2:
+		var fp: Vector3 = Game.FOUNTAIN_POS[t]
+		sources[t].append([fp.x, fp.z, FOUNTAIN_VISION, JungleLayout.clearance(fp.x, fp.z)])
+	for u in Game.units:
+		if u.dead or u.vision_radius <= 0.0 or u.team == Game.NEUTRAL:
+			continue
+		var p := u.global_position
+		sources[u.team].append([p.x, p.z, u.vision_radius, JungleLayout.clearance(p.x, p.z)])
+
+	for u in Game.units:
+		for t in 2:
+			if u.team == t or u.kind == Unit.Kind.TOWER or u.kind == Unit.Kind.NEXUS:
+				u.visible_to[t] = true
+				continue
+			u.visible_to[t] = _seen(u.global_position, u.radius, sources[t])
+
+	# Ce que voit le joueur
+	var pt := Game.local_team
+	for u in Game.units:
+		u.set_fog_hidden(not u.visible_to[pt])
+
+
+## Vrai si une source voit le point : dans son rayon, sans obstacle haut entre les deux,
+## et pas en contrebas d'un plateau où se tient la cible.
+func _seen(p: Vector3, r: float, srcs: Array) -> bool:
+	for s in srcs:
+		var sx: float = s[0]
+		var sz: float = s[1]
+		var rr: float = s[2] + r
+		var dx := p.x - sx
+		var dz := p.z - sz
+		var d2 := dx * dx + dz * dz
+		if d2 > rr * rr:
+			continue
+		var open := maxf(s[3], 0.0)
+		if d2 <= open * open or JungleLayout.sight_clear(sx, sz, p.x, p.z):
+			return true
+	return false
+
+
+# --- Carte de vision ------------------------------------------------------------
+
+## Met à jour les polygones de vision de l'équipe du joueur et redessine la carte. Le calcul
+## est étalé : le héros du joueur est rafraîchi une image sur deux, les autres héros une sur
+## trois, les sbires une sur six, et les sources immobiles une seule fois.
+func _refresh_vision_map() -> void:
+	if _headless:
+		return
+	var pt := Game.local_team
+	var polys := {}
+	var fp: Vector3 = Game.FOUNTAIN_POS[pt]
+	polys[0] = _polys[0] if _polys.has(0) else _vision_polygon(fp.x, fp.z, FOUNTAIN_VISION, RAYS_OTHER)
+	for u in Game.units:
+		if u.dead or u.team != pt or u.vision_radius <= 0.0:
+			continue
+		var id := u.get_instance_id()
+		var period := 6
+		if not u.can_move:
+			period = 0
+		elif u == Game.local_hero:
+			period = 2
+		elif u.kind == Unit.Kind.HERO:
+			period = 3
+		if _polys.has(id) and (period == 0 or (_frame + id) % period != 0):
+			polys[id] = _polys[id]
+		else:
+			var p := u.global_position
+			polys[id] = _vision_polygon(p.x, p.z, u.vision_radius, RAYS_HERO if u.kind == Unit.Kind.HERO else RAYS_OTHER)
+	_polys = polys
+	_canvas.fans.assign(polys.values())
+	_canvas.queue_redraw()
+	_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+
+
+## Polygone de visibilité d'une source : centre, puis un point par rayon, arrêté au premier obstacle haut.
+func _vision_polygon(x: float, z: float, radius: float, rays: int) -> PackedVector2Array:
+	var k := RES / (2.0 * Game.MAP_HALF)
+	var h := Game.MAP_HALF
+	var pts := PackedVector2Array()
+	pts.resize(rays + 1)
+	pts[0] = Vector2((x + h) * k, (z + h) * k)
+	var open := JungleLayout.clearance(x, z) >= radius
+	var dirs: PackedVector2Array = _dirs[rays]
+	for i in rays:
+		var d := dirs[i]
+		var reach := radius if open else JungleLayout.ray_reach(x, z, d.x, d.y, radius)
+		pts[i + 1] = Vector2((x + d.x * reach + h) * k, (z + d.y * reach + h) * k)
+	return pts
