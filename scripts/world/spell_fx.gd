@@ -681,6 +681,79 @@ static func stars(pos: Vector3, radius: float, color: Color, duration: float) ->
 	_stop_after(dust, maxf(duration, 0.15))
 
 
+## Vol sur balai (Envol de la Sorcière) : l'unité décolle à `height` mètres, file penchée sur son
+## balai en semant des étoiles, puis pique vers le sol. Visuel seulement : le déplacement et la
+## pose assise sont l'affaire du lanceur.
+static func broom_flight(u: Unit, height: float, duration: float, color: Color) -> void:
+	NetEvents.fx("sp.broom_flight", [u, height, duration, color])
+	if u.body == null:
+		return
+	var body := u.body
+	# Décollage : anneau soufflé au sol et gerbe d'étoiles.
+	_flight_burst(u.global_position, color, 2.6)
+	# Le balai tenu en main passe sous la cavalière, couché dans le sens du vol.
+	var held: Node3D = null
+	if u.model != null:
+		var slot := u.model.get_slot("handslot_r")
+		if slot != null and slot.get_child_count() > 0:
+			held = slot.get_child(0) as Node3D
+	if held != null:
+		held.visible = false
+	var broom := (load(Witch.BROOM) as PackedScene).instantiate() as Node3D
+	broom.rotation.x = PI * 0.5
+	broom.position = Vector3(0, 0.62, 0.15)
+	broom.scale = Vector3.ONE * 1.25
+	body.add_child(broom)
+	# Sillage : étoiles et poussière lumineuse qui restent dans l'air derrière le balai.
+	var wake := Node3D.new()
+	wake.position = Vector3(0, 0.6, -0.9)
+	body.add_child(wake)
+	var stars_p := _stars(wake, 0.25, color, 46, 1.1, 0.5)
+	stars_p.local_coords = false
+	stars_p.emitting = true
+	var dust := TeleportFx.particles(40, 0.7, TeleportFx.glow_color(color, 0.4), 0.3)
+	dust.local_coords = false
+	wake.add_child(dust)
+	var glow := TeleportFx.light(color, 6.0, 2.2)
+	glow.position = Vector3(0, 0.8, 0)
+	body.add_child(glow)
+	# Trajectoire : montée vive et cabrée, croisière penchée en avant, piqué final.
+	var up := duration * 0.24
+	var down := duration * 0.26
+	var cruise := duration - up - down
+	var tw := body.create_tween()
+	tw.tween_property(body, "position:y", height, up).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(body, "rotation:x", -0.45, up * 0.6).set_ease(Tween.EASE_OUT)
+	tw.tween_property(body, "position:y", height * 0.92, cruise).set_trans(Tween.TRANS_SINE)
+	tw.parallel().tween_property(body, "rotation:x", 0.16, cruise * 0.5).set_trans(Tween.TRANS_SINE)
+	tw.tween_property(body, "position:y", 0.0, down).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.parallel().tween_property(body, "rotation:x", 0.5, down * 0.6)
+	tw.tween_callback(func() -> void:
+		body.rotation.x = 0.0
+		broom.queue_free()
+		glow.queue_free()
+		if is_instance_valid(held):
+			held.visible = true
+		stars_p.emitting = false
+		dust.emitting = false
+		wake.create_tween().tween_callback(wake.queue_free).set_delay(1.4)
+		_flight_burst(u.global_position, color, 2.2))
+
+
+static func _flight_burst(pos: Vector3, color: Color, radius: float) -> void:
+	var n := _holder(Vector3(pos.x, 0.0, pos.z), 2.4)
+	TeleportFx.ring(n, color, 0.4, radius, 0.45)
+	var p := _stars(n, 0.6, color, 22, 1.0, 0.5)
+	p.position.y = 0.8
+	p.one_shot = true
+	p.explosiveness = 0.9
+	p.emitting = true
+	var puff := _smoke(n, 0.5, Color(0.85, 0.85, 0.8, 0.6), 10, 1.2, 0.9, 0.8)
+	puff.one_shot = true
+	puff.explosiveness = 0.9
+	puff.emitting = true
+
+
 ## Feuilles emportées en tourbillon autour d'une unité pendant `duration` secondes.
 static func leaves(u: Unit, color: Color, duration: float) -> void:
 	NetEvents.fx("sp.leaves", [u, color, duration])

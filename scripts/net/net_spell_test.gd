@@ -71,7 +71,7 @@ const SPELLS := {
 	"witch": [
 		{"dist": 7.0, "host": ["dmg", "slow"], "client": ["fx:telegraph", "fx:lob", "anim:throw"], "shot": 0.6},
 		{"dist": 5.0, "host": ["heal"], "client": ["fx:burst", "anim:elixir"], "shot": 0.2},
-		{"dist": 6.0, "host": ["moved", "buff:ms"], "client": ["fx:hop", "anim:fly"], "shot": 0.2},
+		{"dist": 6.0, "host": ["moved", "buff:ms"], "client": ["fx:sp.broom_flight", "anim:ride"], "shot": 0.2},
 		{"dist": 5.0, "host": ["zone", "dmg", "slow"], "client": ["zone", "anim:cauldron"], "shot": 0.8},
 	],
 	"tiefling": [

@@ -4,7 +4,7 @@ extends Hero
 ## Ses sorts gagnent en puissance avec sa mana maximale.
 ##  Q  Fiole corrosive : potion lancée en cloche ; dégâts et ralentissement dans la zone.
 ##  W  Élixir : soigne la Sorcière et les héros alliés dans la zone visée.
-##  E  Envol : court vol sur son balai, puis un regain de vitesse.
+##  E  Envol : long vol sur son balai, au-dessus du terrain, puis un regain de vitesse.
 ##  R  Chaudron maudit : chaudron bouillonnant qui brûle, ralentit et affaiblit les ennemis autour (niveaux 6, 11 et 16).
 
 const BREW := Color(0.45, 0.9, 0.25)
@@ -16,6 +16,8 @@ const VIAL_RADIUS := 2.6
 const ELIXIR_RADIUS := 3.5
 const CAULDRON_RADIUS := 4.5
 const CAULDRON_TIME := 5.0
+const FLIGHT_SPEED := 27.0 ## m/s en vol (Envol)
+const FLIGHT_HEIGHT := 4.5
 
 
 func _init() -> void:
@@ -54,9 +56,9 @@ func _init() -> void:
 			"ranks": {"heal": [90, 150, 210, 270], "cooldown": [14.0, 13.0, 12.0, 11.0], "mana": [70, 80, 90, 100]},
 			"scale": {"heal": {"lvl": 10.0, "sp": 0.7}},
 			"tip": [["Soin", "heal", ""]]},
-		{"id": "e", "name": "Envol", "desc": "S'envole sur son balai vers le curseur, puis gagne 25 % de vitesse pendant 2 s.",
-			"cd": 0.0, "range": 7.0, "aim": "dash", "mobility": true, "icon": "broom",
-			"ranks": {"range": [5.5, 6.0, 6.5, 7.0], "cooldown": [16.0, 14.5, 13.0, 11.5], "mana": [55, 55, 55, 55]},
+		{"id": "e", "name": "Envol", "desc": "Décolle sur son balai et survole le terrain jusqu'au curseur, puis gagne 25 % de vitesse pendant 2 s.",
+			"cd": 0.0, "range": 19.0, "aim": "dash", "mobility": true, "icon": "broom",
+			"ranks": {"range": [13.0, 15.0, 17.0, 19.0], "cooldown": [16.0, 14.5, 13.0, 11.5], "mana": [55, 55, 55, 55]},
 			"tip": [["Distance", "range", "m"]]},
 		{"id": "r", "name": "Chaudron maudit", "desc": "Pose un chaudron 5 s : les ennemis autour brûlent, sont ralentis de 35 % et subissent davantage de dégâts.", "ult": true,
 			"cd": 0.0, "range": 9.0, "aim": "area", "radius": CAULDRON_RADIUS, "icon": "cauldron",
@@ -103,15 +105,17 @@ func _cast_ability(id: String, dir: Vector3, dist: float, _point: Vector3) -> bo
 				Effects.pillar(u.global_position, HEAL, 0.8, 0.6)
 				Effects.floating_text(u.global_position + Vector3(0, u.height, 0), "+%d" % int(amount), Color(0.4, 1.0, 0.4))
 		"e":
-			var dest := Game.snap_to_nav(global_position + dir * clampf(dist, 2.0, spell_value("e", "range")))
-			anim("fly", 0.4)
-			busy_time = 0.35
+			# Long vol au-dessus du terrain (arbres et falaises compris) : décollage, croisière, piqué.
+			var dest := Game.snap_to_nav(global_position + dir * clampf(dist, 3.0, spell_value("e", "range")))
+			var flight := clampf(0.3 + flat_dist_to(dest) / FLIGHT_SPEED, 0.5, 1.0)
+			anim_channel("ride")
+			busy_time = flight
 			stop_moving()
 			var tw := create_tween()
-			tw.tween_property(self, "global_position", dest, 0.35).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-			Effects.hop(self, 1.2, 0.35)
-			SpellFx.stars(global_position + Vector3(0, 1.0, 0), 0.8, BREW, 0.4)
-			add_buff("ms", 0.25, 2.35)
+			tw.tween_property(self, "global_position", dest, flight).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+			tw.tween_callback(_touch_down)
+			SpellFx.broom_flight(self, FLIGHT_HEIGHT, flight, BREW)
+			add_buff("ms", 0.25, flight + 2.0)
 		"r":
 			anim("cauldron", 0.6)
 			var center := Game.snap_to_nav(global_position + dir * minf(dist, 9.0))
@@ -122,12 +126,17 @@ func _cast_ability(id: String, dir: Vector3, dist: float, _point: Vector3) -> bo
 					u.apply_vulnerability(1.0 + amp, 0.6)
 					u.take_damage(dmg, self)
 					u.apply_slow(0.35, 0.6))
-			zone.add_prop(CAULDRON, 2.2)
+			zone.add_prop(CAULDRON, 3.4)
 			SpellFx.arcane(center + Vector3(0, 1.4, 0), 2.0, HEX)
 			SpellFx.bubbles(center, 1.5, BREW, CAULDRON_TIME)
 		_:
 			return false
 	return true
+
+
+func _touch_down() -> void:
+	if not dead:
+		anim_stop()
 
 
 func _projectile_look() -> String:
@@ -151,14 +160,14 @@ func bot_fight(enemy: Hero, d: float, aim: Vector3) -> void:
 	if can_cast_id("r") and d < 8.5 and (enemy.is_rooted() or enemy.is_stunned() or enemy.hp / enemy.max_hp < 0.6):
 		cast_id("r", enemy.global_position)
 	if can_cast_id("e") and d < 3.0:
-		cast_id("e", global_position + (global_position - enemy.global_position))
+		cast_id("e", global_position + (global_position - enemy.global_position).normalized() * 10.0)
 
 
 func bot_escape(threat: Hero, home: Vector3) -> void:
 	if can_cast_id("q") and flat_distance(threat) < 9.0:
 		cast_id("q", threat.global_position)
 	if can_cast_id("e"):
-		cast_id("e", global_position + (home - global_position).normalized() * 7.0)
+		cast_id("e", global_position + (home - global_position).normalized() * spell_value("e", "range"))
 	elif can_cast_id("w") and hp / max_hp < 0.5:
 		cast_id("w", global_position)
 
@@ -177,6 +186,7 @@ func _build_visual() -> void:
 		"throw": "Throw",
 		"elixir": "Spellcast_Raise",
 		"fly": "Jump_Full_Short",
+		"ride": "Sit_Chair_Idle",
 		"cauldron": "Spellcast_Long",
 		"channel": "Spellcasting",
 	})
