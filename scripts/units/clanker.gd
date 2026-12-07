@@ -77,8 +77,7 @@ func _cast_ability(id: String, dir: Vector3, dist: float, _point: Vector3) -> bo
 			anim("hook", 0.4)
 			var origin := global_position + Vector3(0, 1.3, 0) + dir * 0.9
 			var p := Projectile.spawn_skillshot(self, origin, dir, 10.0, 30.0, 1.0, 0.0, BRASS)
-			p.look = "orb"
-			p.scale_factor = 1.2
+			p.look = "hook"
 			var dmg := spell_value("q", "damage")
 			p.on_hit = func(u: Unit) -> void:
 				u.take_damage(dmg, self)

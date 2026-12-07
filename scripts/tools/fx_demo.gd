@@ -42,7 +42,7 @@ func _ready() -> void:
 		var g := k / GROUP
 		var along := (g - (groups - 1) * 0.5) * GROUP_STEP + (k % GROUP - (GROUP - 1) * 0.5) * SPACING
 		var h := _spawn(ids[k], Game.BLUE)
-		var gap := 2.6 if not h.ranged else (7.0 if not only.is_empty() else 4.5)
+		var gap := 2.6 if not h.ranged and not h is Clanker else (7.0 if not only.is_empty() else 4.5)
 		var home := ALONG * along - ACROSS * gap * 0.5
 		var target := ALONG * along + ACROSS * gap * 0.5
 		h.global_position = home

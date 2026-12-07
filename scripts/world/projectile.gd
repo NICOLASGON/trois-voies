@@ -18,7 +18,7 @@ var slow := 0.0
 var slow_duration := 0.0
 var scale_factor := 1.0
 var hit_registry := {} ## unités déjà touchées (peut être partagé entre plusieurs flèches)
-var look := "bolt" ## "bolt" (flèche), "orb" (boule d'énergie), "net" (filet)
+var look := "bolt" ## "bolt" (flèche), "orb" (boule d'énergie), "net" (filet), "hook" (grappin)
 var on_hit: Callable = Callable() ## appelé avec l'unité touchée (en plus des dégâts)
 var on_end: Callable = Callable() ## appelé avec la position finale (impact ou portée atteinte)
 var can_hit_structures := false
@@ -69,6 +69,10 @@ func _ready() -> void:
 
 
 func _build_mesh() -> void:
+	if look == "hook":
+		# Grappin du Clanker : pince, chaîne et treuil animés à part (y compris le retour).
+		GrappleFx.attach(self)
+		return
 	if look == "arrow":
 		# Vraie flèche (la pointe du modèle est vers -Y : couchée vers l'avant).
 		_mesh = Node3D.new()
