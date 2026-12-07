@@ -27,7 +27,9 @@ var is_attack := false ## attaque de base : déclenche les effets à l'impact du
 ## Copie purement visuelle chez un client (ni dégâts ni effets ; l'hôte annonce la fin).
 var visual_only := false
 
-var _mesh: MeshInstance3D
+var _mesh: Node3D
+const SPINNING := ["Candycane.gltf", "Caveman_Axe.gltf"] ## modèles lancés qui tournoient en vol
+var spin := 0.0 ## tours par seconde du visuel autour de la verticale (modèles lancés)
 
 
 static func spawn_homing(src: Unit, tgt: Unit, dmg: float, spd: float, col: Color) -> Projectile:
@@ -67,16 +69,30 @@ func _ready() -> void:
 
 
 func _build_mesh() -> void:
-	_mesh = MeshInstance3D.new()
+	# `look` peut aussi être le chemin d'un modèle (sucre d'orge, train jouet…).
+	if look.begins_with("res://"):
+		_mesh = Node3D.new()
+		var model := (load(look) as PackedScene).instantiate() as Node3D
+		model.scale = Vector3.ONE * scale_factor
+		_mesh.add_child(model)
+		add_child(_mesh)
+		if skillshot:
+			_orient(direction)
+		for name in SPINNING:
+			if look.ends_with(name):
+				spin = 2.5
+		return
+	var mi := MeshInstance3D.new()
 	match look:
 		"orb":
-			_mesh.mesh = Unit.sphere_mesh(0.35 * scale_factor)
+			mi.mesh = Unit.sphere_mesh(0.35 * scale_factor)
 		"net":
-			_mesh.mesh = Unit.box_mesh(Vector3(1.2, 0.05, 1.2) * scale_factor)
+			mi.mesh = Unit.box_mesh(Vector3(1.2, 0.05, 1.2) * scale_factor)
 		_:
-			_mesh.mesh = Unit.box_mesh(Vector3(0.08, 0.08, 0.7) * scale_factor)
-	_mesh.material_override = Unit.make_mat(color, 2.5)
-	_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			mi.mesh = Unit.box_mesh(Vector3(0.08, 0.08, 0.7) * scale_factor)
+	mi.material_override = Unit.make_mat(color, 2.5)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_mesh = mi
 	add_child(_mesh)
 	if skillshot:
 		_orient(direction)
@@ -89,6 +105,8 @@ func _orient(dir: Vector3) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if spin != 0.0 and _mesh != null and _mesh.get_child_count() > 0:
+		(_mesh.get_child(0) as Node3D).rotate_y(TAU * spin * delta)
 	if skillshot:
 		_move_skillshot(delta)
 	else:

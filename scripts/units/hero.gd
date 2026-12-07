@@ -445,6 +445,11 @@ func bot_learn() -> void:
 # --- Bonus temporaires -----------------------------------------------------
 
 ## `source` distingue les bonus qui se cumulent ("" : sorts, "item" : objets).
+## Part de dégâts en plus contre les monstres neutres (Randonneur). Prise en compte par les bots.
+func monster_damage_bonus() -> float:
+	return 0.0
+
+
 func add_buff(stat: String, amount: float, duration: float, source := "") -> void:
 	buffs[stat if source == "" else stat + ":" + source] = [amount, Game.time + duration]
 	if stat == "armor":

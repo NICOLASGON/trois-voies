@@ -757,5 +757,166 @@ func _draw_icon(icon: String, r: Rect2, c: Color) -> void:
 		"cannon":
 			draw_circle(cx + Vector2(-6, 10), 9.0, c)
 			draw_line(cx + Vector2(-6, 6), cx + Vector2(20, -16), c, 7.0)
+		"bite": # deux crocs
+			for sx in [-1.0, 1.0]:
+				draw_colored_polygon(PackedVector2Array([cx + Vector2(sx * 14 - 7, -14), cx + Vector2(sx * 14 + 7, -14), cx + Vector2(sx * 12, 18)]), c)
+			draw_arc(cx + Vector2(0, -30), 26.0, PI * 0.25, PI * 0.75, 16, c, 3.0)
+		"bloodlust": # goutte de sang
+			var drop := PackedVector2Array([cx + Vector2(0, -22)])
+			for k in 13:
+				var a := lerpf(-PI * 0.15, PI * 1.15, k / 12.0)
+				drop.append(cx + Vector2(cos(a) * 13.0, 6.0 + sin(a) * 13.0))
+			draw_colored_polygon(drop, c)
+		"bats": # trois chauves-souris
+			for k in 3:
+				var o := cx + Vector2(-12 + k * 12, 10 - k * 12)
+				draw_colored_polygon(PackedVector2Array([o + Vector2(0, -2), o + Vector2(8, -6), o + Vector2(11, 1), o + Vector2(4, 0), o + Vector2(0, 5), o + Vector2(-4, 0), o + Vector2(-11, 1), o + Vector2(-8, -6)]), c)
+		"potion": # fiole ronde au long col
+			draw_circle(cx + Vector2(0, 8), 13.0, c)
+			draw_rect(Rect2(cx + Vector2(-4, -18), Vector2(8, 14)), c)
+			draw_rect(Rect2(cx + Vector2(-7, -22), Vector2(14, 5)), c)
+		"elixir": # croix de soin entourée de bulles
+			draw_rect(Rect2(cx + Vector2(-5, -16), Vector2(10, 32)), c)
+			draw_rect(Rect2(cx + Vector2(-16, -5), Vector2(32, 10)), c)
+			draw_arc(cx + Vector2(16, -16), 4.0, 0, TAU, 10, c, 1.5)
+			draw_arc(cx + Vector2(-17, 15), 3.0, 0, TAU, 10, c, 1.5)
+		"broom": # balai en diagonale
+			draw_line(cx + Vector2(-20, 20), cx + Vector2(10, -10), c, 3.0)
+			draw_colored_polygon(PackedVector2Array([cx + Vector2(6, -6), cx + Vector2(24, -20), cx + Vector2(22, -6), cx + Vector2(14, 4)]), c)
+		"cauldron": # chaudron et vapeurs
+			draw_arc(cx + Vector2(0, 2), 16.0, 0, PI, 16, c, 4.0)
+			draw_line(cx + Vector2(-20, 2), cx + Vector2(20, 2), c, 3.0)
+			draw_circle(cx + Vector2(-6, -8), 4.0, c)
+			draw_circle(cx + Vector2(5, -14), 5.0, c)
+		"hellslash": # entaille enflammée
+			draw_arc(cx + Vector2(-6, 10), 24.0, -PI * 0.6, PI * 0.05, 18, c, 5.0)
+			draw_colored_polygon(PackedVector2Array([cx + Vector2(10, -18), cx + Vector2(16, -6), cx + Vector2(10, -2), cx + Vector2(5, -8)]), c)
+		"emberskin": # écu entouré de flammèches
+			draw_arc(cx, 16.0, 0, TAU, 28, c, 3.0)
+			for k in 6:
+				var a := TAU * k / 6.0
+				draw_line(cx + Vector2.from_angle(a) * 19.0, cx + Vector2.from_angle(a + 0.25) * 25.0, c, 2.5)
+		"firedash": # ruée et traînée de feu
+			draw_colored_polygon(PackedVector2Array([cx + Vector2(4, -12), cx + Vector2(22, 0), cx + Vector2(4, 12)]), c)
+			for k in 3:
+				draw_line(cx + Vector2(-22, -9 + k * 9), cx + Vector2(-2 - k * 3, -6 + k * 6), c, 2.5)
+		"execute": # épée plantée vers le bas
+			draw_line(cx + Vector2(0, -22), cx + Vector2(0, 12), c, 5.0)
+			draw_line(cx + Vector2(-12, -10), cx + Vector2(12, -10), c, 4.0)
+			draw_colored_polygon(PackedVector2Array([cx + Vector2(-5, 12), cx + Vector2(5, 12), cx + Vector2(0, 22)]), c)
+		"club": # massue
+			draw_line(cx + Vector2(-18, 20), cx + Vector2(4, -2), c, 5.0)
+			draw_circle(cx + Vector2(9, -9), 11.0, c)
+		"rock": # pierre lancée
+			draw_colored_polygon(PackedVector2Array([cx + Vector2(2, -10), cx + Vector2(16, -6), cx + Vector2(20, 8), cx + Vector2(8, 16), cx + Vector2(-4, 8)]), c)
+			for k in 3:
+				draw_line(cx + Vector2(-22, -6 + k * 7), cx + Vector2(-8, -4 + k * 5), c, 2.0)
+		"campfire": # bûches croisées et flamme
+			draw_line(cx + Vector2(-18, 18), cx + Vector2(18, 8), c, 4.0)
+			draw_line(cx + Vector2(-18, 8), cx + Vector2(18, 18), c, 4.0)
+			draw_colored_polygon(PackedVector2Array([cx + Vector2(0, -22), cx + Vector2(10, -4), cx + Vector2(6, 8), cx + Vector2(-6, 8), cx + Vector2(-10, -4)]), c)
+		"quake": # sol fendu
+			draw_line(cx + Vector2(-22, 10), cx + Vector2(22, 10), c, 3.0)
+			draw_polyline(PackedVector2Array([cx + Vector2(0, 10), cx + Vector2(-5, 0), cx + Vector2(4, -8), cx + Vector2(-2, -20)]), c, 3.0)
+			draw_line(cx + Vector2(-16, 4), cx + Vector2(-20, -6), c, 2.0)
+			draw_line(cx + Vector2(16, 4), cx + Vector2(20, -6), c, 2.0)
+		"hook": # poing au bout d'une chaîne
+			draw_dashed_line(cx + Vector2(-22, 18), cx + Vector2(4, -4), c, 2.0, 4.0)
+			draw_rect(Rect2(cx + Vector2(2, -18), Vector2(18, 16)), c)
+		"gear": # engrenage
+			for k in 8:
+				var a := TAU * k / 8.0
+				draw_line(cx + Vector2.from_angle(a) * 12.0, cx + Vector2.from_angle(a) * 21.0, c, 6.0)
+			draw_arc(cx, 13.0, 0, TAU, 24, c, 5.0)
+		"thrust": # réacteur et jets
+			draw_rect(Rect2(cx + Vector2(-2, -12), Vector2(20, 24)), c)
+			for k in 3:
+				draw_line(cx + Vector2(-6, -8 + k * 8), cx + Vector2(-22, -10 + k * 10), c, 3.0)
+		"steam": # volutes de vapeur
+			for k in 3:
+				draw_arc(cx + Vector2(-12 + k * 12, 4 - k * 6), 8.0, PI * 0.9, PI * 2.2, 14, c, 3.0)
+			draw_line(cx + Vector2(-20, 20), cx + Vector2(20, 20), c, 3.0)
+		"burst": # trois traits de tir
+			for k in 3:
+				draw_line(cx + Vector2(-20 + k * 4, -10 + k * 10), cx + Vector2(4 + k * 6, -10 + k * 10), c, 3.0)
+				draw_circle(cx + Vector2(10 + k * 6, -10 + k * 10), 3.5, c)
+		"missiles": # roquettes en pluie
+			for k in 3:
+				var o := cx + Vector2(-14 + k * 14, -6 + (k % 2) * 8)
+				draw_line(o + Vector2(-6, -12), o, c, 3.0)
+				draw_circle(o, 4.0, c)
+			draw_line(cx + Vector2(-22, 20), cx + Vector2(22, 20), c, 2.0)
+		"jets": # silhouette qui s'élève sur deux flammes
+			draw_rect(Rect2(cx + Vector2(-8, -18), Vector2(16, 18)), c)
+			draw_colored_polygon(PackedVector2Array([cx + Vector2(-8, 2), cx + Vector2(-2, 2), cx + Vector2(-5, 20)]), c)
+			draw_colored_polygon(PackedVector2Array([cx + Vector2(2, 2), cx + Vector2(8, 2), cx + Vector2(5, 20)]), c)
+		"barrage": # éventail de tirs
+			for k in 5:
+				var a := -PI * 0.5 + (k - 2) * 0.35
+				draw_line(cx + Vector2(0, 18), cx + Vector2(0, 18) + Vector2.from_angle(a) * 32.0, c, 2.0)
+				draw_circle(cx + Vector2(0, 18) + Vector2.from_angle(a) * 34.0, 2.5, c)
+		"hatchet": # hachette
+			draw_line(cx + Vector2(-14, 18), cx + Vector2(8, -10), c, 4.0)
+			draw_colored_polygon(PackedVector2Array([cx + Vector2(2, -16), cx + Vector2(18, -18), cx + Vector2(20, -2), cx + Vector2(10, -4)]), c)
+		"bottle": # gourde
+			draw_rect(Rect2(cx + Vector2(-10, -8), Vector2(20, 26)), c)
+			draw_rect(Rect2(cx + Vector2(-4, -16), Vector2(8, 8)), c)
+			draw_line(cx + Vector2(-10, 4), cx + Vector2(10, 4), Color(UiStyle.INK, 0.7), 2.0)
+		"tent": # tente canadienne
+			draw_colored_polygon(PackedVector2Array([cx + Vector2(0, -18), cx + Vector2(22, 16), cx + Vector2(-22, 16)]), c)
+			draw_colored_polygon(PackedVector2Array([cx + Vector2(0, -2), cx + Vector2(7, 16), cx + Vector2(-7, 16)]), Color(UiStyle.INK, 0.7))
+		"hunt": # empreinte de patte
+			draw_circle(cx + Vector2(0, 8), 9.0, c)
+			for k in 4:
+				draw_circle(cx + Vector2(-13 + k * 8.7, -6 - (6.0 if k in [1, 2] else 0.0)), 4.5, c)
+		"candycane": # sucre d'orge rayé
+			var cane := PackedVector2Array()
+			for k in 9:
+				var a := PI + PI * k / 8.0
+				cane.append(cx + Vector2(4, -8) + Vector2(cos(a), sin(a)) * 10.0)
+			cane.append(cx + Vector2(14, 20))
+			draw_polyline(cane, c, 6.0)
+			for k in 3:
+				draw_line(cx + Vector2(10, -2 + k * 8), cx + Vector2(18, -6 + k * 8), Color(UiStyle.INK, 0.7), 2.0)
+		"glue": # pot de colle et coulure
+			draw_rect(Rect2(cx + Vector2(-12, -6), Vector2(24, 22)), c)
+			draw_rect(Rect2(cx + Vector2(-8, -14), Vector2(16, 8)), c)
+			draw_circle(cx + Vector2(-14, 20), 4.0, c)
+			draw_line(cx + Vector2(-12, 8), cx + Vector2(-14, 18), c, 3.0)
+		"elfhop": # arc de saut
+			draw_arc(cx + Vector2(0, 14), 18.0, PI, TAU, 16, c, 3.0)
+			draw_circle(cx + Vector2(18, 14), 5.0, c)
+			draw_line(cx + Vector2(-24, 18), cx + Vector2(-12, 18), c, 3.0)
+		"toytrain": # locomotive jouet
+			draw_rect(Rect2(cx + Vector2(-20, -4), Vector2(30, 14)), c)
+			draw_rect(Rect2(cx + Vector2(2, -16), Vector2(10, 12)), c)
+			draw_rect(Rect2(cx + Vector2(-16, -12), Vector2(6, 8)), c)
+			for k in 3:
+				draw_circle(cx + Vector2(-14 + k * 11, 14), 4.5, c)
+		"darkthrust": # lame pointée vers l'avant, sillage d'ombre
+			draw_colored_polygon(PackedVector2Array([cx + Vector2(-20, 6), cx + Vector2(14, -2), cx + Vector2(24, 2), cx + Vector2(14, 6)]), c)
+			draw_line(cx + Vector2(-20, -2), cx + Vector2(-20, 14), c, 4.0)
+			for k in 3:
+				draw_line(cx + Vector2(-24 + k * 6, -14 + k * 4), cx + Vector2(-4 + k * 6, -14 + k * 4), c, 1.5)
+		"darkward": # écu frappé d'une fente, entouré d'éclats
+			draw_colored_polygon(PackedVector2Array([cx + Vector2(-14, -16), cx + Vector2(14, -16), cx + Vector2(14, 2), cx + Vector2(0, 18), cx + Vector2(-14, 2)]), c)
+			for k in 6:
+				var a := TAU * k / 6.0 + 0.3
+				draw_line(cx + Vector2.from_angle(a) * 20.0, cx + Vector2.from_angle(a) * 26.0, c, 2.5)
+		"darkcharge": # chevalier lancé : chevron et traits de vitesse
+			draw_polyline(PackedVector2Array([cx + Vector2(0, -16), cx + Vector2(18, 0), cx + Vector2(0, 16)]), c, 6.0)
+			for k in 3:
+				draw_line(cx + Vector2(-24, -8 + k * 8), cx + Vector2(-4, -8 + k * 8), c, 3.0)
+		"oath": # épée dressée dans un cercle de serment
+			draw_arc(cx, 21.0, 0, TAU, 32, c, 2.0)
+			draw_line(cx + Vector2(0, -16), cx + Vector2(0, 14), c, 4.0)
+			draw_line(cx + Vector2(-8, 6), cx + Vector2(8, 6), c, 4.0)
+		"feast": # goutte entourée d'un cercle de drain
+			draw_arc(cx, 21.0, 0, TAU, 32, c, 2.0)
+			var core := PackedVector2Array([cx + Vector2(0, -13)])
+			for k in 11:
+				var a := lerpf(-PI * 0.15, PI * 1.15, k / 10.0)
+				core.append(cx + Vector2(cos(a) * 8.0, 4.0 + sin(a) * 8.0))
+			draw_colored_polygon(core, c)
 		_:
 			draw_circle(cx, 10.0, c)

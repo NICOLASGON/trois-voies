@@ -152,6 +152,18 @@ static func hop(u: Unit, height: float, duration: float) -> void:
 	tw.tween_property(u.body, "position:y", 0.0, duration * 0.51).set_ease(Tween.EASE_IN)
 
 
+## Grandit une unité de `factor` pendant `duration` secondes, puis la ramène à sa taille.
+static func grow(u: Unit, factor: float, duration: float) -> void:
+	NetEvents.fx("grow", [u, factor, duration])
+	if u.body == null:
+		return
+	var base := Vector3.ONE * u.visual_scale
+	var tw := u.body.create_tween()
+	tw.tween_property(u.body, "scale", base * factor, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_interval(maxf(duration - 0.7, 0.0))
+	tw.tween_property(u.body, "scale", base, 0.35).set_ease(Tween.EASE_IN_OUT)
+
+
 ## Explosion au sol : éclat + anneau.
 static func explosion(pos: Vector3, radius: float, color: Color) -> void:
 	NetEvents.fx("explosion", [pos, radius, color])
@@ -228,6 +240,122 @@ static func thorns(pos: Vector3, radius: float, duration: float) -> void:
 	tw.tween_interval(duration)
 	tw.tween_property(root, "scale", Vector3(1.0, 0.01, 1.0), 0.25)
 	tw.tween_callback(root.queue_free)
+
+
+## Giclée de sang (Morsure du Vampire) : gouttes projetées dans la direction `dir` qui retombent,
+## puis tache sombre au sol qui s'estompe.
+static func blood_splash(pos: Vector3, dir: Vector3) -> void:
+	NetEvents.fx("blood_splash", [pos, dir])
+	var flat := Vector3(dir.x, 0.0, dir.z).normalized()
+	if flat == Vector3.ZERO:
+		flat = Vector3.FORWARD
+	var side := flat.cross(Vector3.UP)
+	var ground := Vector3(pos.x, 0.0, pos.z)
+	for k in 18:
+		var drop := _spawn(Unit.sphere_mesh(0.5), Color(0.8, 0.02, 0.07, 1.0), pos)
+		drop.scale = Vector3.ONE * randf_range(0.16, 0.34)
+		var land := ground + flat * randf_range(0.6, 2.4) + side * randf_range(-1.2, 1.2)
+		var peak := randf_range(0.7, 1.5)
+		var t_fly := randf_range(0.3, 0.48)
+		var tw := drop.create_tween()
+		tw.tween_method(func(t: float) -> void:
+			drop.position = pos.lerp(land, t) + Vector3(0, sin(t * PI) * peak, 0), 0.0, 1.0, t_fly)
+		tw.tween_property(drop, "scale:y", 0.02, 0.06)
+		tw.tween_property(drop.material_override, "albedo_color:a", 0.0, 0.5)
+		tw.tween_callback(drop.queue_free)
+	# Flaque irrégulière : une tache centrale et quelques éclaboussures autour.
+	var splat := Node3D.new()
+	splat.position = ground + flat * 1.0 + Vector3(0, 0.07, 0)
+	Game.fx_root.add_child(splat)
+	var blood := _mat(Color(0.5, 0.0, 0.05, 0.0))
+	var blobs := [[Vector3.ZERO, 1.0]]
+	for k in 6:
+		var off := flat * randf_range(-0.2, 1.3) + side * randf_range(-1.0, 1.0)
+		blobs.append([off, randf_range(0.18, 0.4)])
+	for b in blobs:
+		var mi := MeshInstance3D.new()
+		mi.mesh = Unit.cyl_mesh(1.0, 1.0, 0.02, 14)
+		mi.material_override = blood
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.position = b[0]
+		mi.scale = Vector3(b[1] * randf_range(0.8, 1.2), 1.0, b[1] * randf_range(0.6, 1.0))
+		mi.rotation.y = randf() * TAU
+		splat.add_child(mi)
+	splat.scale = Vector3(0.3, 1.0, 0.3)
+	var tw2 := splat.create_tween()
+	tw2.tween_interval(0.08)
+	tw2.set_parallel(true)
+	tw2.tween_property(splat, "scale", Vector3(1.1, 1.0, 1.1), 0.3).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw2.tween_property(blood, "albedo_color:a", 0.85, 0.15)
+	tw2.set_parallel(false)
+	tw2.tween_interval(1.4)
+	tw2.tween_property(blood, "albedo_color:a", 0.0, 0.8)
+	tw2.tween_callback(splat.queue_free)
+	NetEvents.mute()
+	burst(pos, Color(0.85, 0.03, 0.08), 1.5)
+	NetEvents.unmute()
+
+
+## Nuée de chauves-souris (Nuée du Vampire) : un essaim aux ailes battantes vole de `from` à `to`
+## en ondulant, puis se disperse autour du point d'arrivée.
+static func bat_swarm(from: Vector3, to: Vector3, color := Color(0.1, 0.06, 0.12)) -> void:
+	NetEvents.fx("bat_swarm", [from, to, color])
+	var mat := _mat(color)
+	var eye := _mat(Color(1.0, 0.2, 0.2))
+	var travel := to - from
+	travel.y = 0.0
+	var side := travel.normalized().cross(Vector3.UP) if travel.length() > 0.01 else Vector3.RIGHT
+	for k in 16:
+		var bat := Node3D.new()
+		Game.fx_root.add_child(bat)
+		var body := MeshInstance3D.new()
+		body.mesh = Unit.sphere_mesh(0.12)
+		body.material_override = mat
+		body.scale = Vector3(1.0, 0.9, 1.4)
+		bat.add_child(body)
+		var glint := MeshInstance3D.new()
+		glint.mesh = Unit.sphere_mesh(0.03)
+		glint.material_override = eye
+		glint.position = Vector3(0, 0.05, -0.15)
+		bat.add_child(glint)
+		for sgn in [-1.0, 1.0]:
+			var pivot := Node3D.new()
+			pivot.position = Vector3(sgn * 0.08, 0, 0)
+			bat.add_child(pivot)
+			var wing := MeshInstance3D.new()
+			var shape := PrismMesh.new()
+			shape.size = Vector3(0.42, 0.26, 0.02)
+			wing.mesh = shape
+			wing.material_override = mat
+			wing.position = Vector3(sgn * 0.2, 0, 0.02)
+			wing.rotation = Vector3(-PI / 2.0, 0, 0)
+			pivot.add_child(wing)
+			var flap := pivot.create_tween().set_loops()
+			var period := randf_range(0.07, 0.11)
+			flap.tween_property(pivot, "rotation:z", sgn * 0.9, period)
+			flap.tween_property(pivot, "rotation:z", -sgn * 0.5, period)
+		for mi in bat.find_children("*", "MeshInstance3D", true, false):
+			(mi as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var start := from + Vector3(randf_range(-0.6, 0.6), randf_range(0.8, 1.8), randf_range(-0.6, 0.6))
+		var mid_end := to + Vector3(randf_range(-0.7, 0.7), randf_range(1.0, 2.0), randf_range(-0.7, 0.7))
+		var wobble := randf_range(0.4, 1.2) * (1.0 if k % 2 == 0 else -1.0)
+		var phase := randf() * TAU
+		var scatter := to + Vector3(randf_range(-1.0, 1.0), 0, randf_range(-1.0, 1.0)).normalized() * randf_range(2.0, 3.5) \
+			+ Vector3(0, randf_range(2.5, 4.0), 0)
+		bat.position = start
+		bat.scale = Vector3.ONE * randf_range(1.15, 1.8)
+		var t_fly := randf_range(0.32, 0.45)
+		var tw := bat.create_tween()
+		tw.tween_interval(randf_range(0.0, 0.08))
+		tw.tween_method(func(t: float) -> void:
+			var p := start.lerp(mid_end, t) + side * sin(t * PI * 2.0 + phase) * wobble * (1.0 - t)
+			var d := p - bat.position
+			bat.position = p
+			if d.length_squared() > 1e-6 and absf(d.normalized().y) < 0.95:
+				bat.look_at(p + d, Vector3.UP), 0.0, 1.0, t_fly)
+		tw.tween_property(bat, "position", scatter, randf_range(0.5, 0.8)).set_ease(Tween.EASE_IN)
+		tw.parallel().tween_property(bat, "scale", Vector3.ONE * 0.05, 0.7).set_ease(Tween.EASE_IN)
+		tw.tween_callback(bat.queue_free)
 
 
 ## Rayon de lumière sacrée de l'église vers une cible : faisceau doré qui s'amincit et s'estompe.

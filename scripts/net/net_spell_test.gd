@@ -62,6 +62,60 @@ const SPELLS := {
 		{"dist": 6.0, "host": ["dmg"], "client": ["fx:telegraph", "fx:lob", "fx:explosion", "anim:throw"], "shot": 0.3},
 		{"dist": 5.0, "host": ["cannon"], "client": ["spawn:turret", "fx:ring", "anim:build"], "shot": 0.8},
 	],
+	"vampire": [
+		{"dist": 2.2, "host": ["dmg", "heal"], "client": ["fx:sweep", "fx:blood_splash", "fx:floating_text", "anim:bite"], "shot": 0.3},
+		{"dist": 3.0, "host": ["buff:lifesteal", "buff:as"], "client": ["fx:aura", "anim:thirst"], "shot": 0.2},
+		{"dist": 6.0, "host": ["moved", "dmg", "slow"], "client": ["fx:tp.blink_out", "fx:bat_swarm", "fx:tp.blink_in", "fx:ring"], "shot": 0.25},
+		{"dist": 2.5, "host": ["dmg", "heal"], "client": ["fx:aura", "fx:ring", "anim:feast"], "shot": 0.6},
+	],
+	"witch": [
+		{"dist": 7.0, "host": ["dmg", "slow"], "client": ["fx:telegraph", "fx:lob", "fx:explosion", "anim:throw"], "shot": 0.6},
+		{"dist": 5.0, "host": ["heal"], "client": ["fx:ring", "fx:burst", "anim:elixir"], "shot": 0.2},
+		{"dist": 6.0, "host": ["moved", "buff:ms"], "client": ["fx:hop", "fx:ring", "anim:fly"], "shot": 0.2},
+		{"dist": 5.0, "host": ["zone", "dmg", "slow"], "client": ["zone", "fx:ring", "anim:cauldron"], "shot": 0.8},
+	],
+	"tiefling": [
+		{"dist": 2.2, "host": ["dmg"], "client": ["fx:sweep", "fx:burst", "anim:slash"], "shot": 0.15},
+		{"dist": 3.0, "host": ["shield", "buff:ms"], "client": ["fx:aura", "anim:ward"], "shot": 0.2},
+		{"dist": 4.0, "host": ["moved", "dmg"], "client": ["fx:ring", "fx:explosion", "anim:dash"], "shot": 0.3},
+		{"dist": 5.0, "host": ["moved", "dmg"], "client": ["fx:tp.blink_out", "fx:tp.blink_in", "fx:explosion", "anim:execute"], "shot": 0.2},
+	],
+	"caveman": [
+		{"dist": 2.2, "host": ["dmg", "slow"], "client": ["fx:sweep", "anim:smash"], "shot": 0.15},
+		{"dist": 7.0, "host": ["dmg", "stun"], "client": ["proj", "fx:burst", "anim:throw"], "shot": 0.3},
+		{"dist": 2.5, "host": ["zone", "heal", "dmg"], "client": ["zone", "fx:ring", "fx:burst", "anim:camp"], "shot": 0.8},
+		{"dist": 3.0, "host": ["dmg", "stun"], "client": ["fx:telegraph", "fx:explosion", "anim:quake"], "shot": 0.6},
+	],
+	"clanker": [
+		{"dist": 7.0, "host": ["dmg"], "client": ["proj", "fx:burst", "anim:hook"], "shot": 0.3},
+		{"dist": 2.5, "host": ["buff:armor", "dmg"], "client": ["fx:aura", "fx:ring", "anim:overheat"], "shot": 0.6},
+		{"dist": 5.0, "host": ["moved", "dmg", "slow"], "client": ["fx:ring", "fx:explosion", "anim:boost"], "shot": 0.35},
+		{"dist": 3.0, "host": ["dmg", "slow"], "client": ["fx:telegraph", "fx:explosion", "anim:vent"], "shot": 0.7},
+	],
+	"mech": [
+		{"dist": 7.0, "host": ["dmg"], "client": ["proj", "anim:burst"], "shot": 0.2},
+		{"dist": 7.0, "host": ["dmg", "slow"], "client": ["fx:telegraph", "fx:lob", "fx:explosion", "anim:missiles"], "shot": 0.5},
+		{"dist": 6.0, "host": ["moved"], "client": ["fx:hop", "fx:ring", "anim:jets"], "shot": 0.2},
+		{"dist": 5.0, "host": ["dmg"], "client": ["fx:ring", "proj", "anim:barrage"], "shot": 1.0},
+	],
+	"hiker": [
+		{"dist": 6.0, "host": ["dmg"], "client": ["proj", "anim:throw"], "shot": 0.3},
+		{"dist": 2.0, "host": ["heal", "buff:ms"], "client": ["fx:burst", "anim:drink"], "shot": 0.3},
+		{"dist": 3.0, "host": ["zone", "heal"], "client": ["zone", "fx:ring", "anim:pitch"], "shot": 1.2},
+		{"dist": 2.0, "host": ["buff:as", "buff:ms"], "client": ["fx:aura", "anim:hunt"], "shot": 0.4},
+	],
+	"elf": [
+		{"dist": 6.0, "host": ["dmg"], "client": ["proj", "anim:throw"], "shot": 0.3},
+		{"dist": 6.0, "host": ["dmg", "root", "zone"], "client": ["fx:telegraph", "fx:lob", "fx:explosion", "zone", "anim:throw"], "shot": 0.7},
+		{"dist": 6.0, "host": ["moved", "buff:ms"], "client": ["fx:hop", "fx:ring", "anim:hop"], "shot": 0.2},
+		{"dist": 6.0, "host": ["dmg", "stun"], "client": ["proj", "anim:train"], "shot": 0.4},
+	],
+	"blackknight": [
+		{"dist": 3.0, "host": ["dmg", "slow"], "client": ["fx:sweep", "fx:burst", "anim:thrust"], "shot": 0.3},
+		{"dist": 2.5, "host": ["shield"], "client": ["fx:aura", "anim:ward"], "shot": 0.6},
+		{"dist": 5.0, "host": ["moved", "dmg", "stun"], "client": ["fx:ring", "fx:explosion", "anim:charge"], "shot": 0.35},
+		{"dist": 2.0, "host": ["buff:ad", "buff:armor"], "client": ["fx:grow", "fx:aura", "anim:oath"], "shot": 0.6},
+	],
 }
 ## Actifs des objets : identifiant de l'actif, distance, effets attendus.
 const ITEMS := [
@@ -198,7 +252,7 @@ func on_probe(peer: int, kind: String, data: Array) -> void:
 		"spell_begin": # [libellé, attentes de l'hôte]
 			if _tested == null:
 				return
-			if String(data[0]).ends_with("blessing"):
+			if String(data[0]).ends_with("blessing") or (data[1] as Array).has("heal"):
 				_tested.hp = _tested.max_hp * 0.5 # quelque chose à soigner
 			_tested.mana = _tested.max_mana
 			var buffs := {}

@@ -1,6 +1,6 @@
-# Moba, prototype Godot 4.7
+# Trois Voies
 
-Prototype de MOBA en 3D, vue de dessus, écrit en GDScript. Tout (carte, unités, interface) est généré par le code.
+MOBA médiéval en 3D (Godot 4.7), vue de dessus, écrit en GDScript. Tout (carte, unités, interface) est généré par le code.
 
 ## Lancer
 
@@ -9,6 +9,17 @@ Ouvrir le dossier dans Godot 4.7 puis F5, ou :
 ```sh
 /Applications/Godot.app/Contents/MacOS/Godot --path .
 ```
+
+## Distribuer
+
+```sh
+./tools/package.sh
+```
+
+Produit dans `build/` : `TroisVoies-<version>-macos.dmg` (app universelle Intel et Apple Silicon, signature ad hoc), `TroisVoies-<version>-windows.zip` (exécutable avec icône et informations de version) et `TroisVoies-<version>-linux.tar.gz` (binaire, icône et fichier `.desktop`). La version vient de `config/version` dans `project.godot` et s'affiche en pied du menu principal.
+
+- Icône : `icon.svg` (source unique), déclinée dans `assets/branding/` en `icon.icns` (macOS, avec la marge de la grille Apple), `icon.ico` (Windows, 16 à 256 px) et `icon_1024.png`. Écran de démarrage : `assets/branding/splash.png`.
+- L'app macOS n'est pas notarisée : au premier lancement, clic droit sur l'app puis « Ouvrir ». Pour la notariser, renseigner l'identité Developer ID et l'équipe Apple dans le préréglage macOS.
 
 ## Contenu
 
@@ -24,7 +35,7 @@ Ouvrir le dossier dans Godot 4.7 puis F5, ou :
 | **Ingénieur** | contrôle | Tourelle automatique (3 max, 25 s) | Piège à ressort (invisible, immobilise, 3 max) | Grenade (repousse) | Canon d'artillerie (tourelle lourde, tirs en zone) |
 
 - Effets de contrôle communs (`units/unit.gd`) : étourdissement, immobilisation, ralentissement, repoussement, bouclier, vulnérabilité ; bonus temporaires des héros (`Hero.add_buff`).
-- **Carte 3 voies + jungle** : 2 tours par voie et par équipe, donjons (nexus), églises (soin et réapparition), 8 camps de jungle, 2 monstres épiques (Seigneur barbare, Chevalier déchu).
+- **Carte 3 voies + jungle** : 2 tours par voie et par équipe, donjons (nexus), églises (soin et réapparition), 8 camps de jungle, 2 monstres épiques (Golem de givre, Golem de givre ancien).
 - **Jungle en forêt dense** (`world/jungle_layout.gd`) : tout l'intérieur de l'anneau des voies est une masse d'arbres, où sont creusés des sentiers étroits et sinueux, les clairières des camps et quelques clairières secondaires (dont une clairière secrète en cul-de-sac). Les arbres sont l'obstacle principal et le principal écran à la vue.
   - *Relief* : collines boisées, crêtes rocheuses, bosquets de plaine aux arbres serrés, chaos rocheux bas (infranchissables, mais on voit par-dessus).
   - *Bouquets d'arbres isolés* : au bord des voies, sur les berges et le long des sentiers, de petites trouées entourent un bouquet d'arbres dont on peut faire le tour pour rompre la ligne de vue d'un poursuivant.
@@ -314,7 +325,7 @@ format et bots), `--auto-kick=nom` (hôte : expulse ce joueur), `--auto-open=set
 
 ```sh
 tools/net_smoke.sh        # hôte et client sans fenêtre ; « [net-smoke] OK » et code 0
-tools/net_spell_test.sh   # Q W E R des 6 héros et actifs d'objets lancés par un client ; « [net-spell] OK »
+tools/net_spell_test.sh   # Q W E R des 15 héros et actifs d'objets lancés par un client ; « [net-spell] OK »
 SHOTS=/tmp/sorts tools/net_spell_test.sh mage soldier   # même chose, client avec fenêtre et captures
 tools/net_lobby_test.sh   # salon à 4 (découverte + IP), 2 contre 2 complété en 5 contre 5, Rejouer,
                           # refus « Version différente » et « Partie pleine » ; « [lobby-test] OK »
@@ -344,7 +355,7 @@ Godot --headless --path . -- --autotest --autotest-seconds=420
 ```
 
 Simule une partie accélérée (x8, à 480 pas de physique par seconde pour garder le pas de 1/60 s du jeu), les deux héros pilotés par l'IA, et affiche un rapport toutes les 30 s.
-Héros : `--hero=mage --enemy=engineer` (identifiants : archer, mage, barbarian, hunter, soldier, engineer ; au hasard sinon). Sans argument, le jeu ouvre le menu principal (Solo mène à l'écran de choix des héros).
+Héros : `--hero=mage --enemy=engineer` (identifiants : archer, mage, barbarian, hunter, soldier, engineer, vampire, witch, tiefling, caveman, clanker, mech, blackknight, elf, hiker ; au hasard sinon). Sans argument, le jeu ouvre le menu principal (Solo mène à l'écran de choix des héros).
 Options : `--screenshot=capture.png --screenshot-at=30` (capture, avec fenêtre) et `--camera=x,z,distance` (caméra libre sur un point), `--hero-at=x,z` (fait apparaître le héros du joueur en ce point), `--no-fog` (retire le voile du brouillard, pour les vues d'ensemble), `--team-size=1` (duel), `--demo-kill=T` (simule une élimination par le joueur), `--demo-recall=T`, `--demo-recall-cancel=T` et `--demo-blink=T` (rappel, annulation du rappel, Transfert du Mage à l'instant T), `--open=select|shop|pause|victory|defeat` (ouvre un écran de l'interface, pour les captures), `--gold=N`, `--items=a,b,c` et `--level=N` (or, objets et niveau du joueur au départ), `--skills=q,w,q,e,s` (rangs appris par le joueur dans l'ordre, `s` pour le bonus d'attributs ; `--skills=auto` suit l'ordre de l'IA ; sinon les points restent à dépenser), `--open=spell:N` (infobulle du sort N, 4 pour le bonus d'attributs), `--shop=onglet[,objet]` (onglet `comp`, `str`, `agi`, `int` ou `misc` et article montrés par la boutique ; `@2` pour le deuxième emplacement de la besace), `--use-item=N` (déclenche l'objet de l'emplacement N avant la capture), `--dump-portraits=dossier` (enregistre les portraits des héros en PNG), `--no-portraits` (emblèmes à la place des portraits).
 
 ## Crédits

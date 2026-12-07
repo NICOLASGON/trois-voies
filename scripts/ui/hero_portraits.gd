@@ -27,6 +27,15 @@ const FRAMING := {
 	"hunter": {"yaw": -26.0, "pose": 0.3, "anim": "2H_Ranged_Aiming", "lift": 0.34, "span": 1.9, "face": Vector2(0.5, 0.47)},
 	"soldier": {"yaw": 22.0, "pose": 0.3, "lift": 0.36, "span": 1.95, "face": Vector2(0.46, 0.44)},
 	"engineer": {"yaw": 30.0, "pose": 0.3, "anim": "1H_Ranged_Aiming", "lift": 0.34, "span": 1.9, "face": Vector2(0.47, 0.44)},
+	"mech": {"yaw": 24.0, "pose": 0.3, "anim": "1H_Ranged_Aiming", "lift": 0.36, "span": 2.0, "face": Vector2(0.48, 0.45)},
+	"clanker": {"yaw": -20.0, "pose": 0.3, "lift": -0.2, "span": 2.0, "face": Vector2(0.5, 0.45)},
+	"hiker": {"yaw": -20.0, "pose": 0.3, "lift": 0.0, "span": 2.0, "face": Vector2(0.5, 0.45)},
+	"elf": {"yaw": -18.0, "pose": 0.3, "lift": 0.0, "span": 2.0, "face": Vector2(0.5, 0.45)},
+	"blackknight": {"yaw": -20.0, "pose": 0.3, "lift": -0.1, "span": 2.6, "face": Vector2(0.5, 0.42)},
+	"caveman": {"yaw": -22.0, "pose": 0.3, "lift": 0.38, "span": 2.0, "face": Vector2(0.5, 0.46)},
+	"tiefling": {"yaw": 24.0, "pose": 0.3, "lift": 0.42, "span": 2.05, "face": Vector2(0.48, 0.5)},
+	"witch": {"yaw": 22.0, "pose": 0.3, "lift": 0.5, "span": 2.25, "face": Vector2(0.48, 0.52)},
+	"vampire": {"yaw": -22.0, "pose": 0.3, "lift": 0.36, "span": 1.95, "face": Vector2(0.5, 0.44)},
 }
 
 static var _cache := {}                 ## clé « id:équipe » -> {"color": Texture2D, "grey": Texture2D}

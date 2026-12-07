@@ -17,11 +17,11 @@ extends Node3D
 ##                              --skills=auto suit l'ordre de l'IA. Sans cette option, les points restent à dépenser.
 ##   --shop=onglet[,objet]      onglet (comp, str, agi, int, misc) et article montrés par la boutique
 ##   --use-item=N               déclenche l'objet de l'emplacement N juste avant la capture
-##   --hero=id / --enemy=id     héros du joueur / de l'IA (archer, mage, barbarian, hunter, soldier, engineer ;
+##   --hero=id / --enemy=id     héros du joueur / de l'IA (archer, mage, barbarian, hunter, soldier, engineer, vampire, witch, tiefling, caveman, clanker, mech, blackknight, elf, hiker ;
 ##                              sans --hero, un écran de choix s'affiche ; sans --enemy, adversaire au hasard)
 ##   --host, --join=ip, --name=nom, --windowed, --dedicated   partie en réseau local (voir net/net.gd)
 ##   --host --lobby             ouvre le salon (v3) au lieu de lancer la partie
-##   --open=menu|join|host      ouvre le menu principal (ou sa page Rejoindre / Héberger)
+##   --open=menu|join|host|settings  ouvre le menu principal (ou sa page Rejoindre / Héberger / Paramètres)
 ##
 ## Sans argument qui désigne une partie, le menu principal s'affiche (Solo, Héberger, Rejoindre,
 ## Quitter). Le passage du salon à la partie (et le retour) recharge cette scène : Net.phase dit
@@ -124,15 +124,17 @@ func _ready() -> void:
 		_show_lobby()
 		return
 	var no_player := Net.dedicated or (cli_host and DisplayServer.get_name() == "headless")
-	var menu_page := open_ui if open_ui in ["menu", "join", "host"] else ""
+	var menu_page := open_ui if open_ui in ["menu", "join", "host", "settings"] else ""
 	var skip_menu := cli_host or no_player or player_hero_id != "" or Game.autotest or screenshot_path != "" \
 		or (open_ui != "" and menu_page == "") or Net.solo_again
 	Net.solo_again = false
 	if not skip_menu or menu_page != "":
 		var menu := MainMenu.new()
 		add_child(menu)
-		if menu_page in ["join", "host"]:
+		if menu_page in ["join", "host", "settings"]:
 			menu.open_page(menu_page)
+		if menu_page != "" and screenshot_path != "":
+			get_tree().create_timer(1.0).timeout.connect(_take_screenshot)
 		menu.lobby_entered.connect(_show_lobby)
 		Net.connected.connect(_join_running_game, CONNECT_ONE_SHOT)
 		await menu.solo_chosen
@@ -582,6 +584,7 @@ func _setup_environment() -> void:
 ## Plein écran exclusif : sous macOS, la barre des menus ne surgit plus quand le curseur
 ## touche le haut de l'écran. Le curseur reste confiné dans la fenêtre (défilement par les bords).
 func _setup_window() -> void:
+	GraphicsSettings.apply(get_viewport()) # images par seconde, synchro, anticrénelage, ombres
 	if DisplayServer.get_name() != "headless":
 		Cursors.apply_default() # curseur en forme d'épée
 	if DisplayServer.get_name() == "headless":

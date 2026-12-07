@@ -1,10 +1,11 @@
 class_name MainMenu
 extends CanvasLayer
 ## Menu principal : nom du joueur (mémorisé dans user://settings.cfg), Solo, Héberger, Rejoindre,
-## Quitter. Trois pages dans un même écran :
+## Paramètres, Quitter. Quatre pages dans un même écran :
 ##   - accueil ;
 ##   - Héberger : format (1 contre 1 à 5 contre 5) et bots en renfort, puis ouverture du salon ;
-##   - Rejoindre : parties trouvées sur le réseau local (LanDiscovery), adresse IP saisie, Actualiser.
+##   - Rejoindre : parties trouvées sur le réseau local (LanDiscovery), adresse IP saisie, Actualiser ;
+##   - Paramètres : réglages graphiques (GraphicsSettings), appliqués et enregistrés aussitôt.
 ## Émet `solo_chosen` (choix du héros puis partie solo) ou `lobby_entered` (salon ouvert ou rejoint).
 ## Une partie lancée en ligne de commande (--host sans --lobby) peut aussi être rejointe : main.gd
 ## écoute alors Net.connected.
@@ -17,6 +18,7 @@ const PANEL_W := 470.0
 var _home: Control
 var _host: Control
 var _join: Control
+var _settings: Control
 var _name: LineEdit
 var _status: MenuKit.StatusBanner
 var _format: MenuKit.Choice
@@ -59,8 +61,10 @@ func _ready() -> void:
 	col.add_child(_host)
 	_join = _build_join()
 	col.add_child(_join)
+	_settings = _build_settings()
+	col.add_child(_settings)
 
-	var foot := MenuKit.label("Réseau local  ·  protocole %s" % Net.PROTOCOL, 14, Color(UiStyle.MUTED, 0.7), UiStyle.italic(), HORIZONTAL_ALIGNMENT_CENTER, 3)
+	var foot := MenuKit.label("Version %s  ·  réseau local  ·  protocole %s" % [ProjectSettings.get_setting("application/config/version", "dev"), Net.PROTOCOL], 14, Color(UiStyle.MUTED, 0.7), UiStyle.italic(), HORIZONTAL_ALIGNMENT_CENTER, 3)
 	foot.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	foot.offset_top = -62
 	foot.offset_left = -300
@@ -88,6 +92,8 @@ func open_page(page: String) -> void:
 			_open_join()
 		"host":
 			_show(_host)
+		"settings":
+			_show(_settings)
 
 
 func _draw_header(h: Control) -> void:
@@ -111,7 +117,7 @@ func _panel(width: float) -> Array:
 
 
 func _show(page: Control) -> void:
-	for p in [_home, _host, _join]:
+	for p in [_home, _host, _join, _settings]:
 		p.visible = p == page
 
 
@@ -130,6 +136,7 @@ func _build_home() -> Control:
 	box.add_child(MenuKit.button("Solo", _solo, true, 320.0, 52.0))
 	box.add_child(MenuKit.button("Héberger", func() -> void: _show(_host), false, 320.0, 48.0))
 	box.add_child(MenuKit.button("Rejoindre", _open_join, false, 320.0, 48.0))
+	box.add_child(MenuKit.button("Paramètres", func() -> void: _show(_settings), false, 320.0, 48.0))
 	box.add_child(MenuKit.button("Quitter", func() -> void: get_tree().quit(), false, 320.0, 48.0))
 	return pb[0]
 
@@ -171,6 +178,35 @@ func _open_lobby() -> void:
 		return
 	lobby_entered.emit()
 	queue_free()
+
+
+# --- Paramètres ----------------------------------------------------------------------------
+
+func _build_settings() -> Control:
+	GraphicsSettings.load_settings()
+	var pb := _panel(PANEL_W + 60.0)
+	var box: VBoxContainer = pb[1]
+	box.add_child(MenuKit.rubric("Paramètres graphiques", PANEL_W - 20.0))
+	_setting_row(box, "Images par seconde (au plus)", GraphicsSettings.FPS_LABELS, GraphicsSettings.fps, "fps")
+	_setting_row(box, "Anticrénelage", GraphicsSettings.MSAA_LABELS, GraphicsSettings.msaa, "msaa")
+	_setting_row(box, "Qualité des ombres", GraphicsSettings.SHADOW_LABELS, GraphicsSettings.shadows, "shadows")
+	box.add_child(MenuKit.spacer(4))
+	var c := CenterContainer.new()
+	var sync := MenuKit.Seal.new("Synchronisation verticale", GraphicsSettings.vsync)
+	sync.toggled.connect(func(on: bool) -> void: GraphicsSettings.change("vsync", on, get_viewport()))
+	c.add_child(sync)
+	box.add_child(c)
+	box.add_child(MenuKit.label("Moins d'images et des ombres plus basses ménagent la batterie.", 15, Color(UiStyle.MUTED, 0.8), UiStyle.italic(), HORIZONTAL_ALIGNMENT_CENTER, 3))
+	box.add_child(MenuKit.divider(300.0, Color(UiStyle.GOLD_DARK, 0.9)))
+	box.add_child(MenuKit.button("Retour", func() -> void: _show(_home), false, 320.0, 46.0))
+	return pb[0]
+
+
+func _setting_row(box: VBoxContainer, title: String, labels: Array, current: int, key: String) -> void:
+	box.add_child(MenuKit.label(title, 18, UiStyle.MUTED, UiStyle.italic(), HORIZONTAL_ALIGNMENT_CENTER, 3))
+	var choice := MenuKit.Choice.new(labels, current)
+	choice.selected.connect(func(k: int) -> void: GraphicsSettings.change(key, k, get_viewport()))
+	box.add_child(choice)
 
 
 # --- Rejoindre -----------------------------------------------------------------------------

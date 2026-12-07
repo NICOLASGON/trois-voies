@@ -1,7 +1,84 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
-  <rect width="128" height="128" rx="20" fill="#1d2b22"/>
-  <path d="M20 108 L108 20" stroke="#8a7350" stroke-width="12"/>
-  <path d="M20 20 L108 108" stroke="#2e5a80" stroke-width="10"/>
-  <circle cx="26" cy="102" r="14" fill="#3f8cff"/>
-  <circle cx="102" cy="26" r="14" fill="#ff4d40"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- Trois Voies : écu mi-parti lapis et sang-de-bœuf, donjon d'or, trois voies qui y montent, épées croisées. -->
+  <defs>
+    <radialGradient id="leather" cx="50%" cy="42%" r="70%">
+      <stop offset="0" stop-color="#4a3424"/>
+      <stop offset="0.6" stop-color="#2d2019"/>
+      <stop offset="1" stop-color="#140e0b"/>
+    </radialGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f8e6a8"/>
+      <stop offset="0.45" stop-color="#e4bf63"/>
+      <stop offset="1" stop-color="#8f6b2b"/>
+    </linearGradient>
+    <linearGradient id="goldH" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#8f6b2b"/>
+      <stop offset="0.5" stop-color="#f8e6a8"/>
+      <stop offset="1" stop-color="#8f6b2b"/>
+    </linearGradient>
+    <linearGradient id="steel" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#7d7a78"/>
+      <stop offset="0.5" stop-color="#e8e4dc"/>
+      <stop offset="1" stop-color="#6a6663"/>
+    </linearGradient>
+    <linearGradient id="lapis" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3d6fd2"/>
+      <stop offset="1" stop-color="#14295c"/>
+    </linearGradient>
+    <linearGradient id="oxblood" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#b0382e"/>
+      <stop offset="1" stop-color="#4a1110"/>
+    </linearGradient>
+    <clipPath id="shieldClip">
+      <path d="M262 300 H762 V520 C762 690 650 790 512 850 C374 790 262 690 262 520 Z"/>
+    </clipPath>
+  </defs>
+
+  <!-- Fond de cuir et double filet d'or -->
+  <rect x="0" y="0" width="1024" height="1024" rx="220" fill="url(#leather)"/>
+  <rect x="26" y="26" width="972" height="972" rx="196" fill="none" stroke="url(#gold)" stroke-width="14"/>
+  <rect x="52" y="52" width="920" height="920" rx="172" fill="none" stroke="#8f6b2b" stroke-width="4" opacity="0.8"/>
+
+  <g transform="translate(512 500) scale(1.14) translate(-512 -470)">
+  <!-- Épées croisées derrière l'écu -->
+  <g stroke="#16110d" stroke-width="10" stroke-linejoin="round">
+    <g transform="rotate(-42 512 512)">
+      <path d="M494 120 L530 120 L530 770 L512 830 L494 770 Z" fill="url(#steel)"/>
+      <rect x="430" y="110" width="164" height="34" rx="12" fill="url(#gold)"/>
+      <rect x="497" y="40" width="30" height="72" rx="8" fill="#5d4726"/>
+      <circle cx="512" cy="34" r="26" fill="url(#gold)"/>
+    </g>
+    <g transform="rotate(42 512 512)">
+      <path d="M494 120 L530 120 L530 770 L512 830 L494 770 Z" fill="url(#steel)"/>
+      <rect x="430" y="110" width="164" height="34" rx="12" fill="url(#gold)"/>
+      <rect x="497" y="40" width="30" height="72" rx="8" fill="#5d4726"/>
+      <circle cx="512" cy="34" r="26" fill="url(#gold)"/>
+    </g>
+  </g>
+
+  <!-- Écu mi-parti -->
+  <path d="M262 300 H762 V520 C762 690 650 790 512 850 C374 790 262 690 262 520 Z" fill="#16110d" transform="translate(0 14)" opacity="0.6"/>
+  <g clip-path="url(#shieldClip)">
+    <rect x="262" y="300" width="250" height="560" fill="url(#lapis)"/>
+    <rect x="512" y="300" width="250" height="560" fill="url(#oxblood)"/>
+    <!-- Trois voies qui montent au donjon -->
+    <g fill="#eadcb8" opacity="0.92">
+      <path d="M492 640 L532 640 L560 860 L464 860 Z"/>
+      <path d="M478 632 L496 650 L330 860 L262 860 L262 820 Z"/>
+      <path d="M546 632 L528 650 L694 860 L762 860 L762 820 Z"/>
+    </g>
+  </g>
+
+  <!-- Donjon d'or -->
+  <g stroke="#16110d" stroke-width="10" stroke-linejoin="round" fill="url(#gold)">
+    <path d="M420 640 V430 H440 V392 H476 V430 H494 V392 H530 V430 H548 V392 H584 V430 H604 V640 Z"/>
+    <path d="M478 640 V578 A34 34 0 0 1 546 578 V640 Z" fill="#16110d"/>
+    <rect x="500" y="468" width="24" height="54" rx="12" fill="#16110d" stroke="none"/>
+    <path d="M396 652 H628" stroke="#16110d" stroke-width="10" fill="none"/>
+  </g>
+
+  <!-- Bordure d'or de l'écu -->
+  <path d="M262 300 H762 V520 C762 690 650 790 512 850 C374 790 262 690 262 520 Z" fill="none" stroke="#16110d" stroke-width="30"/>
+  <path d="M262 300 H762 V520 C762 690 650 790 512 850 C374 790 262 690 262 520 Z" fill="none" stroke="url(#gold)" stroke-width="18"/>
+  </g>
 </svg>

@@ -50,6 +50,15 @@ const HEROES := [
 	{"id": "hunter", "name": "Chasseur", "enemy_name": "Chasseur ennemi", "role": "Tireur", "desc": "Arbalète, filet et tir d'exécution à longue portée."},
 	{"id": "soldier", "name": "Soldat", "enemy_name": "Soldat ennemi", "role": "Tank", "desc": "Étourdit, encaisse, et galvanise ses alliés."},
 	{"id": "engineer", "name": "Ingénieur", "enemy_name": "Ingénieur ennemi", "role": "Contrôleur", "desc": "Tourelles automatiques, pièges et grenades."},
+	{"id": "vampire", "name": "Vampire", "enemy_name": "Vampire ennemi", "role": "Combattant", "desc": "Draine la vie : morsure, nuée, festin de sang."},
+	{"id": "witch", "name": "Sorcière", "enemy_name": "Sorcière ennemie", "role": "Soutien", "desc": "Fioles corrosives, élixirs et chaudron maudit."},
+	{"id": "tiefling", "name": "Tieffeline", "enemy_name": "Tieffeline ennemie", "role": "Assassin", "desc": "Marque sa proie, bondit dans les flammes, l'exécute."},
+	{"id": "caveman", "name": "Troglodyte", "enemy_name": "Troglodyte ennemi", "role": "Colosse", "desc": "Massue, jet de pierre, feu de camp et séisme."},
+	{"id": "clanker", "name": "Clanker", "enemy_name": "Clanker ennemi", "role": "Tank", "desc": "Automate à vapeur : grappin, surchauffe, décharge."},
+	{"id": "mech", "name": "Mécha", "enemy_name": "Mécha ennemi", "role": "Tireur", "desc": "Rafales, missiles, réacteurs et barrage de feu."},
+	{"id": "elf", "name": "Lutin", "enemy_name": "Lutin ennemi", "role": "Contrôleur", "desc": "Sucre d'orge, pot de colle et petit train."},
+	{"id": "hiker", "name": "Randonneur", "enemy_name": "Randonneur ennemi", "role": "Forestier", "desc": "Farme la forêt : hachette, gourde et tente."},
+	{"id": "blackknight", "name": "Chevalier noir", "enemy_name": "Chevalier noir ennemi", "role": "Combattant", "desc": "Estoc, rempart, charge et serment qui fauche."},
 ]
 
 var units: Array[Unit] = []
@@ -156,6 +165,24 @@ func create_hero(id: String) -> Hero:
 			h = Soldier.new()
 		"engineer":
 			h = Engineer.new()
+		"vampire":
+			h = Vampire.new()
+		"witch":
+			h = Witch.new()
+		"tiefling":
+			h = Tiefling.new()
+		"caveman":
+			h = Caveman.new()
+		"clanker":
+			h = Clanker.new()
+		"mech":
+			h = Mech.new()
+		"blackknight":
+			h = BlackKnight.new()
+		"elf":
+			h = Elf.new()
+		"hiker":
+			h = Hiker.new()
 		_:
 			h = Archer.new()
 			id = "archer"

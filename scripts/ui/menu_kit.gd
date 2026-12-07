@@ -68,7 +68,8 @@ class ChoicePlate extends BaseButton:
 
 	func _init(t: String) -> void:
 		text = t
-		custom_minimum_size = Vector2(70, 44)
+		# Plaque élargie pour les libellés longs (« Moyennes », « Illimité »…).
+		custom_minimum_size = Vector2(maxf(70.0, UiStyle.text_width(t, 18, UiStyle.numeric()) + 28.0), 44)
 		focus_mode = Control.FOCUS_NONE
 
 	func _draw() -> void:

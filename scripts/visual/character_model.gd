@@ -7,8 +7,15 @@ extends Node3D
 ##   idle, move, attack, death, et tout rôle d'action supplémentaire (cast, dodge, channel…).
 
 const BLEND := 0.15
+## Modèle dont on emprunte les animations quand le modèle chargé n'en fournit pas
+## (personnages KayKit Mystery Monthly : même squelette que les Adventurers, sans animations de combat).
+const DEFAULT_ANIM_SOURCE := "res://assets/characters/Knight.glb"
+
+## Bibliothèques empruntées déjà converties, par source et squelette cible.
+static var _borrowed := {}
 
 var scene_path := ""
+var anim_source := "" ## source d'animations imposée ; vide = DEFAULT_ANIM_SOURCE si le modèle n'a pas d'animations
 var model_scale := 1.0
 var keep: Array[String] = [] ## accessoires à garder visibles (les autres sont masqués)
 var roles := {
@@ -42,6 +49,7 @@ func _ready() -> void:
 	for mi in _root.find_children("*", "MeshInstance3D", true, false):
 		if mi.get_parent() is BoneAttachment3D and not keep.has(String(mi.name)):
 			mi.visible = false
+	_borrow_animations()
 	if player != null:
 		for role in ["idle", "move"]:
 			var anim_name: String = roles.get(role, "")
@@ -122,6 +130,77 @@ func _play(anim_name: String, blend: float, speed := 1.0) -> void:
 		return
 	player.speed_scale = 1.0
 	player.play(anim_name, blend, speed)
+
+
+## Ajoute au modèle les animations d'un autre modèle KayKit (celles qu'il n'a pas déjà).
+func _borrow_animations() -> void:
+	if skeleton == null:
+		return
+	var source := anim_source
+	if source == "":
+		if player != null and not player.get_animation_list().is_empty():
+			return
+		source = DEFAULT_ANIM_SOURCE
+	if player == null:
+		player = AnimationPlayer.new()
+		player.name = "AnimationPlayer"
+		_root.add_child(player)
+	var target_path := String(player.get_node(player.root_node).get_path_to(skeleton))
+	var key := "%s|%s|%d" % [source, target_path, skeleton.get_bone_count()]
+	if not _borrowed.has(key):
+		_borrowed[key] = _convert_library(source, target_path)
+	var borrowed: AnimationLibrary = _borrowed[key]
+	if borrowed == null:
+		return
+	if not player.has_animation_library(""):
+		player.add_animation_library("", AnimationLibrary.new())
+	var lib := player.get_animation_library("")
+	for anim_name in borrowed.get_animation_list():
+		if not lib.has_animation(anim_name):
+			lib.add_animation(anim_name, borrowed.get_animation(anim_name))
+
+
+## Copie les animations de `source` pour le squelette du modèle : réécrit le chemin du squelette,
+## retire les os absents (contrôles d'IK) et recale les translations sur les proportions du modèle.
+func _convert_library(source: String, target_path: String) -> AnimationLibrary:
+	var packed := load(source) as PackedScene
+	if packed == null:
+		return null
+	var src := packed.instantiate() as Node3D
+	var src_player := src.find_child("AnimationPlayer", true, false) as AnimationPlayer
+	var src_skel := src.find_child("Skeleton3D", true, false) as Skeleton3D
+	if src_player == null or src_skel == null:
+		src.free()
+		return null
+	var src_path := String(src_player.get_node(src_player.root_node).get_path_to(src_skel))
+	# Rapport de taille (rig Medium = 1, rig Large plus grand), mesuré sur la hauteur des hanches.
+	var ratio := 1.0
+	var sh := src_skel.find_bone("hips")
+	var th := skeleton.find_bone("hips")
+	if sh >= 0 and th >= 0 and src_skel.get_bone_rest(sh).origin.y > 0.0:
+		ratio = skeleton.get_bone_rest(th).origin.y / src_skel.get_bone_rest(sh).origin.y
+	var lib := AnimationLibrary.new()
+	for anim_name in src_player.get_animation_list():
+		var anim := src_player.get_animation(anim_name).duplicate(true) as Animation
+		for i in range(anim.get_track_count() - 1, -1, -1):
+			var path := String(anim.track_get_path(i))
+			if not path.begins_with(src_path + ":"):
+				continue
+			var bone := path.substr(src_path.length() + 1)
+			var tb := skeleton.find_bone(bone)
+			if tb < 0:
+				anim.remove_track(i)
+				continue
+			anim.track_set_path(i, NodePath(target_path + ":" + bone))
+			if anim.track_get_type(i) == Animation.TYPE_POSITION_3D and ratio != 1.0:
+				var src_rest := src_skel.get_bone_rest(src_skel.find_bone(bone)).origin
+				var dst_rest := skeleton.get_bone_rest(tb).origin
+				for k in anim.track_get_key_count(i):
+					var p: Vector3 = anim.track_get_key_value(i, k)
+					anim.track_set_key_value(i, k, dst_rest + (p - src_rest) * ratio)
+		lib.add_animation(anim_name, anim)
+	src.free()
+	return lib
 
 
 ## Point d'accroche d'un os (ex. "handslot_r") pour y fixer une arme.

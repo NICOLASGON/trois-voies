@@ -161,7 +161,7 @@ func bot_engage_range() -> float:
 
 
 func _build_visual() -> void:
-	setup_model("Knight", 0.95, ["1H_Sword", "Round_Shield", "Knight_Helmet", "Knight_Cape"], {
+	setup_model("Knight", 0.84, ["1H_Sword", "Round_Shield", "Knight_Helmet", "Knight_Cape"], {
 		"idle": "Idle",
 		"move": "Running_A",
 		"attack": "1H_Melee_Attack_Slice_Diagonal",

@@ -123,7 +123,7 @@ static func estimate(hero: Hero, camp: JungleCamp, extra_dps := 0.0) -> Vector2:
 			incoming += float(s[2])
 			count += 1
 	# Les sorts ajoutent un peu aux attaques de base.
-	var dps := hero.get_attack_damage() * hero.get_attack_speed() * 1.15 + extra_dps
+	var dps := hero.get_attack_damage() * hero.get_attack_speed() * 1.15 * (1.0 + hero.monster_damage_bonus()) + extra_dps
 	var time := pool / maxf(dps, 1.0)
 	incoming *= 100.0 / (100.0 + maxf(hero.armor, 0.0))
 	# À plusieurs monstres, les coups reçus diminuent à mesure qu'ils tombent.

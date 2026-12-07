@@ -37,7 +37,15 @@ func _ready() -> void:
 	grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	grid.add_theme_constant_override("h_separation", 18)
 	grid.add_theme_constant_override("v_separation", 18)
-	box.add_child(grid)
+	# La grille défile quand les héros ne tiennent plus à l'écran (en-tête et choix adverse restent visibles).
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	var rows := ceili(Game.HEROES.size() / 3.0)
+	var full_h := rows * 208.0 + (rows - 1) * 18.0
+	var room := get_viewport().get_visible_rect().size.y - 132.0 - 42.0 - 2 * 20.0 - 48.0
+	scroll.custom_minimum_size = Vector2(3 * 350.0 + 2 * 18.0 + 16.0, minf(full_h, maxf(room, 208.0)))
+	scroll.add_child(grid)
+	box.add_child(scroll)
 	for info in Game.HEROES:
 		var card := HeroCard.new(info)
 		card.pressed.connect(_pick.bind(String(info.id)))

@@ -899,6 +899,24 @@ static func hero_id(h: Hero) -> String:
 		return "soldier"
 	if h is Engineer:
 		return "engineer"
+	if h is Vampire:
+		return "vampire"
+	if h is Witch:
+		return "witch"
+	if h is Tiefling:
+		return "tiefling"
+	if h is Caveman:
+		return "caveman"
+	if h is Clanker:
+		return "clanker"
+	if h is Mech:
+		return "mech"
+	if h is BlackKnight:
+		return "blackknight"
+	if h is Elf:
+		return "elf"
+	if h is Hiker:
+		return "hiker"
 	return "archer"
 
 
@@ -955,6 +973,62 @@ static func draw_emblem(ci: CanvasItem, id: String, r: Rect2, c: Color) -> void:
 				cog.append(Vector2(50, 50) + Vector2.from_angle(a - 0.1) * rad)
 			ci.draw_colored_polygon(cog, c)
 			ci.draw_circle(Vector2(50, 50), 13.0, Color(UiStyle.INK, 0.75 * c.a), true, -1.0, true)
+		"vampire": # chauve-souris aux ailes déployées
+			ci.draw_colored_polygon(PackedVector2Array([
+				Vector2(50, 34), Vector2(56, 24), Vector2(58, 36), Vector2(70, 26), Vector2(96, 30), Vector2(88, 44), Vector2(92, 60),
+				Vector2(80, 54), Vector2(72, 66), Vector2(64, 58), Vector2(50, 76),
+				Vector2(36, 58), Vector2(28, 66), Vector2(20, 54), Vector2(8, 60), Vector2(12, 44), Vector2(4, 30), Vector2(30, 26),
+				Vector2(42, 36), Vector2(44, 24)]), c)
+		"witch": # chapeau pointu de sorcière
+			ci.draw_colored_polygon(PackedVector2Array([Vector2(56, 6), Vector2(70, 22), Vector2(64, 30), Vector2(72, 66), Vector2(28, 66), Vector2(46, 22)]), c)
+			ci.draw_colored_polygon(PackedVector2Array([Vector2(8, 74), Vector2(26, 62), Vector2(74, 62), Vector2(92, 74), Vector2(74, 84), Vector2(26, 84)]), c)
+			ci.draw_line(Vector2(30, 60), Vector2(70, 60), Color(UiStyle.INK, 0.75 * c.a), 5.0, true)
+		"tiefling": # deux cornes recourbées au-dessus d'une flamme
+			for sgn in [-1.0, 1.0]:
+				var horn := PackedVector2Array()
+				for k in 9:
+					var t := k / 8.0
+					horn.append(Vector2(50 + sgn * (10 + 30 * t), 52 - 44 * t + 18 * t * t))
+				for k in range(8, -1, -1):
+					var t := k / 8.0
+					horn.append(Vector2(50 + sgn * (10 + 30 * t + 8 * (1.0 - t)), 52 - 44 * t + 18 * t * t + 10 * (1.0 - t)))
+				ci.draw_colored_polygon(horn, c)
+			ci.draw_colored_polygon(PackedVector2Array([Vector2(50, 46), Vector2(62, 70), Vector2(58, 88), Vector2(50, 94), Vector2(42, 88), Vector2(38, 70)]), c)
+		"caveman": # massue noueuse
+			ci.draw_colored_polygon(PackedVector2Array([Vector2(28, 92), Vector2(38, 96), Vector2(60, 46), Vector2(48, 40)]), c)
+			ci.draw_colored_polygon(PackedVector2Array([Vector2(44, 44), Vector2(46, 20), Vector2(60, 6), Vector2(78, 10), Vector2(84, 28), Vector2(72, 48), Vector2(58, 52)]), c)
+			ci.draw_circle(Vector2(62, 26), 4.0, Color(UiStyle.INK, 0.7 * c.a))
+		"clanker": # tête d'automate : boulons et grille de vapeur
+			ci.draw_rect(Rect2(24, 22, 52, 50), c)
+			ci.draw_rect(Rect2(40, 8, 20, 14), c)
+			var ink := Color(UiStyle.INK, 0.75 * c.a)
+			ci.draw_circle(Vector2(38, 40), 7.0, ink)
+			ci.draw_circle(Vector2(62, 40), 7.0, ink)
+			for k in 4:
+				ci.draw_line(Vector2(34 + k * 10, 56), Vector2(34 + k * 10, 66), ink, 3.0)
+			ci.draw_line(Vector2(50, 72), Vector2(50, 92), c, 8.0)
+		"mech": # canon rotatif : six fûts en couronne
+			ci.draw_rect(Rect2(14, 38, 30, 24), c)
+			for k in 3:
+				ci.draw_line(Vector2(44, 40 + k * 10), Vector2(92, 40 + k * 10), c, 6.0)
+			ci.draw_rect(Rect2(54, 34, 8, 32), c)
+			ci.draw_line(Vector2(24, 62), Vector2(20, 84), c, 7.0)
+		"hiker": # sapin et tente
+			ci.draw_colored_polygon(PackedVector2Array([Vector2(30, 8), Vector2(48, 40), Vector2(40, 40), Vector2(54, 66), Vector2(6, 66), Vector2(20, 40), Vector2(12, 40)]), c)
+			ci.draw_line(Vector2(30, 66), Vector2(30, 78), c, 6.0)
+			ci.draw_colored_polygon(PackedVector2Array([Vector2(70, 40), Vector2(96, 90), Vector2(44, 90)]), c)
+			ci.draw_colored_polygon(PackedVector2Array([Vector2(70, 62), Vector2(78, 90), Vector2(62, 90)]), Color(UiStyle.INK, 0.75 * c.a))
+		"elf": # bonnet de lutin à pompon
+			ci.draw_colored_polygon(PackedVector2Array([Vector2(22, 70), Vector2(40, 30), Vector2(62, 14), Vector2(84, 24), Vector2(66, 34), Vector2(78, 70)]), c)
+			ci.draw_circle(Vector2(86, 30), 9.0, c)
+			ci.draw_rect(Rect2(16, 70, 68, 14), c)
+			ci.draw_line(Vector2(20, 66), Vector2(80, 66), Color(UiStyle.INK, 0.75 * c.a), 4.0)
+		"blackknight": # heaume fermé à visière fendue, surmonté d'un cimier
+			ci.draw_colored_polygon(PackedVector2Array([Vector2(28, 30), Vector2(50, 18), Vector2(72, 30), Vector2(74, 72), Vector2(62, 90), Vector2(38, 90), Vector2(26, 72)]), c)
+			ci.draw_colored_polygon(PackedVector2Array([Vector2(46, 20), Vector2(50, 2), Vector2(54, 20)]), c)
+			var slit := Color(UiStyle.INK, 0.8 * c.a)
+			ci.draw_line(Vector2(32, 48), Vector2(68, 48), slit, 6.0)
+			ci.draw_line(Vector2(50, 54), Vector2(50, 82), slit, 3.0)
 		_:
 			ci.draw_circle(Vector2(50, 50), 24.0, c)
 	_end(ci)

@@ -30,7 +30,7 @@ func _exit_tree() -> void:
 	all.erase(self)
 
 
-## Camp d'un monstre épique (Seigneur barbare, Chevalier déchu).
+## Camp d'un monstre épique (Golem de givre, Golem de givre ancien).
 func is_epic() -> bool:
 	return types.has("dragon") or types.has("baron")
 
