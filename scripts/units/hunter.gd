@@ -81,6 +81,7 @@ func _cast_ability(id: String, dir: Vector3, _dist: float, _point: Vector3) -> b
 		"q":
 			anim("attack", 0.4)
 			var p := Projectile.spawn_skillshot(self, origin + dir * 0.8, dir, 14.0, 44.0, 1.0, q_damage(), BOLT)
+			p.look = "arrow"
 			p.scale_factor = 1.6
 			var mark := spell_value("q", "mark")
 			p.on_hit = func(u: Unit) -> void:
@@ -91,7 +92,7 @@ func _cast_ability(id: String, dir: Vector3, _dist: float, _point: Vector3) -> b
 			add_buff("as", spell_value("w", "as"), 4.0)
 			add_buff("ms", spell_value("w", "ms"), 4.0)
 			attack_cooldown = 0.0
-			Effects.ring(global_position, 2.5, color, 0.4)
+			SpellFx.leaves(self, Color(0.45, 0.7, 0.3), 4.0)
 		"e":
 			anim("throw", 0.35)
 			var p := Projectile.spawn_skillshot(self, origin + dir * 0.6, dir, 9.0, 30.0, 0.9, e_damage(), NET)
@@ -114,17 +115,24 @@ func _cast_ability(id: String, dir: Vector3, _dist: float, _point: Vector3) -> b
 	return true
 
 
+func _projectile_look() -> String:
+	return "arrow"
+
+
 func _snipe(dir: Vector3) -> void:
 	if dead:
 		return
 	anim_stop()
 	anim("attack", 0.4)
 	var p := Projectile.spawn_skillshot(self, global_position + Vector3(0, 1.3, 0) + dir, dir, 32.0, 60.0, 1.4, 0.0, BOLT)
-	p.scale_factor = 2.6
+	p.look = "arrow"
+	p.scale_factor = 4.5
 	p.heroes_only = true
+	SpellFx.muzzle(global_position + Vector3(0, 1.3, 0) + dir, dir, BOLT)
 	p.on_hit = func(u: Unit) -> void:
 		u.take_damage(r_damage(u), self)
-		Effects.explosion(u.global_position, 1.5, BOLT)
+		Effects.burst(u.global_position + Vector3(0, u.height * 0.6, 0), BOLT, 2.2)
+		SpellFx.stars(u.global_position + Vector3(0, u.height * 0.6, 0), 0.8, BOLT, 0.2)
 
 
 func bot_fight(enemy: Hero, d: float, aim: Vector3) -> void:

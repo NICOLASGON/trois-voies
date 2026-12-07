@@ -83,6 +83,7 @@ func _cast_ability(id: String, dir: Vector3, dist: float, _point: Vector3) -> bo
 			p.on_hit = func(u: Unit) -> void:
 				u.take_damage(dmg, self)
 				Effects.burst(u.global_position + Vector3(0, u.height * 0.6, 0), BRASS, 1.2)
+				SpellFx.steam(u.global_position, 0.8, STEAM, 0.2, false)
 				var to_me := global_position - u.global_position
 				to_me.y = 0.0
 				var pull := to_me.length() - (radius + u.radius + 0.4)
@@ -93,11 +94,11 @@ func _cast_ability(id: String, dir: Vector3, dist: float, _point: Vector3) -> bo
 			add_buff("armor", spell_value("w", "armor"), OVERHEAT_TIME)
 			overheat_left = OVERHEAT_TIME
 			_heat_tick = 0.0
-			Effects.aura(self, HEAT, OVERHEAT_TIME)
+			SpellFx.steam(global_position, 1.2, STEAM, 0.3, false)
 		"e":
 			var dest := Game.snap_to_nav(global_position + dir * clampf(dist, 2.0, spell_value("e", "range")))
 			anim("boost", 0.35)
-			Effects.ring(global_position, 1.6, STEAM, 0.35)
+			SpellFx.thrust(global_position + Vector3(0, 1.2, 0), -dir, HEAT, 0.3)
 			dash_to(dest, 0.3)
 			get_tree().create_timer(0.3, false).timeout.connect(_land.bind(spell_value("e", "damage")))
 		"r":
@@ -114,7 +115,8 @@ func _cast_ability(id: String, dir: Vector3, dist: float, _point: Vector3) -> bo
 func _land(dmg: float) -> void:
 	if dead:
 		return
-	Effects.explosion(global_position, BOOST_RADIUS, STEAM)
+	SpellFx.ground_slam(global_position, BOOST_RADIUS, Color(0.5, 0.45, 0.4))
+	SpellFx.steam(global_position, BOOST_RADIUS * 0.6, STEAM, 0.2)
 	for u in Game.find_units(global_position, BOOST_RADIUS, ability_can_hit):
 		u.take_damage(dmg, self)
 		u.apply_slow(0.4, 1.5)
@@ -123,7 +125,8 @@ func _land(dmg: float) -> void:
 func _vent(dmg: float) -> void:
 	if dead:
 		return
-	Effects.explosion(global_position, VENT_RADIUS, STEAM)
+	SpellFx.steam(global_position, VENT_RADIUS, STEAM, 0.5)
+	SpellFx.steam(global_position, 1.0, STEAM, 0.5, false)
 	for u in Game.find_units(global_position, VENT_RADIUS, ability_can_hit):
 		u.take_damage(dmg, self)
 		u.apply_slow(0.5, 2.0)
@@ -140,7 +143,7 @@ func _physics_process(delta: float) -> void:
 	_heat_tick -= delta
 	if _heat_tick <= 0.0:
 		_heat_tick = 0.5
-		Effects.ring(global_position, OVERHEAT_RADIUS, HEAT, 0.3)
+		SpellFx.flames(global_position, OVERHEAT_RADIUS * 0.45, HEAT, 0.3)
 		var burn := spell_value("w", "burn")
 		for u in Game.find_units(global_position, OVERHEAT_RADIUS, ability_can_hit):
 			u.take_damage(burn, self)

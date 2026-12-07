@@ -84,17 +84,16 @@ func _cast_ability(id: String, dir: Vector3, dist: float, _point: Vector3) -> bo
 			for u in _units_on_path(global_position, global_position + dir * THRUST_REACH, THRUST_WIDTH):
 				u.take_damage(dmg, self)
 				u.apply_slow(0.4, 1.5)
-				Effects.burst(u.global_position + Vector3(0, u.height * 0.6, 0), SHADOW, 1.0)
+				SpellFx.shadow_burst(u.global_position, 0.9, SHADOW)
 		"w":
 			anim("ward", 0.5)
 			var amount := spell_value("w", "shield")
 			add_shield(amount, WARD_TIME)
-			Effects.aura(self, GLOOM, WARD_TIME)
+			SpellFx.shield_dome(self, SHADOW, WARD_TIME)
 			get_tree().create_timer(WARD_TIME, false).timeout.connect(_ward_burst.bind(amount, spell_value("w", "damage")))
 		"e":
 			var dest := Game.snap_to_nav(global_position + dir * clampf(dist, 2.0, spell_value("e", "range")))
 			anim("charge", 0.35)
-			Effects.ring(global_position, 1.6, SHADOW, 0.35)
 			dash_to(dest, 0.3)
 			get_tree().create_timer(0.3, false).timeout.connect(_charge_land.bind(spell_value("e", "damage"), spell_value("e", "stun")))
 		"r":
@@ -103,7 +102,8 @@ func _cast_ability(id: String, dir: Vector3, dist: float, _point: Vector3) -> bo
 			add_buff("ad", spell_value("r", "ad"), OATH_TIME)
 			add_buff("armor", spell_value("r", "armor"), OATH_TIME)
 			Effects.grow(self, OATH_GROW, OATH_TIME)
-			Effects.aura(self, SHADOW, OATH_TIME)
+			SpellFx.shadow_burst(global_position, 2.2, SHADOW)
+			SpellFx.spiral(self, SHADOW, OATH_TIME)
 		_:
 			return false
 	return true
@@ -114,7 +114,7 @@ func _ward_burst(granted: float, dmg: float) -> void:
 	if dead:
 		return
 	var left := clampf(shield, 0.0, granted)
-	Effects.explosion(global_position, WARD_RADIUS, GLOOM)
+	SpellFx.shadow_burst(global_position, WARD_RADIUS, SHADOW)
 	for u in Game.find_units(global_position, WARD_RADIUS, ability_can_hit):
 		u.take_damage(dmg + left * 0.5, self)
 
@@ -122,7 +122,8 @@ func _ward_burst(granted: float, dmg: float) -> void:
 func _charge_land(dmg: float, stun: float) -> void:
 	if dead:
 		return
-	Effects.explosion(global_position, CHARGE_RADIUS, SHADOW)
+	SpellFx.ground_slam(global_position, CHARGE_RADIUS, Color(0.4, 0.36, 0.42))
+	SpellFx.shadow_burst(global_position, CHARGE_RADIUS * 0.7, SHADOW)
 	for u in Game.find_units(global_position, CHARGE_RADIUS, ability_can_hit):
 		u.take_damage(dmg, self)
 		u.apply_stun(stun)
@@ -133,7 +134,7 @@ func _on_attack_hit(t: Unit, dealt: float) -> void:
 	if oath_left <= 0.0:
 		return
 	var share := dealt * spell_value("r", "cleave")
-	Effects.ring(t.global_position, CLEAVE_RADIUS, SHADOW, 0.25)
+	Effects.sweep(global_position, t.global_position - global_position, CLEAVE_RADIUS + 1.0, 150.0, SHADOW)
 	for u in Game.find_units(t.global_position, CLEAVE_RADIUS, ability_can_hit):
 		if u != t:
 			u.take_damage(share, self)

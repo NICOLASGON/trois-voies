@@ -95,7 +95,7 @@ func _cast_ability(id: String, dir: Vector3, dist: float, _point: Vector3) -> bo
 			var amount := spell_value("w", "heal")
 			heal(amount)
 			add_buff("ms", 0.2, 2.0)
-			Effects.burst(global_position + Vector3(0, height * 0.6, 0), WATER, 1.2)
+			SpellFx.splash(global_position, 1.2, WATER)
 			Effects.floating_text(global_position + Vector3(0, height, 0), "+%d" % int(amount), Color(0.4, 1.0, 0.4))
 		"e":
 			anim("pitch", 0.6)
@@ -103,20 +103,20 @@ func _cast_ability(id: String, dir: Vector3, dist: float, _point: Vector3) -> bo
 			if is_instance_valid(_tent):
 				_tent.queue_free()
 			var regen := spell_value("e", "regen")
-			_tent = GroundZone.spawn(center, team, TENT_RADIUS, TENT_TIME, CAMP, func(z: GroundZone) -> void:
+			_tent = GroundZone.spawn(center, team, TENT_RADIUS, TENT_TIME, Color(CAMP, 0.0), func(z: GroundZone) -> void:
 				for u in z.units_inside(func(v: Unit) -> bool: return v.kind == Kind.HERO and v.team == team and not v.dead):
 					var h := u as Hero
 					h.heal(h.max_hp * regen)
 					h.mana = minf(h.max_mana, h.mana + h.max_mana * regen)
 					Effects.burst(h.global_position + Vector3(0, h.height * 0.5, 0), CAMP, 0.5), 1.0)
 			_tent.add_prop(TENT, 1.4)
-			Effects.ring(center, TENT_RADIUS, CAMP, 0.6)
+			SpellFx.stars(center + Vector3(0, 1.4, 0), 1.6, CAMP, 0.6)
 		"r":
 			anim("hunt", 0.5)
 			hunt_left = HUNT_TIME
 			add_buff("as", spell_value("r", "as"), HUNT_TIME)
 			add_buff("ms", spell_value("r", "ms"), HUNT_TIME)
-			Effects.aura(self, WOOD, HUNT_TIME)
+			SpellFx.leaves(self, WOOD, HUNT_TIME)
 		_:
 			return false
 	return true

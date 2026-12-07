@@ -15,7 +15,6 @@ var prop_scale := 1.0
 
 var _left := 0.0
 var _tick := 0.0
-var _disc_mat: StandardMaterial3D
 
 
 static func spawn(pos: Vector3, team_id: int, r: float, dur: float, col: Color, tick: Callable, every := 0.5) -> GroundZone:
@@ -34,25 +33,13 @@ static func spawn(pos: Vector3, team_id: int, r: float, dur: float, col: Color, 
 
 func _ready() -> void:
 	_left = duration
-	var disc := MeshInstance3D.new()
-	disc.mesh = Unit.cyl_mesh(1.0, 1.0, 0.02, 48)
-	_disc_mat = Effects._mat(Color(color.r, color.g, color.b, 0.16))
-	disc.material_override = _disc_mat
-	disc.scale = Vector3(radius, 1, radius)
-	disc.position.y = 0.12
-	disc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(disc)
-	var edge := MeshInstance3D.new()
-	var t := TorusMesh.new()
-	t.inner_radius = 0.95
-	t.outer_radius = 1.0
-	t.rings = 64
-	edge.mesh = t
-	edge.material_override = Effects._mat(Color(color.r, color.g, color.b, 0.7))
-	edge.scale = Vector3(radius, 0.05, radius)
-	edge.position.y = 0.14
-	edge.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(edge)
+	# Disque animé à la couleur du sort (volutes lentes) et lucioles qui s'élèvent de la zone.
+	# Une couleur transparente donne une zone sans marque au sol (la tente du Randonneur).
+	if color.a < 0.05:
+		return
+	add_child(Effects.zone_disc(radius, color, 1))
+	var motes := Effects._motes(self, radius * 0.9, color, clampi(int(radius * 4.0), 6, 24), 1.4, 1.0)
+	motes.emitting = true
 
 
 ## Ajoute un décor (scène gltf) au centre de la zone.

@@ -80,6 +80,7 @@ func _cast_ability(id: String, dir: Vector3, dist: float, _point: Vector3) -> bo
 			anim("cast", 0.45)
 			var p := Projectile.spawn_skillshot(self, origin + dir * 0.8, dir, 16.0, 40.0, 0.9, q_damage(), ARROW_COLOR)
 			p.pierce = true
+			p.look = "arrow"
 			p.scale_factor = 1.8
 		"w":
 			anim("volley", 0.5)
@@ -88,6 +89,7 @@ func _cast_ability(id: String, dir: Vector3, dist: float, _point: Vector3) -> bo
 				var angle := deg_to_rad(-30.0 + 10.0 * k)
 				var d := dir.rotated(Vector3.UP, angle)
 				var p := Projectile.spawn_skillshot(self, origin + d * 0.6, d, 10.0, 34.0, 0.6, w_damage(), ARROW_COLOR)
+				p.look = "arrow"
 				p.hit_registry = hit
 				p.slow = spell_value("w", "slow")
 				p.slow_duration = 1.5
@@ -98,7 +100,7 @@ func _cast_ability(id: String, dir: Vector3, dist: float, _point: Vector3) -> bo
 			anim("dodge", 0.4)
 			empowered_until = Game.time + 3.0
 			attack_cooldown = 0.0
-			Effects.ring(global_position, 1.5, color, 0.3)
+			SpellFx.leaves(self, Color(0.4, 0.7, 0.3), 0.5)
 		"r":
 			var center := global_position + dir * minf(dist, 18.0)
 			center.y = 0.0
@@ -112,10 +114,14 @@ func _cast_ability(id: String, dir: Vector3, dist: float, _point: Vector3) -> bo
 	return true
 
 
+func _projectile_look() -> String:
+	return "arrow"
+
+
 func _rain_wave(center: Vector3, dmg: float, rad: float, slow: float) -> void:
 	for k in 10:
 		var off := Vector3(randf_range(-rad, rad), 0, randf_range(-rad, rad)).limit_length(rad - 0.5)
-		Effects.falling_arrow(center + off, ARROW_COLOR)
+		SpellFx.arrow_fall(center + off, ARROW_COLOR)
 	for u in Game.find_units(center, rad, ability_can_hit):
 		u.take_damage(dmg, self)
 		u.apply_slow(slow, 0.8)

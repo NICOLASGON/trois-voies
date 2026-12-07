@@ -89,7 +89,7 @@ func _cast_ability(id: String, dir: Vector3, dist: float, _point: Vector3) -> bo
 			var dur := 6.0
 			add_buff("lifesteal", spell_value("w", "lifesteal"), dur)
 			add_buff("as", spell_value("w", "as"), dur)
-			Effects.aura(self, BLOOD, dur)
+			SpellFx.spiral(self, BLOOD, dur)
 		"e":
 			var dest := Game.snap_to_nav(global_position + dir * clampf(dist, 2.0, spell_value("e", "range")))
 			var from := global_position
@@ -98,7 +98,7 @@ func _cast_ability(id: String, dir: Vector3, dist: float, _point: Vector3) -> bo
 			stop_moving()
 			global_position = dest
 			TeleportFx.blink_in(self, from, NIGHT)
-			Effects.ring(dest, SWARM_RADIUS, NIGHT, 0.4)
+			SpellFx.shadow_burst(dest, SWARM_RADIUS, Color(0.5, 0.15, 0.55))
 			var dmg := spell_value("e", "damage")
 			for u in Game.find_units(dest, SWARM_RADIUS, ability_can_hit):
 				u.take_damage(dmg, self)
@@ -107,7 +107,8 @@ func _cast_ability(id: String, dir: Vector3, dist: float, _point: Vector3) -> bo
 			anim("feast", 0.6)
 			feast_left = FEAST_TIME
 			_feast_tick = 0.0
-			Effects.aura(self, BLOOD, FEAST_TIME)
+			SpellFx.shadow_burst(global_position, FEAST_RADIUS * 0.7, BLOOD)
+			SpellFx.spiral(self, BLOOD, FEAST_TIME)
 		_:
 			return false
 	return true
@@ -148,7 +149,8 @@ func _physics_process(delta: float) -> void:
 	_feast_tick -= delta
 	if _feast_tick <= 0.0:
 		_feast_tick = 0.5
-		Effects.ring(global_position, FEAST_RADIUS, BLOOD, 0.35)
+		for u in Game.find_units(global_position, FEAST_RADIUS, ability_can_hit):
+			Effects.blood_splash(u.global_position + Vector3(0, u.height * 0.6, 0), global_position - u.global_position)
 		var dmg := spell_value("r", "damage")
 		var drain := spell_value("r", "drain")
 		var healed := 0.0

@@ -17,6 +17,8 @@ extends Node3D
 ##                              --skills=auto suit l'ordre de l'IA. Sans cette option, les points restent à dépenser.
 ##   --shop=onglet[,objet]      onglet (comp, str, agi, int, misc) et article montrés par la boutique
 ##   --use-item=N               déclenche l'objet de l'emplacement N juste avant la capture
+##   --fx-demo                  démo des effets : tous les héros lancent leurs sorts à tour de rôle
+##   --fx-demo=id,id            la même, de près, pour quelques héros seulement
 ##   --hero=id / --enemy=id     héros du joueur / de l'IA (archer, mage, barbarian, hunter, soldier, engineer, vampire, witch, tiefling, caveman, clanker, mech, blackknight, elf, hiker ;
 ##                              sans --hero, un écran de choix s'affiche ; sans --enemy, adversaire au hasard)
 ##   --host, --join=ip, --name=nom, --windowed, --dedicated   partie en réseau local (voir net/net.gd)
@@ -46,6 +48,8 @@ var wave_count := 0
 var spawn_queue: Array[Dictionary] = []
 
 var autotest_end := 300.0
+var test_pings: Array[Vector3] = [] ## --ping-at=t,x,z : signal de l'équipe bleue à l'instant t (essais des bots)
+var bot_trace_path := "" ## --bot-trace=<fichier.csv> : trajectoires des bots (voir BotTrace)
 var screenshot_path := ""
 var screenshot_at := 4.0
 var camera_override := Vector3.INF
@@ -74,6 +78,9 @@ var _ui_opened := false
 var setup := {}
 var net_world: NetWorld = null
 var _net_smoke: Node = null
+var fx_demo_shots := ""
+var fx_demo_only := PackedStringArray()
+var fx_demo := false ## --fx-demo : scène de démonstration des effets de sort (voir FxDemo)
 var spell_test := false ## --net-spell-test : essai des sorts en réseau (voir NetSpellTest)
 var cli_host := false ## partie hébergée par --host (sans salon), lancée aussitôt
 var lobby_ui: Lobby = null
@@ -177,6 +184,11 @@ func _ready() -> void:
 		print("[autotest] démarrage, durée simulée : %d s" % autotest_end)
 	if Game.autotest:
 		print("[autotest] %s (bleu) contre %s (rouge)" % [player.display_name, enemy_hero.display_name])
+	if bot_trace_path != "":
+		var trace: Node = preload("res://scripts/tools/bot_trace.gd").new()
+		trace.name = "BotTrace"
+		trace.path = bot_trace_path
+		add_child(trace)
 	if spell_test and net_world != null:
 		var st := NetSpellTest.new()
 		st.name = "NetSpellTest"
@@ -187,6 +199,13 @@ func _ready() -> void:
 	TeleportFx.setup_demo(self, player) # --demo-recall / --demo-blink (captures de test)
 	_apply_debug_kit()
 	started = true
+	if fx_demo:
+		var demo := FxDemo.new()
+		demo.name = "FxDemo"
+		demo.main = self
+		demo.shots_dir = fx_demo_shots
+		demo.only = fx_demo_only
+		add_child(demo)
 
 
 ## Carte, bâtiments et racines des entités. `simulate` : instance qui fait tourner les règles
@@ -268,6 +287,10 @@ func _solo_setup() -> Dictionary:
 			used.append(id)
 			slots.append({"team": team, "lane": LANE_ORDER[i], "hero_id": id, "peer_id": 0,
 				"name": Game.bot_hero_name(id, team, Game.BLUE), "bot": true})
+	# Répartition sur les voies selon les héros (milieu, voie en solitaire + forêt, duo).
+	LaneDraft.assign(slots)
+	for sl: Dictionary in slots:
+		print("[voies] %s : %s (%s)%s" % ["Bleu" if int(sl.team) == Game.BLUE else "Rouge", sl.hero_id, sl.lane, ", forêt" if bool(sl.jungler) else ""])
 	return {"team_size": team_size, "map_seed": Net.map_seed, "slots": slots}
 
 
@@ -466,6 +489,11 @@ func _parse_args() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a == "--autotest":
 			Game.autotest = true
+		elif a.begins_with("--ping-at="):
+			var parts := a.get_slice("=", 1).split(",")
+			test_pings.append(Vector3(parts[0].to_float(), parts[1].to_float(), parts[2].to_float()))
+		elif a.begins_with("--bot-trace="):
+			bot_trace_path = a.get_slice("=", 1)
 		elif a.begins_with("--autotest-seconds="):
 			autotest_end = a.get_slice("=", 1).to_float()
 		elif a.begins_with("--screenshot="):
@@ -478,6 +506,25 @@ func _parse_args() -> void:
 			hero_at = Vector3(parts[0].to_float(), 0.0, parts[1].to_float())
 		elif a == "--no-fog":
 			no_fog = true
+		elif a.begins_with("--fx-demo="):
+			fx_demo_only = a.get_slice("=", 1).split(",", false)
+			fx_demo = true
+			no_fog = true
+			team_size = 1
+			if player_hero_id == "":
+				player_hero_id = "soldier"
+			if enemy_hero_id == "":
+				enemy_hero_id = "soldier"
+		elif a == "--fx-demo" or a.begins_with("--fx-demo-shots="):
+			if a.begins_with("--fx-demo-shots="):
+				fx_demo_shots = a.get_slice("=", 1)
+			fx_demo = true
+			no_fog = true
+			team_size = 1
+			if player_hero_id == "":
+				player_hero_id = "archer"
+			if enemy_hero_id == "":
+				enemy_hero_id = "soldier"
 		elif a.begins_with("--hero="):
 			player_hero_id = a.get_slice("=", 1)
 		elif a.begins_with("--enemy="):
@@ -766,6 +813,7 @@ func _spawn_heroes() -> void:
 		var h := Game.create_hero(String(slot.hero_id))
 		h.team = int(slot.team)
 		h.lane = String(slot.lane)
+		h.jungler = bool(slot.get("jungler", false))
 		h.set_controller(int(slot.peer_id))
 		if bool(slot.bot):
 			h.display_name = Game.bot_hero_name(h.hero_id, h.team, my_team)
@@ -788,7 +836,7 @@ func _spawn_heroes() -> void:
 
 
 func _physics_process(_delta: float) -> void:
-	if not started or Net.is_client() or spell_test:
+	if not started or Net.is_client() or spell_test or fx_demo:
 		return
 	if Game.time >= next_wave:
 		next_wave += WAVE_INTERVAL
@@ -885,6 +933,13 @@ func _take_screenshot() -> void:
 # --- Test automatique ------------------------------------------------------
 
 func _autotest_step(delta: float) -> void:
+	for k in range(test_pings.size() - 1, -1, -1):
+		var tp := test_pings[k]
+		if Game.time >= tp.x:
+			test_pings.remove_at(k)
+			var at := Game.snap_to_nav(Vector3(tp.y, 0.0, tp.z))
+			print("[autotest t=%3ds] signal bleu en (%d, %d)" % [int(Game.time), int(at.x), int(at.z)])
+			BotController.give_order(Game.BLUE, at, null, player)
 	_report_timer -= delta
 	if _report_timer <= 0.0:
 		_report_timer = 30.0

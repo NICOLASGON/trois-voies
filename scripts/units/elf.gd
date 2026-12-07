@@ -101,13 +101,15 @@ func _cast_ability(id: String, dir: Vector3, dist: float, _point: Vector3) -> bo
 			var tw := create_tween()
 			tw.tween_property(self, "global_position", dest, 0.35).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 			Effects.hop(self, 1.6, 0.35)
-			Effects.ring(global_position, 1.4, TOY, 0.3)
+			SpellFx.stars(global_position + Vector3(0, 0.8, 0), 0.8, TOY, 0.4)
 			add_buff("ms", 0.3, 2.35)
 		"r":
 			anim("train", 0.5)
 			var p := Projectile.spawn_skillshot(self, global_position + dir * 0.8, dir, TRAIN_RANGE, 13.0, TRAIN_WIDTH, spell_value("r", "damage"), TOY)
 			p.look = TRAIN
 			p.scale_factor = 2.2
+			SpellFx.stars(global_position + Vector3(0, 1.0, 0) + dir, 1.2, TOY, 0.5)
+			SpellFx.steam(global_position + dir * 0.8, 0.8, Color(0.95, 0.95, 1.0), 0.3, false)
 			p.pierce = true
 			var stun := spell_value("r", "stun")
 			var heading := dir
@@ -118,6 +120,7 @@ func _cast_ability(id: String, dir: Vector3, dist: float, _point: Vector3) -> bo
 					side = -side
 				u.knockback(side + heading * 0.5, 2.0, 0.2)
 				u.apply_stun(stun)
+				SpellFx.stars(u.global_position + Vector3(0, u.height * 0.6, 0), 0.8, CANDY, 0.3)
 		_:
 			return false
 	return true
@@ -133,7 +136,7 @@ func _cane(from: Vector3, dir: Vector3, reach: float, dmg: float) -> Projectile:
 
 
 func _glue(center: Vector3, dmg: float, root: float) -> void:
-	Effects.explosion(center, GLUE_RADIUS, GLUE)
+	SpellFx.splash(center, GLUE_RADIUS, GLUE)
 	for u in Game.find_units(center, GLUE_RADIUS, ability_can_hit):
 		u.take_damage(dmg, self)
 		u.apply_root(root)

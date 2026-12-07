@@ -46,6 +46,7 @@ var _rounds := 0
 var _ended_t := -1.0
 var _joining := false
 var _game_chat_sent := false
+var _team_chat_sent := false
 var _vote_sent := false
 
 
@@ -117,6 +118,7 @@ func _process(delta: float) -> void:
 		_tried_early = false
 		_ended_t = -1.0
 		_game_chat_sent = false
+		_team_chat_sent = false
 		_vote_sent = false
 	_lobby_t += delta
 	match Net.phase:
@@ -212,6 +214,10 @@ func _in_game() -> void:
 	if chat != "" and not _game_chat_sent and Game.time > 4.0:
 		_game_chat_sent = true
 		Net.lobby.send_chat(chat + " (en partie)")
+	# Puis un message réservé à son équipe (l'adversaire ne doit pas le recevoir).
+	if chat != "" and not _team_chat_sent and Game.time > 5.5:
+		_team_chat_sent = true
+		Net.lobby.send_chat(chat + " (équipe)", true)
 	if surrender and not _vote_sent and Game.time > 6.0:
 		_vote_sent = true
 		print("[lobby-bot] vote d'abandon proposé")

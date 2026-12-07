@@ -53,7 +53,17 @@ func _unhandled_input(event: InputEvent) -> void:
 	if hero == null or Game.ended:
 		return
 	if event is InputEventMouseButton and event.pressed:
-		if event.button_index == MOUSE_BUTTON_LEFT:
+		if event.button_index == MOUSE_BUTTON_LEFT and (event.meta_pressed or event.alt_pressed):
+			# Cmd (ou Alt) + clic gauche : signal à l'équipe, à l'endroit visé.
+			# Sur une unité, un héros ou un bâtiment, le signal s'y accroche (attaquez / protégez).
+			var marked := pick_unit(event.position)
+			var g = Game.screen_to_ground(event.position)
+			if marked != null:
+				_send(HeroCommands.ping(marked.global_position, marked))
+			elif g != null:
+				_send(HeroCommands.ping(g))
+			get_viewport().set_input_as_handled()
+		elif event.button_index == MOUSE_BUTTON_LEFT:
 			_left_click(event.position)
 			get_viewport().set_input_as_handled()
 		elif event.button_index == MOUSE_BUTTON_RIGHT:
@@ -108,6 +118,7 @@ func _unhandled_input(event: InputEvent) -> void:
 func _start_aim(i: int) -> void:
 	aiming = i
 	var a := hero.abilities[i]
+	indicator.set_tint(hero.color)
 	indicator.show_for(a)
 
 

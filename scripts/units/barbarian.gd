@@ -91,13 +91,15 @@ func _cast_ability(id: String, dir: Vector3, dist: float, _point: Vector3) -> bo
 			if heroes_hit > 0:
 				var amount := max_hp * spell_value("q", "heal") * heroes_hit
 				heal(amount)
+				Effects.pillar(global_position, Color(0.5, 1.0, 0.55), 0.8, 0.4)
 				Effects.floating_text(global_position, "+%d" % int(amount), Color(0.4, 1.0, 0.4))
 		"w":
 			anim("shout", 0.6)
 			add_buff("as", spell_value("w", "as"), 5.0)
 			add_buff("ms", 0.15, 5.0)
 			attack_cooldown = 0.0
-			Effects.ring(global_position, 5.0, RAGE, 0.5)
+			SpellFx.shout(global_position, 5.0, RAGE)
+			SpellFx.spiral(self, RAGE, 1.6)
 			var slow := spell_value("w", "slow")
 			for u in Game.find_units(global_position, 5.0, ability_can_hit):
 				u.apply_slow(slow, 2.0)
@@ -115,6 +117,7 @@ func _cast_ability(id: String, dir: Vector3, dist: float, _point: Vector3) -> bo
 		"r":
 			spin_left = SPIN_TIME
 			_spin_tick = 0.0
+			SpellFx.whirlwind(self, RAGE, SPIN_RADIUS, SPIN_TIME)
 			add_buff("ms", spell_value("r", "ms"), SPIN_TIME)
 			anim_channel("spin")
 		_:
@@ -123,7 +126,7 @@ func _cast_ability(id: String, dir: Vector3, dist: float, _point: Vector3) -> bo
 
 
 func _land(dmg: float) -> void:
-	Effects.explosion(global_position, 3.0, RAGE)
+	SpellFx.ground_slam(global_position, 3.0, Color(0.55, 0.42, 0.3))
 	for u in Game.find_units(global_position, 3.0, ability_can_hit):
 		u.take_damage(dmg, self)
 		u.apply_slow(0.4, 1.5)
@@ -149,7 +152,6 @@ func _physics_process(delta: float) -> void:
 	_spin_tick -= delta
 	if _spin_tick <= 0.0:
 		_spin_tick = 0.5
-		Effects.ring(global_position, SPIN_RADIUS, RAGE, 0.3)
 		for u in Game.find_units(global_position, SPIN_RADIUS, ability_can_hit):
 			u.take_damage(r_damage(), self)
 	if spin_left <= 0.0 and model != null:

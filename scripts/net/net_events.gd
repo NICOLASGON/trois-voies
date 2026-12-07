@@ -83,6 +83,13 @@ static func _first_unit(args: Array) -> Unit:
 
 
 ## Effet envoyé au seul pair `peer` (retour réservé au joueur d'un héros).
+## Effet montré à une seule équipe (signal d'un joueur à ses coéquipiers).
+static func fx_team(fx_name: String, args: Array, team: int) -> void:
+	if not recording():
+		return
+	Net.world.push_event([Ev.FX, fx_name, encode_args(args), 0], team)
+
+
 static func fx_to_peer(peer: int, fx_name: String, args: Array) -> void:
 	if not recording():
 		return
@@ -202,5 +209,7 @@ static func replay_fx(fx_name: String, args: Array, gate := 0) -> void:
 		return
 	if fx_name.begins_with("tp."):
 		(TeleportFx as Script).callv(fx_name.substr(3), decoded)
+	elif fx_name.begins_with("sp."):
+		(SpellFx as Script).callv(fx_name.substr(3), decoded)
 	else:
 		(Effects as Script).callv(fx_name, decoded)

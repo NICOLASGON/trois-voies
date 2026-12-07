@@ -1,6 +1,7 @@
 class_name Minimap
 extends Control
-## Mini-carte : clic gauche pour déplacer la caméra, clic droit pour déplacer le héros.
+## Mini-carte : clic gauche pour déplacer la caméra, clic droit pour déplacer le héros,
+## Cmd (ou Alt) + clic gauche pour envoyer un signal à l'équipe.
 ## La jungle (forêt, crêtes, rochers, hautes terres) vient d'une image tirée de JungleLayout.
 
 var _jungle: ImageTexture
@@ -86,6 +87,25 @@ func _draw() -> void:
 	if poly.size() == 4:
 		poly.append(poly[0])
 		draw_polyline(poly, Color(UiStyle.CREAM, 0.85), 1.2, true)
+	# Signaux de l'équipe : ondes qui s'élargissent autour du point, trois fois de suite.
+	var now := Time.get_ticks_msec()
+	for p in Effects.pings:
+		var age := (now - int(p.at)) / 1000.0
+		if age > Effects.PING_TIME:
+			continue
+		var c: Color = p.color
+		# Signal accroché à une unité : il la suit tant qu'on la voit.
+		var marked: Variant = p.get("unit")
+		if marked != null and is_instance_valid(marked) and not (marked as Unit).dead and not (marked as Unit).fog_hidden:
+			p.pos = (marked as Unit).global_position
+		var at := to_map(p.pos)
+		var phase := fmod(age, 0.75) / 0.75
+		draw_arc(at, 3.0 + 13.0 * phase, 0.0, TAU, 24, Color(c.r, c.g, c.b, 1.0 - phase), 2.0, true)
+		if bool(p.get("attack", false)):
+			draw_line(at + Vector2(-6, -6), at + Vector2(6, 6), c, 2.5, true)
+			draw_line(at + Vector2(-6, 6), at + Vector2(6, -6), c, 2.5, true)
+		draw_circle(at, 3.2, Color(0, 0, 0, 0.6))
+		draw_circle(at, 2.4, c.lerp(Color(1, 1, 1), 0.3))
 	# Cadre : bande de fer entre deux filets d'or, cabochons aux coins et au milieu des côtés
 	var r := Rect2(Vector2.ZERO, size)
 	UiStyle.draw_edge_shade(self, r, 26.0, Color(0, 0, 0, 0.35))
@@ -103,7 +123,9 @@ func _draw() -> void:
 func _gui_input(event: InputEvent) -> void:
 	var rig := Game.camera.get_parent() as CameraRig if Game.camera != null else null
 	if event is InputEventMouseButton and event.pressed:
-		if event.button_index == MOUSE_BUTTON_LEFT and rig != null:
+		if event.button_index == MOUSE_BUTTON_LEFT and (event.meta_pressed or event.alt_pressed) and Game.local_hero != null:
+			Net.send_command(Game.local_hero, HeroCommands.ping(to_world(event.position)))
+		elif event.button_index == MOUSE_BUTTON_LEFT and rig != null:
 			rig.locked = false
 			rig.focus(to_world(event.position))
 		elif event.button_index == MOUSE_BUTTON_RIGHT and Game.local_hero != null:

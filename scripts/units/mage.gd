@@ -85,17 +85,20 @@ func _cast_ability(id: String, dir: Vector3, dist: float, _point: Vector3) -> bo
 		"q":
 			anim("cast", 0.45)
 			var p := Projectile.spawn_skillshot(self, origin + dir * 0.8, dir, 15.0, 30.0, 1.0, 0.0, FIRE)
-			p.look = "orb"
+			p.look = "fire"
 			p.scale_factor = 1.4
+			SpellFx.arcane(origin + dir * 0.8, 0.5, FIRE)
 			var dmg := q_damage()
 			p.on_end = func(at: Vector3) -> void:
-				Effects.explosion(at, 2.5, FIRE)
+				SpellFx.flames(at, 2.5, FIRE, 0.35)
+				SpellFx.arcane(at + Vector3(0, 0.8, 0), 1.6, FIRE)
 				for u in Game.find_units(at, 2.5, ability_can_hit):
 					u.take_damage(dmg, self)
 		"w":
 			anim("cast_area", 0.5)
 			var center := global_position + dir * minf(dist, 12.0)
 			Effects.telegraph(center, 3.0, FROST, 0.6)
+			SpellFx.arcane(origin, 0.7, FROST)
 			get_tree().create_timer(0.6, false).timeout.connect(_frost.bind(center, w_damage(), spell_value("w", "root")))
 		"e":
 			var dest := Game.snap_to_nav(global_position + dir * minf(maxf(dist, 2.0), spell_value("e", "range")))
@@ -108,23 +111,26 @@ func _cast_ability(id: String, dir: Vector3, dist: float, _point: Vector3) -> bo
 			anim("cast_big", 0.9)
 			var center := global_position + dir * minf(dist, 20.0)
 			Effects.telegraph(center, 5.0, FIRE, 1.2)
-			Effects.falling_orb(center, FIRE, 2.5, 1.2)
+			SpellFx.arcane(origin + Vector3(0, 0.8, 0), 1.2, FIRE)
+			SpellFx.meteor(center, 5.0, 1.2)
 			get_tree().create_timer(1.2, false).timeout.connect(_meteor.bind(center, r_damage(), spell_value("r", "stun")))
 		_:
 			return false
 	return true
 
 
+func _projectile_look() -> String:
+	return "orb"
+
+
 func _frost(center: Vector3, dmg: float, root: float) -> void:
-	Effects.ring(center, 3.0, FROST, 0.5)
-	Effects.burst(center + Vector3.UP * 0.5, FROST, 2.5)
+	SpellFx.ice_spikes(center, 3.0, FROST, maxf(root, 0.8))
 	for u in Game.find_units(center, 3.0, ability_can_hit):
 		u.take_damage(dmg, self)
 		u.apply_root(root)
 
 
 func _meteor(center: Vector3, dmg: float, stun: float) -> void:
-	Effects.explosion(center, 5.0, FIRE)
 	for u in Game.find_units(center, 5.0, ability_can_hit):
 		u.take_damage(dmg, self)
 		u.apply_stun(stun)

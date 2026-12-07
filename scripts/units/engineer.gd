@@ -92,6 +92,7 @@ func _cast_ability(id: String, dir: Vector3, dist: float, _point: Vector3) -> bo
 			if traps.size() >= MAX_TRAPS:
 				traps.pop_front().queue_free()
 			traps.append(Trap.spawn(self, pos, w_damage(), spell_value("w", "root")))
+			SpellFx.lightning(global_position + Vector3(0, 1.4, 0), pos + Vector3(0, 0.3, 0), SPARK)
 		"e":
 			anim("throw", 0.4)
 			var center := global_position + dir * minf(dist, 10.0)
@@ -126,12 +127,14 @@ func _place_turret(pos: Vector3, heavy: bool) -> Turret:
 	t.setup(self, heavy, spell_value(id, "turret_hp"), spell_value(id, "turret_ad"), spell_value("r", "lifetime") if heavy else 25.0)
 	t.position = pos
 	Game.entity_root.add_child(t)
-	Effects.ring(pos, 2.0 if heavy else 1.4, SPARK, 0.4)
+	SpellFx.lightning(global_position + Vector3(0, 1.4, 0), pos + Vector3(0, 1.0, 0), SPARK)
+	SpellFx.steam(pos, 0.8, Color(0.9, 0.9, 0.92), 0.25, false)
 	return t
 
 
 func _explode(center: Vector3, dmg: float, rad: float) -> void:
-	Effects.explosion(center, rad, SPARK)
+	SpellFx.flames(center, rad, Color(1.0, 0.6, 0.2), 0.3)
+	SpellFx.ground_slam(center, rad * 0.7, Color(0.45, 0.4, 0.35))
 	for u in Game.find_units(center, rad, ability_can_hit):
 		u.take_damage(dmg, self)
 		var away := u.global_position - center

@@ -210,11 +210,18 @@ func _process_combat(delta: float) -> void:
 		target = null
 
 
+## Apparence des projectiles d'attaque de base (voir Projectile.look).
+func _projectile_look() -> String:
+	return "bolt"
+
+
 func _attack(t: Unit) -> void:
 	attack_cooldown = 1.0 / get_attack_speed()
 	_attack_anim()
 	if ranged:
-		Projectile.spawn_homing(self, t, get_attack_damage(), projectile_speed, _projectile_color()).is_attack = true
+		var shot := Projectile.spawn_homing(self, t, get_attack_damage(), projectile_speed, _projectile_color())
+		shot.is_attack = true
+		shot.look = _projectile_look()
 	else:
 		attack_hit(t, get_attack_damage())
 
@@ -261,8 +268,9 @@ func _attack_anim() -> void:
 	tw.tween_property(body, "position", Vector3.ZERO, 0.12)
 
 
-func is_valid_target(u: Unit) -> bool:
-	return is_instance_valid(u) and not u.dead and u.targetable and not u.invulnerable and u.team != team
+## `u` sans type : une cible libérée entre-temps (piège, tente) ne doit pas faire planter l'appel.
+func is_valid_target(u) -> bool:
+	return is_instance_valid(u) and u is Unit and not u.dead and u.targetable and not u.invulnerable and u.team != team
 
 
 ## Vrai si l'équipe de cette unité voit `u` (brouillard, ligne de vue, hautes terres).

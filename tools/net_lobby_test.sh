@@ -106,6 +106,8 @@ scenario_salon() {
 	check "tous ont chargé la carte avant le départ" "$H" "tous les joueurs ont chargé la carte"
 	check "discussion reçue par les clients" "$B" "\[chat\] Hote : Bonjour à tous"
 	check "discussion en partie" "$A" "\[chat\] Hote : Bonjour à tous (en partie)"
+	check "message d'équipe reçu par la coéquipière (Chloé)" "$C" "\[chat équipe\] Hote : Bonjour à tous (équipe)"
+	if grep -q "Bonjour à tous (équipe)" "$A" "$B"; then echo "  ÉCHEC  message d'équipe reçu par l'équipe adverse"; FAILS=$((FAILS + 1)); else echo "  OK     message d'équipe caché à l'équipe adverse (Alice, Bruno)"; fi
 	check "vote d'abandon ouvert (équipe rouge)" "$B" "vote d'abandon proposé"
 	check "Rejouer : retour au salon chez les clients" "$A" "\[lobby\] retour au salon"
 	check_count "deux manches lancées" "$H" "partie lancée : 5 contre 5" 2

@@ -73,6 +73,7 @@ func _cast_ability(id: String, dir: Vector3, _dist: float, _point: Vector3) -> b
 		"q":
 			anim("smash", 0.45)
 			Effects.sweep(global_position, dir, SMASH_REACH - 0.2, SMASH_ANGLE, EARTH)
+			SpellFx.ground_slam(global_position + dir * 1.8, 1.3, EARTH)
 			var dmg := spell_value("q", "damage")
 			for u in _units_in_cone(dir, SMASH_REACH, SMASH_ANGLE):
 				u.take_damage(dmg, self)
@@ -90,19 +91,18 @@ func _cast_ability(id: String, dir: Vector3, _dist: float, _point: Vector3) -> b
 			p.on_hit = func(u: Unit) -> void:
 				u.take_damage(dmg, self)
 				u.apply_stun(stun)
-				Effects.burst(u.global_position + Vector3(0, u.height * 0.7, 0), EARTH, 1.3)
+				SpellFx.ground_slam(u.global_position, 0.9, EARTH)
 		"e":
 			anim("camp", 0.5)
 			var heal_amount := spell_value("e", "heal")
 			var burn := spell_value("e", "burn")
 			var zone := GroundZone.spawn(global_position, team, CAMP_RADIUS, CAMP_TIME, FIRE, func(z: GroundZone) -> void:
-				Effects.burst(z.global_position + Vector3(0, 0.7, 0), FIRE, 0.9)
 				for u in z.units_inside(func(v: Unit) -> bool: return v.kind == Kind.HERO and v.team == team and not v.dead):
 					u.heal(heal_amount)
 				for u in z.units_inside(ability_can_hit):
 					u.take_damage(burn, self))
 			zone.add_prop(CAMPFIRE, 1.6)
-			Effects.ring(global_position, CAMP_RADIUS, FIRE, 0.5)
+			SpellFx.flames(global_position, 0.7, FIRE, CAMP_TIME)
 		"r":
 			anim("quake", 0.6)
 			var center := global_position
@@ -114,7 +114,7 @@ func _cast_ability(id: String, dir: Vector3, _dist: float, _point: Vector3) -> b
 
 
 func _quake(center: Vector3, dmg: float, stun: float) -> void:
-	Effects.explosion(center, QUAKE_RADIUS, EARTH)
+	SpellFx.ground_slam(center, QUAKE_RADIUS, EARTH)
 	for u in Game.find_units(center, QUAKE_RADIUS, ability_can_hit):
 		u.take_damage(dmg, self)
 		u.apply_stun(stun)

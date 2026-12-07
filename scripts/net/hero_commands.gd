@@ -10,7 +10,7 @@ extends RefCounted
 
 ## Types, dans l'ordre de leur code sur le réseau.
 const TYPES: Array[String] = ["move", "attack", "attack_move", "stop", "cast", "learn", "buy", "sell",
-	"use_item", "recall", "chat", "pause_request", "surrender_vote", "buyback"]
+	"use_item", "recall", "chat", "pause_request", "surrender_vote", "buyback", "ping"]
 ## Champs de chaque type : nom et format ("v" : Vector3 en 3 flottants 32 bits, "u16", "u8",
 ## "s" : texte UTF-8, "b" : booléen).
 const FIELDS := {
@@ -28,7 +28,9 @@ const FIELDS := {
 	"pause_request": [],
 	"surrender_vote": [["yes", "b"]],
 	"buyback": [],
+	"ping": [["pos", "v"], ["unit_id", "u16"]],
 }
+const PING_INTERVAL_MS := 700 ## délai minimal entre deux signaux d'un même joueur
 const MSG_COLOR := Color(1, 0.8, 0.5)
 
 
@@ -81,6 +83,13 @@ static func buyback() -> Dictionary:
 
 # --- Exécution (hôte ou solo) ----------------------------------------------------
 
+## Signal envoyé à l'équipe : « regardez ici » (Cmd ou Alt + clic gauche au sol ou sur la mini-carte).
+## Sur une unité, un héros ou un bâtiment (`target`), le signal suit sa cible : « attaquez »
+## si elle est ennemie ou neutre, « protégez » si elle est alliée.
+static func ping(pos: Vector3, target: Unit = null) -> Dictionary:
+	return {"t": "ping", "pos": pos, "unit_id": target.net_id if target != null else 0}
+
+
 static func _result(ok: bool, msg := "", color := MSG_COLOR) -> Dictionary:
 	return {"ok": ok, "msg": msg, "color": color}
 
@@ -124,6 +133,28 @@ static func apply(hero: Hero, cmd: Dictionary) -> Dictionary:
 			var err := hero.try_buyback()
 			if err != "":
 				return _result(false, err)
+		"ping":
+			# Vu par l'équipe du joueur seulement ; cadence limitée contre le harcèlement.
+			var now := Time.get_ticks_msec()
+			if now - int(hero.get_meta(&"last_ping", -100000)) < PING_INTERVAL_MS:
+				return _result(false)
+			hero.set_meta(&"last_ping", now)
+			var shown := Game.local_hero != null and Game.local_team == hero.team
+			var marked := Game.unit_by_id(int(cmd.get("unit_id", 0)))
+			# Cible valable : vivante, et visible de l'équipe si elle n'est pas alliée (brouillard).
+			if marked != null and not marked.dead and (marked.team == hero.team or hero.can_see(marked)):
+				NetEvents.fx_team("ping_unit", [marked, hero.team, hero.display_name], hero.team)
+				if shown:
+					Effects.ping_unit(marked, hero.team, hero.display_name)
+				if hero.is_human():
+					BotController.give_order(hero.team, marked.global_position, marked, hero)
+			else:
+				var at := _clamp_to_map(cmd.pos)
+				if hero.is_human():
+					BotController.give_order(hero.team, at, null, hero)
+				NetEvents.fx_team("ping", [at, hero.color, hero.display_name], hero.team)
+				if shown:
+					Effects.ping(at, hero.color, hero.display_name)
 		_:
 			return _result(false)
 	return _result(true)
@@ -267,7 +298,7 @@ static func samples() -> Array[Dictionary]:
 		cast(0, Vector3(5.5, 0.0, 6.25)), cast(3, Vector3(-99.9, 0.0, 99.9)),
 		learn(0), learn(Hero.STAT_SLOT),
 		buy("boots"), buy("heart"), buy("épée « test » à 100 %"),
-		sell(0), sell(5), use_item(2, Vector3(1.0, 0.0, -1.0)), recall(), buyback(),
+		sell(0), sell(5), use_item(2, Vector3(1.0, 0.0, -1.0)), recall(), buyback(), ping(Vector3(-12.5, 0.0, 40.0)), {"t": "ping", "pos": Vector3(3.0, 0.0, 4.0), "unit_id": 65535},
 		{"t": "chat", "text": "Bonjour à tous, prêts ?"}, {"t": "pause_request"},
 		{"t": "surrender_vote", "yes": true}, {"t": "surrender_vote", "yes": false},
 	]

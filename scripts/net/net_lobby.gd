@@ -11,7 +11,7 @@ extends Node
 ## bots en renfort si `fill_bots`), l'envoie à tous et chacun recharge la scène (voir Net.begin_game).
 
 signal changed
-signal chat_received(sender: String, team: int, text: String)
+signal chat_received(sender: String, team: int, text: String, team_only: bool)
 signal vote_changed(state: Dictionary)
 
 ## Ordre des voies des places d'une équipe (comme main.gd en solo).
@@ -318,6 +318,8 @@ func build_setup() -> Dictionary:
 				used.append(id)
 				slots.append({"team": team, "lane": lanes[i - humans.size()] if i - humans.size() < lanes.size() else LANE_ORDER[i], "hero_id": id, "peer_id": 0,
 					"name": Game.bot_hero_name(id, team, Game.BLUE), "bot": true})
+	# Les joueurs gardent leur voie ; les bots se répartissent les rôles restants selon leur héros.
+	LaneDraft.assign(slots, true)
 	return {"team_size": size, "map_seed": randi() % 1000000 + 1, "slots": slots, "from_lobby": true}
 
 
@@ -375,34 +377,43 @@ func my_ping() -> int:
 # Discussion
 # =====================================================================================
 
-## Envoie un message à tous (salon ou partie).
-func send_chat(text: String) -> void:
+## Envoie un message (salon ou partie) : à tous, ou à sa seule équipe si `team_only`.
+func send_chat(text: String, team_only := false) -> void:
 	text = text.strip_edges().left(CHAT_MAX)
 	if text == "":
 		return
 	if Net.mode == Net.Mode.CLIENT:
-		_c_chat.rpc_id(1, text)
+		_c_chat.rpc_id(1, text, team_only)
 	elif Net.mode == Net.Mode.HOST:
-		_relay(1, text)
+		_relay(1, text, team_only)
 	else:
-		_receive_chat(Net.player_name, Game.local_team, text)
+		_receive_chat(Net.player_name, Game.local_team, text, team_only)
 
 
 @rpc("any_peer", "call_remote", "reliable", 2)
-func _c_chat(text: String) -> void:
+func _c_chat(text: String, team_only := false) -> void:
 	if Net.mode == Net.Mode.HOST:
-		_relay(multiplayer.get_remote_sender_id(), text)
+		_relay(multiplayer.get_remote_sender_id(), text, team_only)
 
 
-func _relay(peer: int, text: String) -> void:
+func _relay(peer: int, text: String, team_only := false) -> void:
 	text = text.strip_edges().left(CHAT_MAX)
 	var now := Time.get_ticks_msec() / 1000.0
 	if text == "" or now - float(_chat_times.get(peer, -10.0)) < CHAT_INTERVAL:
 		return
 	_chat_times[peer] = now
 	var sender := _sender_of(peer)
-	_s_chat.rpc(String(sender[0]), int(sender[1]), text)
-	_receive_chat(String(sender[0]), int(sender[1]), text)
+	var team := int(sender[1])
+	if team_only and team >= 0:
+		# Message d'équipe : l'hôte ne le remet qu'aux coéquipiers de l'auteur.
+		for other in multiplayer.get_peers():
+			if int(_sender_of(other)[1]) == team:
+				_s_chat.rpc_id(other, String(sender[0]), team, text, true)
+		if int(_sender_of(1)[1]) == team:
+			_receive_chat(String(sender[0]), team, text, true)
+		return
+	_s_chat.rpc(String(sender[0]), team, text, false)
+	_receive_chat(String(sender[0]), team, text, false)
 
 
 ## Nom et équipe d'un pair : héros en partie, sinon place au salon.
@@ -417,16 +428,30 @@ func _sender_of(peer: int) -> Array:
 
 
 @rpc("authority", "call_remote", "reliable", 2)
-func _s_chat(sender: String, team: int, text: String) -> void:
-	_receive_chat(sender, team, text)
+func _s_chat(sender: String, team: int, text: String, team_only := false) -> void:
+	_receive_chat(sender, team, text, team_only)
 
 
-func _receive_chat(sender: String, team: int, text: String) -> void:
-	chat_log.append([sender, team, text])
+func _receive_chat(sender: String, team: int, text: String, team_only := false) -> void:
+	chat_log.append([sender, team, text, team_only])
 	if chat_log.size() > 60:
 		chat_log.pop_front()
-	print("[chat] %s : %s" % [sender if sender != "" else "*", text])
-	chat_received.emit(sender, team, text)
+	print("[chat%s] %s : %s" % [" équipe" if team_only else "", sender if sender != "" else "*", text])
+	chat_received.emit(sender, team, text, team_only)
+
+
+## Message d'équipe d'un bot (réponse à un signal) : remis aux seuls joueurs de son équipe.
+## Appelé sur l'hôte (ou en solo), qui fait tourner l'IA.
+func bot_say(sender: String, team: int, text: String) -> void:
+	text = text.strip_edges().left(CHAT_MAX)
+	if text == "":
+		return
+	if Net.mode == Net.Mode.HOST:
+		for other in multiplayer.get_peers():
+			if int(_sender_of(other)[1]) == team:
+				_s_chat.rpc_id(other, sender, team, text, true)
+	if Game.local_team == team or DisplayServer.get_name() == "headless":
+		_receive_chat(sender, team, text, true)
 
 
 ## Message du salon (arrivée, départ), sans auteur.

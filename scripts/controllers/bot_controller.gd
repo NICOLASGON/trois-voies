@@ -52,6 +52,34 @@ var _threat_time := -100.0 ## dernier instant où un poursuivant était en vue
 var _juke := Vector3.INF ## point où rompre la ligne de vue
 var _juke_until := 0.0
 var _juke_check_at := 0.0
+var _juke_ready_at := 0.0 ## pas de nouvelle cachette avant cet instant (on ne zigzague pas de sentier en sentier)
+var _hide_until := 0.0 ## arrivé à couvert : on y reste, le temps de se faire oublier puis de se rappeler
+var _hidden_since := -1.0 ## depuis quand l'équipe adverse ne nous voit plus (-1 : elle nous voit)
+var _retreat_since := -1.0
+## Dernier signal d'un joueur humain à chaque équipe : {"id", "pos", "unit", "at", "by"} ou null.
+static var team_orders: Array = [null, null]
+static var _order_serial := 0
+const ORDER_TIME := 12.0 ## durée minimale pendant laquelle un signal reste un ordre
+const ORDER_MAX_TIME := 45.0 ## un bot parti de loin tient l'ordre jusqu'à son arrivée, dans cette limite
+const ORDER_NEAR := 25.0 ## en deçà, on répond toujours (si l'on est en état)
+## Temps de marche au-delà duquel le signal ne vaut plus le déplacement, selon ce qu'il désigne.
+const ORDER_TRAVEL := {"hero": 14.0, "ally": 22.0, "defend": 32.0, "push": 24.0, "creep": 10.0, "point": 24.0}
+## Nombre de bots qui se déplacent de loin pour un même signal (les plus proches d'abord).
+const ORDER_QUOTA := {"hero": 2, "ally": 2, "defend": 3, "push": 2, "creep": 1, "point": 2}
+static var _order_takers := {} ## identifiant de signal -> bots qui y répondent
+var _order_id := 0 ## dernier signal examiné
+var _order_obey := false
+var _order_until := 0.0 ## on suit l'ordre jusqu'à cet instant
+var _said_at := -100.0
+const BACKOFF_NEAR := 5.0 ## plus près d'un adversaire plus fort que soi : on se replie
+const BACKOFF_SAFE := 7.5 ## après quoi on ne revient pas à moins de cette distance (pas d'allers-retours)
+var _backoff_dest := Vector3.INF ## repli en cours : on s'y tient un moment au lieu de recalculer sans cesse
+var _backoff_until := 0.0
+var _chase_pos := Vector3.INF ## dernière position connue d'un adversaire qu'on poursuivait
+var _chase_until := 0.0
+
+## Branche retenue à la dernière décision (traces de test, voir BotTrace).
+var why := ""
 
 # Valeurs calculées une fois par décision
 var _front := Vector3.ZERO
@@ -96,65 +124,347 @@ func _decide() -> void:
 		if hero.can_shop() and hp_ratio > 0.95:
 			retreating = false
 		else:
+			why = "retraite"
 			_retreat()
 			return
 	if hero.recall_left > 0.0:
+		why = "rappel"
 		return
 	_juke = Vector3.INF
+	_hide_until = 0.0
+	_retreat_since = -1.0
 	_front = _lane_front()
 	_threatened = _lane_threatened()
 
+	# Signal d'un joueur de l'équipe : on en tient compte s'il est à notre portée.
+	if _follow_order(hp_ratio):
+		why = "ordre"
+		return
+
 	if mode == Mode.GANK and _gank_step(hp_ratio):
+		why = "embuscade"
+		return
+	# En forêt, entre deux camps : une embuscade à tendre passe avant le camp suivant.
+	if mode == Mode.JUNGLE and not _camp_engaged and _try_gank(hp_ratio):
+		why = "embuscade"
 		return
 
 	var enemy := _visible_enemy_hero(hero.bot_engage_range())
+	var danger: Hero = null ## héros ennemi plus fort que nous, dont on garde ses distances
 	if enemy != null:
 		var their_ratio := enemy.hp / enemy.max_hp
-		var covered := _enemy_tower_covering(enemy.global_position) != null
-		# Agressif : engage dès que l'échange n'est pas trop défavorable, plonge sur une cible affaiblie.
-		var favorable := hp_ratio >= their_ratio * 0.7 or their_ratio < 0.4
-		if favorable and (not covered or their_ratio < 0.25):
+		# Engage quand l'échange n'est pas défavorable (plus prudent avant le niveau 6), sans être
+		# en infériorité numérique.
+		var favorable := hp_ratio >= their_ratio * (0.7 if hero.level >= 6 else 0.9) or their_ratio < 0.4
+		# (_heroes_near ne nous compte pas : d'où le + 1 de notre côté.)
+		var outnumbered := _heroes_near(enemy.global_position, 9.0, enemy.team) > _heroes_near(hero.global_position, 10.0, hero.team) + 1
+		# Sous une tour ennemie (la cible ou nous-mêmes) : seulement pour achever, et en bonne santé.
+		var tower_risk := _enemy_tower_covering(enemy.global_position) != null or _enemy_tower_covering(hero.global_position) != null
+		var finish := their_ratio < 0.25 and hp_ratio > 0.45
+		# Sur la voie, on ne poursuit pas loin de sa vague : la laisse se compte depuis son front.
+		var in_reach := true
+		if mode == Mode.LANE:
+			var leash := 9.0 if hero.level >= 6 else 7.0
+			var goal: Vector3 = Game.NEXUS_POS[1 - hero.team]
+			var from_front := Vector2(enemy.global_position.x - _front.x, enemy.global_position.z - _front.z).length()
+			# Trop avancé par rapport à notre vague : on n'insiste pas, on revient vers elle.
+			var overextended := hero.global_position.distance_to(goal) < _front.distance_to(goal) - (leash + 3.0)
+			in_reach = not overextended and (from_front <= leash + hero.attack_range or hero.flat_distance(enemy) <= hero.attack_range + 3.0)
+		if favorable and not outnumbered and ((in_reach and not tower_risk) or (finish and (in_reach or not tower_risk))):
 			if mode == Mode.JUNGLE:
 				_leave_jungle(8.0)
+			# On retient où il va : s'il disparaît dans le brouillard, on ira voir, un court instant.
+			_chase_pos = enemy.global_position + enemy.velocity * 0.8
+			_chase_until = Game.time + 2.2
+			why = "combat"
 			_fight(enemy)
 			return
 		if not favorable:
 			# Surprise en forêt par plus fort que soi : on lâche le camp et on regagne la voie.
 			if mode == Mode.JUNGLE:
 				_leave_jungle(20.0)
-			if hero.flat_distance(enemy) < 5.0:
+			danger = enemy
+			if hero.flat_distance(enemy) < BACKOFF_NEAR:
+				why = "repli"
 				_back_off(enemy)
 				return
 
+	# Repli entamé : on le mène à son terme au lieu de repartir aussitôt vers l'adversaire.
+	if Game.time < _backoff_until and _backoff_dest != Vector3.INF and hero.flat_dist_to(_backoff_dest) > 1.0:
+		why = "repli"
+		hero.target = null
+		if not hero.moving or hero.move_goal.distance_to(_backoff_dest) > 1.0:
+			hero.move_to(_backoff_dest)
+		return
+
+	# Adversaire perdu de vue en plein combat : on pousse jusqu'à sa dernière position connue,
+	# sans dépasser notre vague ni entrer sous une tour, puis on renonce.
+	if enemy == null and Game.time < _chase_until and _chase_pos != Vector3.INF:
+		var lead := Vector2(_chase_pos.x - _front.x, _chase_pos.z - _front.z).length()
+		if hero.flat_dist_to(_chase_pos) > 1.5 and _enemy_tower_covering(_chase_pos) == null and (mode != Mode.LANE or lead <= 12.0):
+			hero.target = null
+			if not hero.moving or hero.move_goal.distance_to(_chase_pos) > 1.0:
+				hero.move_to(Game.snap_to_nav(_chase_pos))
+			why = "poursuite"
+			return
+		_chase_until = 0.0
+
 	if mode == Mode.JUNGLE and _jungle_step(hp_ratio):
+		why = "foret"
 		return
 
 	var structure := Game.closest_unit(hero.global_position, 12.0, func(u: Unit) -> bool:
 		return (u.kind == Unit.Kind.TOWER or u.kind == Unit.Kind.NEXUS) and u.team != hero.team and not u.invulnerable)
 	if structure != null and not (structure.kind == Unit.Kind.NEXUS or _allied_minions_near(structure.global_position, structure.attack_range + 1.0) >= 2):
 		structure = null
+	if structure != null and danger != null and _flat(_strike_spot(structure), danger.global_position) < BACKOFF_SAFE:
+		structure = null
 
 	# Occasions à saisir en dehors d'un siège : embuscade, monstre épique.
 	if structure == null and (_try_gank(hp_ratio) or _try_epic(hp_ratio)):
+		why = "occasion"
 		return
 
-	var minion := _pick_minion()
+	# Le coureur des bois préfère un camp à la vague de sa voie.
+	if hero.jungler and structure == null and _try_jungle(hp_ratio):
+		why = "foret"
+		return
+
+	var minion := _pick_minion(danger)
 	if minion != null:
 		hero.target = minion
+		why = "farm"
 		hero.bot_farm(minion)
 		return
 
 	if structure != null:
+		why = "siege"
 		hero.target = structure
 		return
 
 	# Voie calme : un tour en forêt.
 	if _try_jungle(hp_ratio):
+		why = "foret"
 		return
 
+	why = "front"
 	hero.target = null
-	if hero.flat_dist_to(_front) > 2.5 and (not hero.moving or hero.move_goal.distance_to(_front) > 2.0):
+	# Le front est à portée d'un adversaire plus fort : on attend à distance qu'il s'en aille.
+	if danger != null and _flat(_front, danger.global_position) < BACKOFF_SAFE:
+		why = "attente"
+		hero.stop_moving()
+		return
+	# Un peu en avant du front (il recule quand la tête de vague tombe au contact) : on tient sa place
+	# au lieu de reculer de quelques pas pour revenir aussitôt.
+	var ahead := _lane_s(hero.global_position) - _lane_s(_front)
+	if ahead > 0.0 and ahead < 4.0 and hero.flat_dist_to(_front) < 6.0:
+		if hero.moving and _lane_s(hero.move_goal) < _lane_s(hero.global_position):
+			hero.stop_moving()
+		return
+	# Marge large : le front bouge sans cesse au gré des sbires, on ne le suit pas pas à pas.
+	if hero.flat_dist_to(_front) > 3.5 and (not hero.moving or hero.move_goal.distance_to(_front) > 3.0):
 		hero.move_to(_front)
+
+
+# --- Signaux des joueurs ---------------------------------------------------
+
+## Un joueur humain signale un point ou une unité à son équipe (voir HeroCommands "ping").
+static func give_order(team: int, pos: Vector3, unit: Unit, by: Hero) -> void:
+	_order_serial += 1
+	team_orders[team] = {"id": _order_serial, "pos": pos, "unit": unit, "at": Game.time, "by": by}
+
+
+## Suit le signal en cours de son équipe, si c'est raisonnable. Renvoie true quand le bot s'en occupe.
+## Chaque bot décide une fois par signal, où qu'il soit sur la carte (voir _judge_order), et
+## l'annonce à l'équipe quand le signal est loin de lui. Une fois parti, il tient l'ordre le temps
+## d'arriver. Sur place :
+##  - héros ennemi : on l'attaque (pas en nette infériorité, pas sous sa tour sans pouvoir l'achever) ;
+##  - bâtiment ennemi : on va le frapper, s'il y a des sbires pour encaisser ou qu'on y va à plusieurs ;
+##  - sbire ou monstre : on le prend pour cible ;
+##  - allié : on le rejoint et on combat ce qui le menace ;
+##  - point au sol : on s'y regroupe.
+func _follow_order(hp_ratio: float) -> bool:
+	var order: Variant = team_orders[hero.team]
+	if order == null:
+		return false
+	var by: Hero = order.by
+	if not is_instance_valid(by) or by == hero:
+		return false
+	var unit: Unit = order.unit if is_instance_valid(order.unit) else null
+	if order.unit != null and (unit == null or unit.dead):
+		return false # la cible a disparu : l'ordre tombe
+	var pos: Vector3 = unit.global_position if unit != null else order.pos
+	var d := hero.flat_dist_to(pos)
+	if int(order.id) != _order_id:
+		_order_id = int(order.id)
+		if Game.time - float(order.at) > ORDER_TIME:
+			_order_obey = false # signal ancien découvert en revenant à la vie : trop tard
+		else:
+			_judge_order(order, unit, pos, d, hp_ratio)
+	if not _order_obey or Game.time > _order_until or hp_ratio < 0.35:
+		return false
+	# Pris à partie en chemin : le combat (ou la fuite) passe d'abord, l'ordre reste en mémoire.
+	if d > 12.0:
+		var foe_near := _visible_enemy_hero(6.0)
+		if foe_near != null and foe_near != unit:
+			return false
+	var foe := unit != null and unit.team != hero.team
+	var tower_here := _enemy_tower_covering(pos)
+	if unit is Hero and foe:
+		if not unit.visible_to[hero.team]:
+			# Perdu de vue : on va jusqu'à sa dernière position connue, puis on renonce.
+			if d > 4.0 and _enemy_tower_covering(order.pos) == null:
+				return _walk_to(order.pos)
+			return false
+		order.pos = unit.global_position
+		var their := unit.hp / unit.max_hp
+		if _heroes_near(pos, 9.0, unit.team) > _heroes_near(hero.global_position, 12.0, hero.team) + 2:
+			return false
+		if tower_here != null and not (their < 0.35 and hp_ratio > 0.5):
+			return false
+		_leave_forest_plans()
+		if d > hero.bot_engage_range():
+			return _walk_to(pos) # encore loin : on approche sans s'arrêter aux sbires du chemin
+		_fight(unit as Hero)
+		return true
+	if foe and (unit.kind == Unit.Kind.TOWER or unit.kind == Unit.Kind.NEXUS):
+		if unit.invulnerable:
+			return false
+		var escort := _allied_minions_near(pos, unit.attack_range + 2.0) >= 1 or _heroes_near(pos, 14.0, hero.team) >= 2
+		_leave_forest_plans()
+		if escort and d <= unit.attack_range + 6.0:
+			hero.target = unit
+		else:
+			# On s'approche jusqu'au bord de sa portée, le temps que la vague ou les alliés arrivent.
+			var stand := pos + (hero.global_position - pos).normalized() * (unit.attack_range + unit.radius + 3.0)
+			if hero.flat_dist_to(stand) > 2.0:
+				return _walk_to(stand)
+			hero.target = null
+		return true
+	if foe:
+		# Sbire ou monstre désigné : on s'en occupe, sauf sous une tour sans sbires à nous.
+		if tower_here != null and not _tower_busy(tower_here):
+			return false
+		_leave_forest_plans()
+		hero.target = unit
+		return true
+	# Allié à protéger, ou point de ralliement : on s'y rend, et on combat l'ennemi qui s'y trouve.
+	if tower_here != null and _allied_minions_near(pos, 8.0) < 2:
+		return false
+	_leave_forest_plans()
+	var enemy := _visible_enemy_hero(hero.bot_engage_range())
+	if enemy != null and Vector2(enemy.global_position.x - pos.x, enemy.global_position.z - pos.z).length() < 12.0 \
+			and hp_ratio >= enemy.hp / enemy.max_hp * 0.6 and _enemy_tower_covering(enemy.global_position) == null:
+		_fight(enemy)
+		return true
+	if d > 4.0:
+		return _walk_to(pos)
+	_order_until = 0.0 # arrivé : l'ordre est rempli, on reprend le cours normal (farm, combat) sur place
+	return false
+
+
+func _walk_to(p: Vector3) -> bool:
+	hero.target = null
+	var goal := Game.snap_to_nav(p)
+	if not hero.moving or hero.move_goal.distance_to(goal) > 2.0:
+		hero.move_to(goal)
+	return true
+
+
+## Ce que désigne un signal : héros ennemi, allié, défense de nos bâtiments, assaut d'un bâtiment
+## ennemi, sbire ou monstre, ou simple point.
+func _order_kind(unit: Unit, pos: Vector3) -> String:
+	if unit != null:
+		if unit.team == hero.team:
+			return "defend" if unit.kind == Unit.Kind.TOWER or unit.kind == Unit.Kind.NEXUS else "ally"
+		if unit is Hero:
+			return "hero"
+		if unit.kind == Unit.Kind.TOWER or unit.kind == Unit.Kind.NEXUS:
+			return "push"
+		return "creep"
+	# Point au sol près d'un de nos bâtiments, ennemis en vue : appel à la défense.
+	if _allied_tower_covering(pos) != null or Vector2(pos.x - Game.NEXUS_POS[hero.team].x, pos.z - Game.NEXUS_POS[hero.team].z).length() < 20.0:
+		for u in Game.find_units(pos, 16.0, func(u: Unit) -> bool:
+				return u.team == 1 - hero.team and u.visible_to[hero.team] and (u.kind == Unit.Kind.HERO or u.kind == Unit.Kind.MINION)):
+			return "defend"
+	return "point"
+
+
+## Décision prise une fois par signal : y aller ou non. Près du signal, on y va dès qu'on est en
+## état. De loin, on pèse le temps de marche (le signal vaut-il encore quelque chose à l'arrivée ?),
+## notre état, la voie qu'on laisserait sans défense, et le nombre d'alliés mieux placés : seuls
+## les plus proches se déplacent. Le bot annonce sa réponse à l'équipe.
+func _judge_order(order: Dictionary, unit: Unit, pos: Vector3, d: float, hp_ratio: float) -> void:
+	var kind := _order_kind(unit, pos)
+	var id := int(order.id)
+	var travel := 0.0
+	if d > ORDER_NEAR:
+		var walk := BotJungle.walk_distance(hero.global_position, pos)
+		travel = (walk if walk != INF else d * 1.3) / maxf(hero.get_move_speed(), 1.0)
+	var refuse := ""
+	if hero.dead:
+		refuse = "mort"
+	elif retreating or hp_ratio < (0.45 if d > ORDER_NEAR else 0.35):
+		refuse = "pv"
+	elif d > ORDER_NEAR:
+		if travel > float(ORDER_TRAVEL[kind]):
+			refuse = "loin"
+		elif _threatened and kind != "defend":
+			refuse = "voie"
+		elif mode == Mode.JUNGLE and _camp_engaged and kind in ["creep", "point"]:
+			refuse = "camp"
+		elif _farther_than_quota(id, pos, int(ORDER_QUOTA[kind])):
+			refuse = "autres"
+	_order_obey = refuse == ""
+	if _order_obey:
+		var takers: Array = _order_takers.get(id, [])
+		takers.append(self)
+		_order_takers[id] = takers
+		if _order_takers.size() > 16:
+			_order_takers.erase(_order_takers.keys().min())
+		_order_until = float(order.at) + clampf(maxf(ORDER_TIME, travel * 1.3 + 6.0), ORDER_TIME, ORDER_MAX_TIME)
+	# Réponse à l'équipe : seulement pour un signal lointain (de près, la réaction se voit).
+	if d <= ORDER_NEAR or refuse == "autres" or refuse == "mort":
+		return
+	var text := ""
+	match refuse:
+		"":
+			text = "J'arrive (%d s)." % ceili(travel) if travel >= 4.0 else "J'y vais."
+		"loin":
+			text = "Trop loin pour moi (%d s de marche)." % ceili(travel)
+		"pv":
+			text = "Je n'ai plus de vie, je rentre."
+		"voie":
+			text = "Ma voie est attaquée, je reste."
+		"camp":
+			text = "Je finis mon camp."
+	_say(text)
+
+
+## D'autres bots de l'équipe, en état et plus près du signal, suffisent-ils déjà ?
+func _farther_than_quota(id: int, pos: Vector3, quota: int) -> bool:
+	var taken: Array = _order_takers.get(id, [])
+	if taken.size() >= quota:
+		return true
+	var closer := 0
+	var mine := hero.flat_dist_to(pos)
+	for b in bots:
+		if b == self or b.hero == null or b.hero.team != hero.team or b.hero.dead or b.retreating or taken.has(b):
+			continue
+		if b.hero.hp < b.hero.max_hp * 0.45 or b.hero.is_human():
+			continue
+		if b.hero.flat_dist_to(pos) < mine:
+			closer += 1
+	return taken.size() + closer >= quota
+
+
+## Message d'équipe du bot (pas plus d'un toutes les quelques secondes).
+func _say(text: String) -> void:
+	if text == "" or Game.time - _said_at < 4.0:
+		return
+	_said_at = Game.time
+	if Net.lobby != null:
+		Net.lobby.bot_say(hero.display_name, hero.team, text)
 
 
 # --- Comportements ---------------------------------------------------------
@@ -166,11 +476,54 @@ func _fight(enemy: Hero) -> void:
 	hero.bot_fight(enemy, d, aim)
 
 
+## Repli devant plus fort que soi : on se replie vers un abri (notre tour la plus proche, sinon
+## l'église) et on s'y tient une bonne seconde, au lieu de calquer chaque écart du poursuivant.
 func _back_off(enemy: Hero) -> void:
 	hero.target = null
+	_chase_until = 0.0
+	if Game.time < _backoff_until and _backoff_dest != Vector3.INF and hero.flat_dist_to(_backoff_dest) > 1.0:
+		if not hero.moving or hero.move_goal.distance_to(_backoff_dest) > 1.0:
+			hero.move_to(_backoff_dest)
+		return
+	var shelter := _shelter()
+	var path := BotJungle.nav_path(hero.global_position, shelter)
+	var dest := shelter
+	# Un point à une dizaine de mètres sur le chemin de l'abri.
+	var left := 10.0
+	for i in range(1, path.size()):
+		var seg := path[i - 1].distance_to(path[i])
+		if seg >= left:
+			dest = path[i - 1].lerp(path[i], left / maxf(seg, 0.01))
+			break
+		left -= seg
+		dest = path[i]
+	# Si ce chemin passe par le poursuivant, on s'écarte d'abord de lui.
 	var away := hero.global_position - enemy.global_position
 	away.y = 0.0
-	hero.move_to(Game.snap_to_nav(hero.global_position + away.normalized() * 6.0))
+	var go := dest - hero.global_position
+	go.y = 0.0
+	if away.length() > 0.1 and go.length() > 0.1 and away.normalized().dot(go.normalized()) < -0.35:
+		dest = Game.snap_to_nav(hero.global_position + away.normalized() * 7.0)
+	_backoff_dest = dest
+	_backoff_until = Game.time + randf_range(1.0, 1.6)
+	hero.move_to(dest)
+
+
+## Abri le plus proche : une de nos tours encore debout, sinon le parvis de notre église.
+func _shelter() -> Vector3:
+	var best: Tower = null
+	for t in Game.towers:
+		if t.dead or t.team != hero.team:
+			continue
+		if best == null or hero.flat_distance(t) < hero.flat_distance(best):
+			best = t
+	return best.global_position if best != null else Game.church_front(hero.team)
+
+
+## Dans l'enceinte de la base adverse ? (on n'y cherche pas de cachette : on sort par les portes)
+func _in_enemy_base(p: Vector3) -> bool:
+	var c := MapBuilder.base_center(1 - hero.team)
+	return absf(p.x - c.x) < 32.0 and absf(p.z - c.z) < 32.0
 
 
 ## Retraite vers l'église. Tant qu'un poursuivant est en vue, on cherche à rompre sa ligne de
@@ -178,29 +531,62 @@ func _back_off(enemy: Hero) -> void:
 ## qu'une fois le poursuivant semé depuis quelques secondes.
 func _retreat() -> void:
 	hero.target = null
+	if _retreat_since < 0.0:
+		_retreat_since = Game.time
 	var home := Game.church_front(hero.team)
-	var threat := _visible_enemy_hero(12.0)
+	var threat := _visible_enemy_hero(14.0)
 	if threat != null:
 		_threat_time = Game.time
 	var calm := Game.time - _threat_time > 2.5
-	if calm and hero.flat_dist_to(home) > Game.FOUNTAIN_RADIUS + 10.0 and _no_enemies_near(10.0):
-		if hero.recall_left <= 0.0:
-			hero.start_recall()
-		return
+	# L'équipe adverse nous voit-elle encore ? On ne se rappelle bien qu'à l'abri des regards.
+	if hero.visible_to[1 - hero.team]:
+		_hidden_since = -1.0
+	elif _hidden_since < 0.0:
+		_hidden_since = Game.time
+	var hidden := _hidden_since >= 0.0 and Game.time - _hidden_since > 1.0
+	# Rappel en cours : on l'abandonne si un poursuivant arrive alors qu'il reste du temps à tenir.
 	if hero.recall_left > 0.0:
+		if threat != null and hero.flat_distance(threat) < 10.0 and hero.recall_left > 1.2:
+			hero.cancel_recall()
+			_hide_until = 0.0
+		else:
+			return
+	# Où se rappeler : caché de l'adversaire, ou sous la garde d'une de nos tours, ou assez loin
+	# de tout ennemi ; à défaut, après une longue retraite sans poursuivant.
+	var guarded := _allied_tower_covering(hero.global_position) != null
+	var safe := hidden or guarded or _no_enemies_near(24.0) or Game.time - maxf(_threat_time, _retreat_since) > 9.0
+	if calm and safe and hero.flat_dist_to(home) > Game.FOUNTAIN_RADIUS + 10.0 and _no_enemies_near(10.0):
+		hero.stop_moving()
+		hero.start_recall()
 		return
 	var dest := home
-	if threat != null and Game.time >= _juke_check_at:
+	# Cachette : seulement avec un poursuivant proche, et pas deux fois de suite.
+	if threat != null and hero.flat_distance(threat) < 10.0 and Game.time >= _juke_check_at and Game.time >= _juke_ready_at \
+			and _juke == Vector3.INF and not _in_enemy_base(hero.global_position):
 		_juke_check_at = Game.time + 1.2
 		var spot := BotJungle.juke_point(hero, threat.global_position, home)
+		# Jamais une cachette dans la base adverse, ni une qui nous éloigne de chez nous.
+		if spot != Vector3.INF and (_in_enemy_base(spot) or spot.distance_to(home) > hero.global_position.distance_to(home) + 3.0):
+			spot = Vector3.INF
 		if spot != Vector3.INF:
 			_juke = spot
 			_juke_until = Game.time + 5.0
 	if _juke != Vector3.INF:
-		if Game.time > _juke_until or hero.flat_dist_to(_juke) < 1.5 or calm:
+		if hero.flat_dist_to(_juke) < 1.5:
+			# À couvert : on y reste quelques secondes au lieu de ressortir aussitôt.
 			_juke = Vector3.INF
+			_juke_ready_at = Game.time + 10.0
+			_hide_until = Game.time + 5.0
+		elif Game.time > _juke_until:
+			_juke = Vector3.INF
+			_juke_ready_at = Game.time + 6.0
 		else:
 			dest = _juke
+	if Game.time < _hide_until:
+		if threat == null and not hero.visible_to[1 - hero.team]:
+			hero.stop_moving()
+			return
+		_hide_until = 0.0 # découvert : on reprend la fuite
 	if threat != null and hero.flat_distance(threat) < 9.0:
 		hero.bot_escape(threat, dest)
 	if not hero.moving or hero.move_goal.distance_to(dest) > 1.0:
@@ -237,7 +623,10 @@ func _shop() -> void:
 
 ## Voie calme : choisit un camp à sa portée (côté allié de préférence) et y part.
 func _try_jungle(hp_ratio: float) -> bool:
-	if Game.time < _jungle_ready_at or hero.level < 2 or hp_ratio < 0.6 or _threatened or _lane_work():
+	# Le coureur des bois de l'équipe part en forêt dès le début et n'attend pas que sa voie soit calme.
+	if Game.time < _jungle_ready_at or hp_ratio < 0.6 or _threatened:
+		return false
+	if not hero.jungler and (hero.level < 2 or _lane_work()):
 		return false
 	var best: JungleCamp = null
 	var best_score := INF
@@ -412,11 +801,15 @@ func _try_gank(hp_ratio: float) -> bool:
 	if Game.time < _gank_check_at:
 		return false
 	_gank_check_at = Game.time + randf_range(3.0, 5.0)
-	if mode != Mode.LANE or Game.time < _gank_ready_at or hero.level < 3 or hp_ratio < 0.7 or hero.mana < hero.max_mana * 0.4 or _threatened:
+	# Depuis la voie, ou depuis la forêt tant que le combat contre un camp n'a pas commencé.
+	if mode == Mode.GANK or (mode == Mode.JUNGLE and _camp_engaged):
+		return false
+	if Game.time < _gank_ready_at or hero.level < (2 if hero.jungler else 3) or hp_ratio < 0.7 or hero.mana < hero.max_mana * 0.4 or _threatened:
 		return false
 	var best: Hero = null
 	var best_score := INF
 	var best_allies := 0
+	var best_pushed := 0.0
 	for h in Game.heroes:
 		if h.team == hero.team or h.dead or not h.visible_to[hero.team]:
 			continue
@@ -431,24 +824,35 @@ func _try_gank(hp_ratio: float) -> bool:
 		var allies := _heroes_near(p, 16.0, hero.team)
 		if _heroes_near(p, 12.0, 1 - hero.team) - 1 > allies:
 			continue
-		if allies == 0 and (their > 0.9 or hp_ratio < their):
+		# Cible trop avancée : elle a poussé sa voie jusque de notre côté de la carte, loin de ses
+		# tours. C'est le piège à tendre en priorité.
+		var pushed := maxf(BotJungle.own_side(hero.team, p), 0.0)
+		if allies == 0 and pushed < 10.0 and (their > 0.9 or hp_ratio < their):
 			continue
-		var score := their * 40.0 + d * 0.4 - allies * 25.0
+		var score := their * 40.0 + d * 0.4 - allies * 25.0 - minf(pushed, 40.0) * 1.2
 		if score < best_score:
 			best_score = score
 			best = h
 			best_allies = allies
+			best_pushed = pushed
 	if best == null:
 		return false
 	# Occasion nette (un allié est déjà au contact, ou nous sommes en chemin vers notre voie) :
 	# on la saisit presque toujours ; sinon, seulement de temps en temps.
 	var keen := best_allies > 0 or hero.flat_dist_to(_front) > 20.0
-	if randf() > (0.6 if keen else 0.25):
+	var chance := 0.6 if keen else 0.25
+	if hero.jungler:
+		chance = maxf(chance, 0.7) # le coureur des bois est là pour ça
+	if best_pushed > 10.0:
+		chance = maxf(chance, 0.85)
+	if randf() > chance:
 		return false
 	var route := BotJungle.plan_ambush(hero, best.global_position, 100.0)
 	if route.is_empty():
 		_gank_check_at += 4.0
 		return false
+	if mode == Mode.JUNGLE:
+		_leave_jungle(0.0)
 	mode = Mode.GANK
 	_prey = best
 	_prey_pos = best.global_position
@@ -463,7 +867,7 @@ func _leave_gank(_reason: String) -> void:
 	mode = Mode.LANE
 	_prey = null
 	_route.clear()
-	_gank_ready_at = Game.time + randf_range(60.0, 100.0)
+	_gank_ready_at = Game.time + (randf_range(30.0, 45.0) if hero.jungler else randf_range(45.0, 70.0))
 
 
 ## Approche de l'embuscade, puis attaque. Renvoie false quand l'embuscade est levée.
@@ -524,7 +928,7 @@ func _gank_step(hp_ratio: float) -> bool:
 		mode = Mode.LANE
 		_prey = null
 		_route.clear()
-		_gank_ready_at = Game.time + randf_range(60.0, 100.0)
+		_gank_ready_at = Game.time + (randf_range(30.0, 45.0) if hero.jungler else randf_range(45.0, 70.0))
 		_fight(prey)
 		return true
 	if arrived:
@@ -580,20 +984,39 @@ func _enemy_tower_covering(p: Vector3) -> Tower:
 	return null
 
 
+## Une de nos tours couvre-t-elle `p` ?
+func _allied_tower_covering(p: Vector3) -> Tower:
+	for t in Game.towers:
+		if t.dead or t.team != hero.team:
+			continue
+		if Vector2(t.global_position.x - p.x, t.global_position.z - p.z).length() <= t.attack_range + t.radius:
+			return t
+	return null
+
+
 ## La tour vise-t-elle un sbire (et pas nous) ? On peut alors s'approcher.
 func _tower_busy(t: Tower) -> bool:
 	return is_instance_valid(t.target) and t.target != hero and t.target.kind == Unit.Kind.MINION
 
 
-func _pick_minion() -> Unit:
+## Sbire à frapper ; `danger` : héros ennemi plus fort que nous, dont on ne s'approche pas.
+func _pick_minion(danger: Hero = null) -> Unit:
 	var best: Unit = null
 	var best_score := INF
-	for u in Game.find_units(hero.global_position, 10.0, func(u: Unit) -> bool:
+	# Nouvelle cible à 10 m ; la cible en cours reste valable jusqu'à 13 m (sans quoi un sbire au bord
+	# du cercle fait alterner farm et retour au front à chaque décision).
+	for u in Game.find_units(hero.global_position, 13.0, func(u: Unit) -> bool:
 			return u.kind == Unit.Kind.MINION and u.team != hero.team and u.visible_to[hero.team]):
+		if u != hero.target and hero.flat_distance(u) > 10.0 + u.radius:
+			continue
 		var tower := _enemy_tower_covering(u.global_position)
 		if tower != null and not _tower_busy(tower):
 			continue
+		if danger != null and _flat(_strike_spot(u), danger.global_position) < BACKOFF_SAFE:
+			continue
 		var score := u.hp + hero.flat_distance(u) * 10.0
+		if u == hero.target:
+			score -= 150.0 # on garde sa cible : pas de va-et-vient entre deux sbires de valeur proche
 		if u.hp <= hero.get_attack_damage() * 1.05:
 			score -= 1000.0 # coup de grâce : l'or va à celui qui achève
 		if score < best_score:
@@ -603,7 +1026,7 @@ func _pick_minion() -> Unit:
 	if best_score > -500.0:
 		for u in Game.find_units(hero.global_position, hero.attack_range + 3.0, func(u: Unit) -> bool:
 				return u.kind == Unit.Kind.MINION and u.team == hero.team and hero.can_deny(u)):
-			if u.hp <= hero.get_attack_damage() * 1.05:
+			if u.hp <= hero.get_attack_damage() * 1.05 and (danger == null or _flat(_strike_spot(u), danger.global_position) >= BACKOFF_SAFE):
 				return u
 	return best
 
@@ -623,6 +1046,20 @@ func _consider_buyback() -> void:
 			break
 	if base_threat or hero.gold >= cost + 1200.0:
 		hero.try_buyback()
+
+
+## Où l'on se tiendra pour frapper `u` : sur place si on l'atteint déjà, sinon au bord de notre portée.
+func _strike_spot(u: Unit) -> Vector3:
+	var reach := hero.attack_range + hero.radius + u.radius
+	var off := hero.global_position - u.global_position
+	off.y = 0.0
+	if off.length() <= reach:
+		return hero.global_position
+	return u.global_position + off.normalized() * reach
+
+
+static func _flat(a: Vector3, b: Vector3) -> float:
+	return Vector2(a.x - b.x, a.z - b.z).length()
 
 
 func _allied_minions_near(p: Vector3, radius: float) -> int:
@@ -658,8 +1095,19 @@ func _lane_threatened() -> bool:
 	return minions >= 2
 
 
-## Position juste derrière le sbire allié le plus avancé de la voie, sinon près de notre tour la plus avancée.
+## Position juste derrière le sbire allié le plus avancé de la voie, sinon près de notre tour la plus
+## avancée. Jamais en retrait de cette tour : quand une vague sort de la base, on l'attend à la tour
+## au lieu de rebrousser chemin à sa rencontre.
 func _lane_front() -> Vector3:
+	var tower_front := Vector3.INF
+	var front_tower: Tower = null
+	for t in Game.towers:
+		if t.team == hero.team and t.lane == hero.lane and not t.dead and (front_tower == null or t.tier < front_tower.tier):
+			front_tower = t
+	if front_tower != null:
+		var to_enemy: Vector3 = Game.NEXUS_POS[1 - hero.team] - front_tower.global_position
+		to_enemy.y = 0.0
+		tower_front = front_tower.global_position + to_enemy.normalized() * 3.0
 	var best: Minion = null
 	var best_prog := -1.0
 	for u in Game.units:
@@ -673,15 +1121,42 @@ func _lane_front() -> Vector3:
 			best_prog = prog
 			best = m
 	if best != null:
-		var back := best.path[maxi(best.waypoint - 1, 0)] - best.global_position
+		# Centre de la tête de vague (les sbires à quelques pas du premier) : quand le premier tombe ou
+		# piétine au contact, le front bouge peu, et le héros ne fait pas demi-tour pour si peu.
+		var head := Vector3.ZERO
+		var n := 0
+		for u in Game.find_units(best.global_position, 6.0, func(u: Unit) -> bool:
+				return u is Minion and u.team == hero.team and (u as Minion).lane == hero.lane):
+			head += u.global_position
+			n += 1
+		head = head / n if n > 0 else best.global_position
+		var back := best.path[maxi(best.waypoint - 1, 0)] - head
 		back.y = 0.0
-		return best.global_position + back.normalized() * 3.0 if back.length() > 0.1 else best.global_position
-	var front_tower: Tower = null
-	for t in Game.towers:
-		if t.team == hero.team and t.lane == hero.lane and not t.dead and (front_tower == null or t.tier < front_tower.tier):
-			front_tower = t
-	if front_tower != null:
-		var to_enemy: Vector3 = Game.NEXUS_POS[1 - hero.team] - front_tower.global_position
-		to_enemy.y = 0.0
-		return front_tower.global_position + to_enemy.normalized() * 3.0
+		var wave_front := head + back.normalized() * 3.0 if back.length() > 0.1 else head
+		if tower_front == Vector3.INF or _lane_s(wave_front) >= _lane_s(tower_front):
+			return wave_front
+		return tower_front
+	if tower_front != Vector3.INF:
+		return tower_front
 	return Game.NEXUS_POS[hero.team]
+
+
+## Abscisse curviligne de `p` le long de notre voie (mètres depuis notre base) : pour comparer
+## deux points d'une voie coudée.
+func _lane_s(p: Vector3) -> float:
+	var path := Game.lane_path(hero.lane, hero.team)
+	var best_d := INF
+	var best_s := 0.0
+	var acc := 0.0
+	var q := Vector2(p.x, p.z)
+	for i in range(path.size() - 1):
+		var a := Vector2(path[i].x, path[i].z)
+		var b := Vector2(path[i + 1].x, path[i + 1].z)
+		var ab := b - a
+		var t := clampf((q - a).dot(ab) / maxf(ab.length_squared(), 0.0001), 0.0, 1.0)
+		var d := q.distance_to(a + ab * t)
+		if d < best_d:
+			best_d = d
+			best_s = acc + ab.length() * t
+		acc += ab.length()
+	return best_s

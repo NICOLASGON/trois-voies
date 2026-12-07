@@ -69,6 +69,54 @@ func _ready() -> void:
 
 
 func _build_mesh() -> void:
+	if look == "arrow":
+		# Vraie flèche (la pointe du modèle est vers -Y : couchée vers l'avant).
+		_mesh = Node3D.new()
+		var shaft := SpellFx.ARROW.instantiate() as Node3D
+		shaft.rotation.x = -PI * 0.5
+		shaft.scale = Vector3.ONE * 1.5 * scale_factor
+		_mesh.add_child(shaft)
+		add_child(_mesh)
+		if scale_factor >= 3.0:
+			# Trait géant (Tir du traqueur) : la flèche flamboie et traîne un sillage de lumière.
+			var length := 0.75 * 1.5 * scale_factor
+			var streak := MeshInstance3D.new()
+			streak.mesh = Unit.cyl_mesh(0.02, 0.32, length * 2.2, 8)
+			streak.material_override = Effects._glow(color, 0.55, 2.4)
+			streak.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			streak.rotation.x = -PI * 0.5
+			streak.position.z = -length * 1.1
+			_mesh.add_child(streak)
+			var head := MeshInstance3D.new()
+			head.mesh = Unit.sphere_mesh(0.4)
+			head.material_override = Effects._glow(TeleportFx.glow_color(color, 0.6), 0.6, 2.6)
+			head.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			head.position.z = length * 0.45
+			_mesh.add_child(head)
+			var light := TeleportFx.light(color, 6.0, 3.0)
+			light.position = Vector3.ZERO
+			add_child(light)
+		if skillshot:
+			_orient(direction)
+		_add_trail()
+		return
+	if look == "fire":
+		# Boule de feu : cœur incandescent enveloppé de flammes qui s'étirent derrière elle.
+		var ball := MeshInstance3D.new()
+		ball.mesh = Unit.sphere_mesh(0.3 * scale_factor)
+		ball.material_override = Unit.make_mat(Color(1.0, 0.8, 0.4), 5.0)
+		ball.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_mesh = ball
+		add_child(_mesh)
+		var fire := SpellFx._fire(self, 0.15 * scale_factor, color, 46, 0.6, 0.75 * scale_factor)
+		fire.local_coords = false
+		fire.position = Vector3.ZERO
+		fire.lifetime = 0.45
+		fire.emitting = true
+		var light := TeleportFx.light(color, 5.0, 2.5)
+		light.position = Vector3.ZERO
+		add_child(light)
+		return
 	# `look` peut aussi être le chemin d'un modèle (sucre d'orge, train jouet…).
 	if look.begins_with("res://"):
 		_mesh = Node3D.new()
@@ -81,6 +129,7 @@ func _build_mesh() -> void:
 		for name in SPINNING:
 			if look.ends_with(name):
 				spin = 2.5
+		_add_trail()
 		return
 	var mi := MeshInstance3D.new()
 	match look:
@@ -94,8 +143,24 @@ func _build_mesh() -> void:
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_mesh = mi
 	add_child(_mesh)
+	_add_trail()
 	if skillshot:
 		_orient(direction)
+
+
+## Traînée lumineuse derrière le projectile, et halo autour des orbes.
+func _add_trail() -> void:
+	var size := (0.24 if skillshot else 0.15) * clampf(scale_factor, 0.8, 1.6)
+	var trail := TeleportFx.particles(14 if skillshot else 7, 0.35, TeleportFx.glow_color(color, 0.35), size)
+	trail.local_coords = false
+	add_child(trail)
+	if look == "orb":
+		var halo := MeshInstance3D.new()
+		halo.mesh = Unit.sphere_mesh(0.35 * scale_factor)
+		halo.material_override = Effects._glow(color, 0.35)
+		halo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		halo.scale = Vector3.ONE * 1.8
+		add_child(halo)
 
 
 func _orient(dir: Vector3) -> void:

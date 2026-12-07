@@ -99,7 +99,7 @@ func _cast_ability(id: String, dir: Vector3, dist: float, _point: Vector3) -> bo
 		"e":
 			var land := Game.snap_to_nav(global_position + dir * clampf(dist, 2.0, spell_value("e", "range")))
 			anim("jets", 0.45)
-			Effects.ring(global_position, 1.6, THRUST, 0.35)
+			SpellFx.thrust(global_position + Vector3(0, 0.8, 0), Vector3.DOWN, THRUST, 0.4)
 			busy_time = 0.4
 			stop_moving()
 			var tw := create_tween()
@@ -109,7 +109,6 @@ func _cast_ability(id: String, dir: Vector3, dist: float, _point: Vector3) -> bo
 			anim_channel("barrage")
 			barrage_left = BARRAGE_TIME
 			_barrage_tick = 0.0
-			Effects.ring(global_position, BARRAGE_RANGE, TRACER, 0.5)
 		_:
 			return false
 	return true
@@ -117,14 +116,19 @@ func _cast_ability(id: String, dir: Vector3, dist: float, _point: Vector3) -> bo
 
 ## Tir de minigun en ligne : s'arrête sur la première cible touchée.
 func _fire(dir: Vector3, dmg: float, reach: float) -> void:
-	var origin := global_position + Vector3(0, 1.2, 0) + dir * 0.8
-	var p := Projectile.spawn_skillshot(self, origin, dir, reach, 40.0, 0.8, 0.0, TRACER)
+	# Le tir part de la bouche du minigun (bras droit tendu), et converge vers la ligne de visée.
+	var origin := global_position + Vector3(0, 1.25, 0) + dir * 1.25 + dir.cross(Vector3.UP) * 0.42
+	var aim := global_position + Vector3(0, 1.25, 0) + dir * reach
+	dir = (aim - origin).normalized()
+	SpellFx.muzzle(origin, dir, TRACER)
+	var p := Projectile.spawn_skillshot(self, origin, dir, reach - 1.2, 40.0, 0.8, 0.0, TRACER)
 	p.on_hit = func(u: Unit) -> void:
 		u.take_damage(dmg, self)
 
 
 func _missiles(center: Vector3, dmg: float) -> void:
-	Effects.explosion(center, MISSILE_RADIUS, ROCKET)
+	SpellFx.flames(center, MISSILE_RADIUS, ROCKET, 0.4)
+	SpellFx.ground_slam(center, MISSILE_RADIUS * 0.6, Color(0.4, 0.36, 0.32))
 	for u in Game.find_units(center, MISSILE_RADIUS, ability_can_hit):
 		u.take_damage(dmg, self)
 		u.apply_slow(0.3, 1.5)
@@ -205,5 +209,5 @@ func _build_visual() -> void:
 		"barrage": "1H_Ranged_Shooting",
 		"channel": "Spellcasting",
 	})
-	# Le canon du modèle est orienté vers l'arrière de la main : retourné pour viser devant.
-	model.attach_prop("handslot_r", MINIGUN, Transform3D(Basis(Vector3.BACK, PI), Vector3.ZERO))
+	# Les fûts du modèle sont en travers de la main : un quart de tour les aligne sur le bras tendu.
+	model.attach_prop("handslot_r", MINIGUN, Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3.ZERO))

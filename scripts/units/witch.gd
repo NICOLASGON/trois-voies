@@ -91,7 +91,7 @@ func _cast_ability(id: String, dir: Vector3, dist: float, _point: Vector3) -> bo
 			anim("elixir", 0.5)
 			var center := global_position + dir * minf(dist, 10.0)
 			center.y = 0.0
-			Effects.ring(center, ELIXIR_RADIUS, HEAL, 0.5)
+			SpellFx.stars(center + Vector3(0, 1.2, 0), ELIXIR_RADIUS * 0.8, HEAL, 1.2)
 			var amount := spell_value("w", "heal")
 			var healed: Array[Unit] = [self]
 			for u in Game.find_units(center, ELIXIR_RADIUS, func(v: Unit) -> bool:
@@ -100,6 +100,7 @@ func _cast_ability(id: String, dir: Vector3, dist: float, _point: Vector3) -> bo
 			for u in healed:
 				u.heal(amount)
 				Effects.burst(u.global_position + Vector3(0, u.height * 0.6, 0), HEAL, 1.2)
+				Effects.pillar(u.global_position, HEAL, 0.8, 0.6)
 				Effects.floating_text(u.global_position + Vector3(0, u.height, 0), "+%d" % int(amount), Color(0.4, 1.0, 0.4))
 		"e":
 			var dest := Game.snap_to_nav(global_position + dir * clampf(dist, 2.0, spell_value("e", "range")))
@@ -109,7 +110,7 @@ func _cast_ability(id: String, dir: Vector3, dist: float, _point: Vector3) -> bo
 			var tw := create_tween()
 			tw.tween_property(self, "global_position", dest, 0.35).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 			Effects.hop(self, 1.2, 0.35)
-			Effects.ring(global_position, 1.5, BREW, 0.3)
+			SpellFx.stars(global_position + Vector3(0, 1.0, 0), 0.8, BREW, 0.4)
 			add_buff("ms", 0.25, 2.35)
 		"r":
 			anim("cauldron", 0.6)
@@ -122,14 +123,21 @@ func _cast_ability(id: String, dir: Vector3, dist: float, _point: Vector3) -> bo
 					u.take_damage(dmg, self)
 					u.apply_slow(0.35, 0.6))
 			zone.add_prop(CAULDRON, 2.2)
-			Effects.ring(center, CAULDRON_RADIUS, HEX, 0.6)
+			SpellFx.arcane(center + Vector3(0, 1.4, 0), 2.0, HEX)
+			SpellFx.bubbles(center, 1.5, BREW, CAULDRON_TIME)
 		_:
 			return false
 	return true
 
 
+func _projectile_look() -> String:
+	return "orb"
+
+
 func _vial(center: Vector3, dmg: float) -> void:
-	Effects.explosion(center, VIAL_RADIUS, BREW)
+	SpellFx.splash(center, VIAL_RADIUS, BREW)
+	SpellFx.bubbles(center, VIAL_RADIUS * 0.7, BREW, 0.8)
+	SpellFx.arcane(center + Vector3(0, 0.6, 0), 1.2, BREW)
 	for u in Game.find_units(center, VIAL_RADIUS, ability_can_hit):
 		u.take_damage(dmg, self)
 		u.apply_slow(0.3, 2.0)

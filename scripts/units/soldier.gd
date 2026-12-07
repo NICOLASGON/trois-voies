@@ -90,8 +90,7 @@ func _cast_ability(id: String, dir: Vector3, dist: float, _point: Vector3) -> bo
 			anim("block", 0.6)
 			add_shield(w_shield(), 4.0)
 			add_buff("armor", spell_value("w", "armor"), 4.0)
-			Effects.ring(global_position, 2.2, STEEL, 0.5)
-			Effects.burst(global_position + Vector3.UP, STEEL, 2.0)
+			SpellFx.shield_dome(self, STEEL, 4.0)
 		"e":
 			var length := clampf(dist, 2.0, spell_value("e", "range"))
 			var start := global_position
@@ -115,7 +114,7 @@ func _cast_ability(id: String, dir: Vector3, dist: float, _point: Vector3) -> bo
 					if is_instance_valid(u) and not u.dead:
 						u.take_damage(dmg, self)
 						u.apply_slow(slow, 1.5)
-				Effects.explosion(global_position, 2.2, STEEL))
+				SpellFx.ground_slam(global_position, 2.2, Color(0.5, 0.45, 0.4)))
 		"r":
 			anim("banner", 0.6)
 			var center := global_position + dir * minf(dist, 8.0)
@@ -130,7 +129,8 @@ func _cast_ability(id: String, dir: Vector3, dist: float, _point: Vector3) -> bo
 					u.take_damage(dmg, self)
 					u.apply_slow(0.25, 0.6))
 			zone.add_prop("res://assets/buildings/flag_%s.gltf" % ("blue" if team == Game.BLUE else "red"), 2.5)
-			Effects.ring(center, 7.0, GOLD, 0.6)
+			Effects.pillar(center, GOLD, 1.3, 1.0)
+			SpellFx.stars(center + Vector3(0, 1.5, 0), 3.0, GOLD, 1.2)
 		_:
 			return false
 	return true

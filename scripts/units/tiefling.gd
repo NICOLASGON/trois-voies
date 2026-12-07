@@ -76,24 +76,25 @@ func _cast_ability(id: String, dir: Vector3, dist: float, _point: Vector3) -> bo
 			for u in _units_in_cone(dir, SLASH_REACH, SLASH_ANGLE):
 				u.take_damage(dmg, self)
 				u.apply_vulnerability(MARK, 3.0)
-				Effects.burst(u.global_position + Vector3(0, u.height * 0.6, 0), HELLFIRE, 1.0)
+				SpellFx.flames(u.global_position, 0.5, HELLFIRE, 0.3)
 		"w":
 			anim("ward", 0.5)
 			add_shield(spell_value("w", "shield"), 3.0)
 			add_buff("ms", spell_value("w", "ms"), 3.0)
-			Effects.aura(self, EMBER, 3.0)
+			SpellFx.shield_dome(self, EMBER, 3.0)
 		"e":
 			var from := global_position
 			var dest := Game.snap_to_nav(global_position + dir * clampf(dist, 2.0, spell_value("e", "range")))
 			anim("dash", 0.3)
 			dash_to(dest, 0.25)
-			Effects.ring(from, 1.5, HELLFIRE, 0.3)
+			for k in 4:
+				SpellFx.flames(from.lerp(dest, k / 4.0), 0.5, HELLFIRE, 0.9)
 			var dmg := spell_value("e", "damage")
 			for u in _units_on_path(from, dest, DASH_WIDTH):
 				u.take_damage(dmg, self)
 			get_tree().create_timer(0.25, false).timeout.connect(func() -> void:
 				if not dead:
-					Effects.explosion(global_position, 1.8, HELLFIRE))
+					SpellFx.flames(global_position, 1.4, HELLFIRE, 0.4))
 		"r":
 			var center := Game.snap_to_nav(global_position + dir * minf(dist, 6.0))
 			var from := global_position
@@ -102,7 +103,8 @@ func _cast_ability(id: String, dir: Vector3, dist: float, _point: Vector3) -> bo
 			global_position = center
 			TeleportFx.blink_in(self, from, HELLFIRE)
 			anim("execute", 0.5)
-			Effects.explosion(center, EXECUTE_RADIUS, HELLFIRE)
+			SpellFx.flames(center, EXECUTE_RADIUS, HELLFIRE, 0.5)
+			Effects.pillar(center, HELLFIRE, 1.0, 0.35)
 			var dmg := spell_value("r", "damage")
 			var missing := spell_value("r", "missing")
 			for u in Game.find_units(center, EXECUTE_RADIUS, ability_can_hit):

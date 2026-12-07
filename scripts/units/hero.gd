@@ -24,6 +24,7 @@ var controller_peer := 0
 ## Identifiant du personnage (voir Game.HEROES), posé par Game.create_hero.
 var hero_id := ""
 var lane := "mid"
+var jungler := false ## coureur des bois de son équipe : vit en forêt, du côté de sa voie (voir LaneDraft)
 var level := 1
 var xp := 0.0
 var gold := 500.0
@@ -528,6 +529,7 @@ func dash_to(dest: Vector3, duration: float) -> void:
 	dest = Game.snap_to_nav(dest)
 	stop_moving()
 	busy_time = duration
+	Effects.trail(self, color, duration)
 	var tw := create_tween()
 	tw.tween_property(self, "global_position", dest, duration).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 
@@ -619,8 +621,8 @@ func can_deny(u: Unit) -> bool:
 	return false
 
 
-func is_valid_target(u: Unit) -> bool:
-	return super.is_valid_target(u) or can_deny(u)
+func is_valid_target(u) -> bool:
+	return super.is_valid_target(u) or (is_instance_valid(u) and u is Unit and can_deny(u))
 
 
 ## Texte flottant réservé au joueur qui commande ce héros (or gagné, attribut choisi) : affiché ici

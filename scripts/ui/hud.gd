@@ -91,7 +91,7 @@ func _ready() -> void:
 	help.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	help.label_settings = UiStyle.label_settings(15, Color(0.86, 0.8, 0.66), 4, UiStyle.body())
 	help.label_settings.line_spacing = 0.0
-	help.text = "Clic droit : se déplacer / attaquer   ·   Clic gauche : attaquer la cible\n%s %s %s %s : viser un sort, clic gauche pour lancer (clic droit / Échap : annuler)\nCtrl + %s %s %s %s : apprendre un sort   ·   Ctrl + %s : bonus d'attributs (ou clic sur le +)\n%s : attaque-déplacement   ·   %s : stop   ·   %s : rappel   ·   %s : boutique   ·   1 à 6 : objets\nEspace : recentrer   ·   %s : verrouiller la caméra   ·   Molette : zoom\nF11 : plein écran   ·   Échap : menu" % [
+	help.text = "Clic droit : se déplacer / attaquer   ·   Clic gauche : attaquer la cible\n%s %s %s %s : viser un sort, clic gauche pour lancer (clic droit / Échap : annuler)\nCtrl + %s %s %s %s : apprendre un sort   ·   Ctrl + %s : bonus d'attributs (ou clic sur le +)\n%s : attaque-déplacement   ·   %s : stop   ·   %s : rappel   ·   %s : boutique   ·   1 à 6 : objets\nEspace : recentrer   ·   %s : verrouiller la caméra   ·   Molette : zoom\nCmd + clic gauche : signal à l'équipe   ·   Entrée : message à l'équipe (Maj + Entrée : à tous)\nF11 : plein écran   ·   Échap : menu" % [
 		HeroPanel.key_label(KEY_Q), HeroPanel.key_label(KEY_W), HeroPanel.key_label(KEY_E), HeroPanel.key_label(KEY_R),
 		HeroPanel.key_label(KEY_Q), HeroPanel.key_label(KEY_W), HeroPanel.key_label(KEY_E), HeroPanel.key_label(KEY_R),
 		HeroPanel.key_label(KEY_T),
@@ -111,6 +111,10 @@ func _ready() -> void:
 	kill_feedback.hero_panel = hero_panel
 	root.add_child(kill_feedback)
 
+	# discussion, en bas à gauche (en solo aussi : messages des bots, signaux)
+	chat = ChatBox.new(true)
+	_place_rect(chat, 0.0, 1.0, 0.0, 1.0, 16, -330, 520, -60)
+	root.add_child(chat)
 	if Net.is_online():
 		_build_online(root)
 	_build_game_over(root)
@@ -408,9 +412,10 @@ func _add_feed(text: String, color: Color) -> void:
 		var old := feed.get_child(0)
 		feed.remove_child(old)
 		old.queue_free()
-	get_tree().create_timer(8.0).timeout.connect(func() -> void:
-		if is_instance_valid(l):
-			l.queue_free())
+	# Minuteur porté par le message lui-même : il disparaît avec lui s'il est retiré avant.
+	var tw := l.create_tween()
+	tw.tween_interval(8.0)
+	tw.tween_callback(l.queue_free)
 
 
 func _on_hero_killed(victim: Hero, killer: Node) -> void:
@@ -519,10 +524,6 @@ func _build_online(root: Control) -> void:
 		MenuKit.draw_ping(ping, Vector2(12, r.size.y * 0.5 + 8), ms, 14))
 	root.add_child(ping)
 	get_tree().create_timer(1.0, true, false, true).timeout.connect(_tick_ping.bind(ping))
-	# discussion, en bas à gauche
-	chat = ChatBox.new(true)
-	_place_rect(chat, 0.0, 1.0, 0.0, 1.0, 16, -330, 520, -60)
-	root.add_child(chat)
 	# vote d'abandon de son équipe
 	vote_panel = PanelContainer.new()
 	vote_panel.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
