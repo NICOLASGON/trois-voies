@@ -77,6 +77,8 @@ var local_hero: Hero = null
 ## Équipe du joueur de cette instance (bleue par défaut, sans héros local).
 var local_team := BLUE
 var camera: Camera3D = null
+## Dernière position du curseur portée par un événement souris (repère de la fenêtre de jeu).
+var mouse_pos := Vector2.INF
 var nav_map: RID
 var entity_root: Node3D = null
 var fx_root: Node3D = null
@@ -226,7 +228,7 @@ func register(u: Unit) -> void:
 	# unité qui vient d'apparaître ne doit pas être envoyée à une équipe qui ne la voit pas).
 	if fog != null and Net.is_host_online() and u.kind != Unit.Kind.TOWER and u.kind != Unit.Kind.NEXUS:
 		for t in 2:
-			u.visible_to[t] = u.team == t or fog.point_visible(t, u.global_position)
+			u.visible_to[t] = u.team == t or (not u.stealth and fog.point_visible(t, u.global_position))
 	u.tree_exiting.connect(_forget_unit.bind(u), CONNECT_ONE_SHOT)
 	units.append(u)
 	if u is Hero:
@@ -320,6 +322,13 @@ func snap_to_nav(pos: Vector3) -> Vector3:
 		return flat
 	var p := NavigationServer3D.map_get_closest_point(nav_map, flat)
 	return Vector3(p.x, 0.0, p.z)
+
+
+## Position du curseur à l'écran. On préfère celle du dernier événement souris : la position
+## interrogée auprès du système saute en (0, 0) quand le curseur touche le bord extrême de
+## l'écran sous macOS (le héros et la caméra filaient alors vers le coin haut gauche).
+func mouse_position() -> Vector2:
+	return mouse_pos if mouse_pos != Vector2.INF else get_viewport().get_mouse_position()
 
 
 ## Point du sol (y = 0) sous une position d'écran, ou null.

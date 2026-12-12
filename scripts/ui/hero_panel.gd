@@ -448,6 +448,9 @@ func _draw_items(h: Hero) -> void:
 			var attr := Items.ATTRS[int(it.mode)]
 			draw_circle(Vector2(r.end.x - 6.0, r.end.y - 6.0), 5.5, UiStyle.INK, true, -1.0, true)
 			draw_circle(Vector2(r.end.x - 6.0, r.end.y - 6.0), 4.0, UiStyle.attr_color(attr), true, -1.0, true)
+		if it.has("charges"):
+			# usages restants d'un consommable
+			UiStyle.draw_text(self, Vector2(r.position.x, r.end.y - 4.0), "%d" % int(it.charges), 14, Color.WHITE, r.size.x - 4.0, HORIZONTAL_ALIGNMENT_RIGHT, 4, UiStyle.numeric())
 		if not it.has("active"):
 			continue
 		var cd := float(it.cd)
@@ -640,6 +643,8 @@ func _draw_item_tip(h: Hero, slot: int) -> void:
 	var stats := String(it.desc)
 	if it.has("toggle_attr"):
 		stats += "   (%s)" % String(Items.ATTR_NAMES[Items.ATTRS[int(it.mode)]])
+	if it.has("charges"):
+		stats = "Consommable, %d usage%s" % [int(it.charges), "s" if int(it.charges) > 1 else ""]
 	blocks.append([stats, UiStyle.CREAM, UiStyle.body_bold(), 15])
 	if it.has("passive"):
 		blocks.append(["Passif, %s : %s" % [String(it.passive.name), String(it.passive.text)], Color("f0d9a0"), f, 14])
@@ -796,6 +801,13 @@ func _draw_icon(icon: String, r: Rect2, c: Color) -> void:
 			for k in 6:
 				var a := TAU * k / 6.0
 				draw_line(cx + Vector2.from_angle(a) * 19.0, cx + Vector2.from_angle(a + 0.25) * 25.0, c, 2.5)
+		"ashveil": # silhouette encapuchonnée qui s'efface en volutes
+			draw_arc(cx + Vector2(0, -6), 11.0, PI, TAU, 14, c, 3.5)
+			draw_line(cx + Vector2(-11, -6), cx + Vector2(-15, 16), c, 3.5)
+			draw_line(cx + Vector2(11, -6), cx + Vector2(13, 6), Color(c, 0.6), 3.0)
+			for k in 3:
+				draw_arc(cx + Vector2(10 + k * 5, 12 - k * 7), 4.0, PI * 0.3, PI * 1.5, 8, Color(c, 0.75 - k * 0.2), 2.0)
+			draw_circle(cx + Vector2(-3, -5), 2.0, c)
 		"firedash": # ruée et traînée de feu
 			draw_colored_polygon(PackedVector2Array([cx + Vector2(4, -12), cx + Vector2(22, 0), cx + Vector2(4, 12)]), c)
 			for k in 3:

@@ -32,13 +32,13 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	if hero == null:
 		return
-	var mouse := get_viewport().get_mouse_position()
+	var mouse := Game.mouse_position()
 	hovered = pick_unit(mouse)
 	Cursors.set_mode("attack" if hovered != null and hero.is_valid_target(hovered) else "normal")
 	_update_aim(mouse)
 	# Clic droit maintenu : le héros suit le curseur.
 	if _rmb_held:
-		if not Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):
+		if hero.dead or Game.ended or not _mouse_button_really_down():
 			_rmb_held = false
 		else:
 			_rmb_timer -= delta
@@ -47,6 +47,31 @@ func _process(delta: float) -> void:
 				var g = Game.screen_to_ground(mouse)
 				if g != null and hero.target == null:
 					_send(HeroCommands.move(g))
+
+
+## Vrai si un bouton de la souris est réellement enfoncé. L'état suivi par Input reste « enfoncé »
+## quand le relâchement n'arrive jamais au jeu (bouton lâché sur le Dock ou la barre des menus de
+## macOS, sur une notification, pendant une perte de focus) : le héros suivrait alors le curseur
+## sans fin. On interroge donc aussi le système. N'importe quel bouton compte : sous macOS,
+## Ctrl + clic gauche vaut un clic droit.
+func _mouse_button_really_down() -> bool:
+	if not Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):
+		return false
+	if Game.autotest or DisplayServer.get_name() == "headless":
+		return true # entrées simulées : le système ne voit aucun bouton
+	return DisplayServer.window_is_focused() and DisplayServer.mouse_get_button_state() != 0
+
+
+func _notification(what: int) -> void:
+	# Perte de focus (Cmd+Tab, Mission Control) : on cesse de suivre le curseur.
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+		_rmb_held = false
+
+
+func _input(event: InputEvent) -> void:
+	# Relâchement vu ici plutôt que dans _unhandled_input : l'interface ne peut pas l'absorber.
+	if event is InputEventMouseButton and not event.pressed and event.button_index == MOUSE_BUTTON_RIGHT:
+		_rmb_held = false
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -101,7 +126,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		cancel_aim()
 		_send(HeroCommands.stop())
 	elif event.is_action_pressed("attack_move"):
-		var g = Game.screen_to_ground(get_viewport().get_mouse_position())
+		var g = Game.screen_to_ground(Game.mouse_position())
 		if g != null:
 			_send(HeroCommands.attack_move(g))
 			Effects.click_marker(g, Color(1, 0.3, 0.2))
@@ -128,7 +153,7 @@ func cancel_aim() -> void:
 
 
 func _confirm_cast() -> void:
-	var g = Game.screen_to_ground(get_viewport().get_mouse_position())
+	var g = Game.screen_to_ground(Game.mouse_position())
 	if g != null and aiming >= 0:
 		_send(HeroCommands.cast(aiming, g))
 	cancel_aim()
@@ -152,7 +177,7 @@ func _update_aim(mouse: Vector2) -> void:
 func _use_item(slot: int) -> void:
 	if slot >= hero.items.size() or not hero.items[slot].has("active"):
 		return
-	var g = Game.screen_to_ground(get_viewport().get_mouse_position())
+	var g = Game.screen_to_ground(Game.mouse_position())
 	var point: Vector3 = g if g != null else hero.global_position
 	_send(HeroCommands.use_item(slot, point))
 
@@ -239,8 +264,10 @@ func pick_unit(screen_pos: Vector2) -> Unit:
 	var best: Unit = null
 	var best_score := INF
 	for u in Game.units:
-		if u.dead or u == hero or not u.targetable or u.fog_hidden:
+		if u.dead or u == hero or u.fog_hidden:
 			continue
+		if not u.targetable and not (u is Ward and u.team != hero.team):
+			continue # balise adverse révélée : on peut la viser
 		var base := u.global_position
 		var top := base + Vector3(0, u.height, 0)
 		if cam.is_position_behind(base) or cam.is_position_behind(top):

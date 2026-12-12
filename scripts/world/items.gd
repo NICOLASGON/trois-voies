@@ -12,6 +12,8 @@ extends RefCounted
 ##
 ## Clés de stats : hp, ad, armor, as (fraction), ms, mana, regen (PV/s), mregen (mana/s),
 ## et les attributs str (Force), agi (Agilité), int (Intelligence).
+##   - `charges` : consommable. L'achat donne ce nombre d'usages ; en racheter garnit la pile déjà
+##     dans la besace (sans prendre d'emplacement) et l'objet disparaît au dernier usage.
 ## Catégories (`cat`) : "comp" (avec `tier` 1 à 3), "str", "agi", "int", "misc".
 ## L'icône de chaque objet est dessinée par UiIcons.draw_item(id).
 
@@ -158,6 +160,14 @@ const DATA := [
 		"active": {"id": "blink", "name": "Passage", "cooldown": 14.0, "mana": 40.0, "aim": "point", "range": 8.0, "lock": 3.0,
 			"text": "Vous transporte jusqu'à 8 m vers le curseur. Inutilisable 3 s après avoir été blessé par un héros."},
 		"lore": "Un galet troué : on y regarde un lieu, et l'on y est."},
+	{"id": "lanterne", "name": "Lanterne de guet", "cat": "misc", "cost": 150, "stats": {}, "charges": 2,
+		"active": {"id": "ward", "name": "Planter", "cooldown": 1.0, "mana": 0.0, "aim": "point", "range": 6.0, "radius": 14.0, "duration": 180.0,
+			"text": "Plante une lanterne jusqu'à 6 m vers le curseur : elle éclaire le brouillard alentour pendant 3 min, invisible pour l'adversaire. 3 lanternes au plus par équipe."},
+		"lore": "Les guetteurs la plantent au carrefour et s'en vont : elle veille pour eux."},
+	{"id": "cierge", "name": "Cierge de vérité", "cat": "misc", "cost": 100, "stats": {}, "charges": 2,
+		"active": {"id": "sentry", "name": "Planter", "cooldown": 1.0, "mana": 0.0, "aim": "point", "range": 6.0, "radius": 9.0, "duration": 180.0,
+			"text": "Plante un cierge jusqu'à 6 m vers le curseur : pendant 3 min, il révèle les lanternes et cierges adverses à 9 m, là où votre équipe voit. Une balise révélée tombe en 3 attaques de héros (50 pièces d'or). Invisible, sans vision. 3 cierges au plus par équipe."},
+		"lore": "Sa flamme est froide, et l'ombre n'y tient pas ses secrets."},
 	{"id": "blade", "name": "Lame du vaillant", "cat": "misc", "recipe": ["larme", "sword", "gants"], "recette": 450,
 		"stats": {"str": 8.0, "agi": 8.0, "int": 8.0, "ad": 22.0, "as": 0.12},
 		"passive": {"id": "sunder", "name": "Brise-garde", "mult": 1.08, "duration": 3.0,
@@ -189,6 +199,8 @@ static func _build() -> void:
 					(_used_in[cid] as Array).append(it.id)
 			it.cost = total
 		it.desc = stats_text(it)
+		if it.desc == "" and it.has("charges"):
+			it.desc = "%d usages" % int(it.charges)
 
 
 ## Tous les objets, dans l'ordre du registre.
@@ -233,8 +245,13 @@ static func attribute_of(it: Dictionary) -> String:
 	return best if count == 1 else ""
 
 
+## Prix de revente ; un consommable entamé se revend au prorata des usages restants.
 static func sell_price(it: Dictionary) -> int:
-	return int(float(it.cost) * SELL_RATIO)
+	var price := float(it.cost) * SELL_RATIO
+	var full := int(get_item(String(it.id)).get("charges", 0))
+	if full > 0:
+		price *= float(it.get("charges", full)) / full
+	return int(price)
 
 
 ## Ligne de stats lisible : « +10 Force, +15 dégâts ».

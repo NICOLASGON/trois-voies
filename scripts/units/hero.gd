@@ -94,6 +94,10 @@ const AS_PER_AGI := 0.007 ## fraction de la vitesse d'attaque de base
 const MANA_PER_INT := 12.0
 const MREGEN_PER_INT := 0.06
 
+var stealth_time := 0.0 ## invisibilité restante (voir enter_stealth)
+var ambush_bonus := 0.0 ## dégâts ajoutés à l'attaque qui rompt l'invisibilité
+var _ambush_pending := 0.0
+var _stealth_shown := false
 var primary := "str" ## attribut principal : "str", "agi" ou "int"
 var base_str := 18.0
 var str_per_level := 2.0
@@ -171,9 +175,16 @@ func set_controller(peer: int) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if stealth != _stealth_shown:
+		_stealth_shown = stealth
+		_show_stealth(stealth)
 	if not simulated:
 		return
 	gold += Game.PASSIVE_GOLD * delta
+	if stealth_time > 0.0:
+		stealth_time -= delta
+		if stealth_time <= 0.0 or dead:
+			break_stealth()
 	if dead:
 		respawn_left -= delta
 		if respawn_left <= 0.0:
@@ -191,6 +202,38 @@ func _physics_process(delta: float) -> void:
 	super._physics_process(delta)
 
 
+# --- Invisibilité ------------------------------------------------------------
+
+## Rend le héros invisible `duration` s : l'adversaire ne le voit plus, sauf près d'une tour, d'un
+## donjon ou d'un cierge de vérité. Attaquer ou lancer un sort rompt le voile ; l'attaque qui le
+## rompt inflige `bonus` dégâts de plus.
+func enter_stealth(duration: float, bonus := 0.0) -> void:
+	stealth = true
+	stealth_time = duration
+	ambush_bonus = bonus
+	target = null
+	attack_moving = false
+
+
+func break_stealth() -> void:
+	stealth = false
+	stealth_time = 0.0
+
+
+func _on_attack_start() -> void:
+	if stealth:
+		_ambush_pending = ambush_bonus
+		break_stealth()
+
+
+## Silhouette translucide tant que le héros est invisible (pour ceux qui le voient malgré tout).
+func _show_stealth(on: bool) -> void:
+	if body == null:
+		return
+	for n in body.find_children("*", "MeshInstance3D", true, false):
+		(n as MeshInstance3D).transparency = 0.65 if on else 0.0
+
+
 func _think() -> void:
 	if recall_left > 0.0:
 		return
@@ -204,7 +247,7 @@ func _think() -> void:
 					attack_moving = false
 				elif not moving or move_goal.distance_to(attack_move_goal) > 0.5:
 					_set_move(attack_move_goal)
-	elif is_human() and target == null and not moving:
+	elif is_human() and target == null and not moving and not stealth:
 		# À l'arrêt, le héros attaque tout seul l'ennemi le plus proche à portée.
 		target = Game.closest_unit(global_position, attack_range + radius, _auto_target_filter)
 
@@ -270,6 +313,8 @@ func cast(i: int, point: Vector3) -> bool:
 		return false
 	a.cd = a.cooldown * Game.PACE_COOLDOWN * (1.0 - passive_value("cdr", "pct"))
 	mana -= a.mana
+	if not a.get("stealth", false):
+		break_stealth() # lancer un autre sort rompt l'invisibilité
 	return true
 
 
@@ -622,6 +667,9 @@ func can_deny(u: Unit) -> bool:
 
 
 func is_valid_target(u) -> bool:
+	if is_instance_valid(u) and u is Ward:
+		# balise adverse : attaquable une fois révélée (voir Ward)
+		return not u.dead and u.team != team and u.visible_to[team]
 	return super.is_valid_target(u) or (is_instance_valid(u) and u is Unit and can_deny(u))
 
 
@@ -711,7 +759,10 @@ func count_item(id: String) -> int:
 
 ## Plan d'achat de `item` avec la besace actuelle : {price, use, missing, slots}.
 func purchase_plan(item: Dictionary) -> Dictionary:
-	return Items.purchase_plan(item, owned_ids())
+	var plan := Items.purchase_plan(item, owned_ids())
+	if item.has("charges") and count_item(String(item.id)) > 0:
+		plan.slots = items.size() # consommable : garnit la pile déjà dans la besace
+	return plan
 
 
 func can_buy(item: Dictionary) -> bool:
@@ -728,6 +779,11 @@ func buy(item: Dictionary) -> bool:
 	if gold < plan.price or plan.slots > MAX_ITEMS:
 		return false
 	spend_gold(plan.price)
+	if item.has("charges"):
+		for owned in items:
+			if owned.id == item.id:
+				owned.charges = int(owned.charges) + int(item.charges)
+				return true
 	var inst := item.duplicate()
 	inst.cd = 0.0
 	inst.cd_max = 0.0
@@ -807,6 +863,11 @@ func _process_items(delta: float) -> void:
 # --- Passifs des objets : accroches du combat (voir Unit.attack_hit / take_damage) -------------
 
 func _modify_damage_dealt(victim: Unit, amount: float, dkind: DamageKind) -> float:
+	if dkind == DamageKind.ATTACK and _ambush_pending > 0.0:
+		# attaque portée depuis l'invisibilité
+		amount += _ambush_pending
+		_ambush_pending = 0.0
+		Effects.floating_text(victim.global_position + Vector3(0, victim.height * 0.5, 0), "Embuscade", Color(0.8, 0.75, 0.9))
 	if dkind == DamageKind.ATTACK:
 		var structure := victim.kind == Kind.TOWER or victim.kind == Kind.NEXUS
 		if passives.has("crit") and not structure and randf() < float(passives.crit.chance):
@@ -929,6 +990,20 @@ func _trigger_item(slot: int, point: Vector3) -> bool:
 			victim.apply_root(float(a.duration))
 			victim.take_damage(float(a.damage), self)
 			Effects.thorns(victim.global_position, 1.6, float(a.duration))
+		"ward", "sentry":
+			var to := point - global_position
+			to.y = 0.0
+			var reach := minf(to.length(), float(a.range))
+			var at := Game.snap_to_nav(global_position + (to.normalized() * reach if reach > 0.01 else Vector3.ZERO))
+			face(at)
+			var is_sentry := String(a.id) == "sentry"
+			Ward.place(team, is_sentry, at, float(a.radius), float(a.duration))
+			NetEvents.if_seen(self, func() -> void:
+				Effects.ring(at, 1.2, Color(0.55, 0.75, 1.0, 0.8) if is_sentry else Color(1.0, 0.85, 0.45, 0.8), 0.4))
+			it.charges = int(it.charges) - 1
+			if int(it.charges) <= 0:
+				items.remove_at(slot)
+				_refresh_items()
 		"blink":
 			var dir := point - global_position
 			dir.y = 0.0
@@ -1088,6 +1163,7 @@ func _on_damaged(_amount: float, source: Node) -> void:
 # --- Mort ------------------------------------------------------------------
 
 func _on_death() -> void:
+	break_stealth()
 	cancel_recall()
 	attack_moving = false
 	var loss := death_gold_loss()

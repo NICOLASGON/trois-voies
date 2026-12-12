@@ -287,8 +287,13 @@ func _follow_order(hp_ratio: float) -> bool:
 	var order: Variant = team_orders[hero.team]
 	if order == null:
 		return false
+	# L'auteur du signal a pu disparaître (ordre d'une partie précédente, gardé en variable
+	# statique) : on teste avant de typer, sinon l'affectation d'une instance libérée échoue.
+	if not is_instance_valid(order.by):
+		team_orders[hero.team] = null
+		return false
 	var by: Hero = order.by
-	if not is_instance_valid(by) or by == hero:
+	if by == hero:
 		return false
 	var unit: Unit = order.unit if is_instance_valid(order.unit) else null
 	if order.unit != null and (unit == null or unit.dead):

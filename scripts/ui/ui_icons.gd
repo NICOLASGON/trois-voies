@@ -141,6 +141,10 @@ static func draw_item(ci: CanvasItem, id: String, r: Rect2, dim := false) -> voi
 			_item_passage(ci)
 		"blade":
 			_item_blade(ci)
+		"lanterne":
+			_item_lanterne(ci)
+		"cierge":
+			_item_cierge(ci)
 		_:
 			_disc(ci, Vector2(50, 50), 22.0, UiStyle.GOLD)
 	_end(ci)
@@ -777,6 +781,34 @@ static func _item_errant(ci: CanvasItem) -> void:
 	var gems: Array[Color] = [UiStyle.CRIMSON, AGI_LIGHT, INT_GEM]
 	for k in 3:
 		_gem(ci, Vector2(40 + k * 11.0, 19), 4.8, gems[k], 1.5)
+
+
+static func _item_lanterne(ci: CanvasItem) -> void:
+	var c := Vector2(50, 56)
+	_halo(ci, c, 42.0, Color("ffd27a"))
+	# anneau de suspension, chapeau, cage de fer, vitre où brûle la flamme
+	ci.draw_arc(Vector2(50, 12), 7.0, 0, TAU, 16, UiStyle.INK, 6.0, true)
+	ci.draw_arc(Vector2(50, 12), 7.0, 0, TAU, 16, STEEL_DARK, 3.0, true)
+	_shape(ci, _v([50, 16, 76, 34, 24, 34]), STEEL_DARK)
+	_shape(ci, _v([30, 34, 70, 34, 66, 80, 34, 80]), Color("ffe9b0"))
+	ci.draw_colored_polygon(_v([36, 40, 64, 40, 61, 76, 39, 76]), Color("ffc65a"))
+	_shape(ci, _v([50, 46, 58, 62, 50, 74, 42, 62]), Color("ff8a2a"), 1.5)
+	ci.draw_colored_polygon(_v([50, 56, 54, 64, 50, 71, 46, 64]), Color("fff3c4"))
+	_stroke(ci, Vector2(50, 34), Vector2(50, 80), STEEL_DARK, 2.0)
+	_shape(ci, _v([26, 80, 74, 80, 70, 92, 30, 92]), STEEL_DARK)
+	_stroke(ci, Vector2(30, 86), Vector2(70, 86), UiStyle.GOLD, 2.0)
+
+
+static func _item_cierge(ci: CanvasItem) -> void:
+	_halo(ci, Vector2(50, 30), 40.0, INT_LIGHT)
+	# bobèche de fer, cierge de cire pâle, flamme bleue
+	_shape(ci, _v([28, 82, 72, 82, 66, 92, 34, 92]), STEEL_DARK)
+	_shape(ci, _v([40, 40, 60, 40, 60, 82, 40, 82]), Color("efe6cf"))
+	ci.draw_colored_polygon(_v([52, 42, 58, 42, 58, 80, 52, 80]), Color("d6caa8"))
+	_stroke(ci, Vector2(50, 40), Vector2(50, 32), UiStyle.INK, 2.0)
+	_shape(ci, _v([50, 6, 60, 24, 50, 36, 40, 24]), INT_GEM, 2.0)
+	ci.draw_colored_polygon(_v([50, 16, 55, 26, 50, 33, 45, 26]), Color("e6f2ff"))
+	_stroke(ci, Vector2(34, 86), Vector2(66, 86), UiStyle.GOLD, 2.0)
 
 
 static func _item_scapulaire(ci: CanvasItem) -> void:

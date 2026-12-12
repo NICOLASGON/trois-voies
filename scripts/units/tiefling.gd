@@ -2,7 +2,7 @@ class_name Tiefling
 extends Hero
 ## La Tieffeline : assassin de mêlée au sang infernal, qui marque sa proie puis l'achève.
 ##  Q  Entaille infernale : coup en cône ; les cibles touchées sont marquées (+20 % de dégâts subis 3 s).
-##  W  Peau de braise : bouclier et regain de vitesse pendant 3 s.
+##  W  Voile de cendres : invisibilité et regain de vitesse ; l'attaque qui rompt le voile frappe plus fort.
 ##  E  Bond de flammes : ruée vers le curseur qui brûle les ennemis traversés.
 ##  R  Exécution : apparaît sur la zone visée et frappe fort, d'autant plus que la cible est blessée (niveaux 6, 11 et 16).
 
@@ -46,11 +46,11 @@ func _init() -> void:
 			"ranks": {"damage": [80, 145, 210, 275], "cooldown": [7.0, 6.5, 6.0, 5.5], "mana": [35, 40, 45, 50]},
 			"scale": {"damage": {"lvl": 13.0, "ad": 1.0}},
 			"tip": [["Dégâts", "damage", ""]]},
-		{"id": "w", "name": "Peau de braise", "desc": "Bouclier pendant 3 s et vitesse accrue.",
-			"cd": 0.0, "range": 0.0, "aim": "self", "icon": "emberskin",
-			"ranks": {"shield": [80, 140, 200, 260], "ms": [0.15, 0.2, 0.25, 0.3], "cooldown": [16.0, 15.0, 14.0, 13.0], "mana": [50, 55, 60, 65]},
-			"scale": {"shield": {"lvl": 10.0}},
-			"tip": [["Bouclier", "shield", ""], ["Vitesse", "ms", "+%"]]},
+		{"id": "w", "name": "Voile de cendres", "desc": "Devient invisible et gagne en vitesse. Attaquer ou lancer un sort rompt le voile ; l'attaque qui le rompt frappe plus fort. Tours, donjons et cierges de vérité révèlent l'invisible.",
+			"cd": 0.0, "range": 0.0, "aim": "self", "icon": "ashveil", "stealth": true,
+			"ranks": {"duration": [4.0, 5.0, 6.0, 7.0], "ms": [0.15, 0.2, 0.25, 0.3], "bonus": [40, 75, 110, 145], "cooldown": [18.0, 17.0, 16.0, 15.0], "mana": [60, 60, 60, 60]},
+			"scale": {"bonus": {"lvl": 6.0}},
+			"tip": [["Durée", "duration", "s"], ["Vitesse", "ms", "+%"], ["Embuscade", "bonus", ""]]},
 		{"id": "e", "name": "Bond de flammes", "desc": "Se rue vers le curseur et brûle les ennemis traversés.",
 			"cd": 0.0, "range": 7.0, "aim": "dash", "mobility": true, "icon": "firedash",
 			"ranks": {"damage": [60, 110, 160, 210], "range": [5.5, 6.0, 6.5, 7.0], "cooldown": [14.0, 13.0, 12.0, 11.0], "mana": [50, 50, 50, 50]},
@@ -62,7 +62,7 @@ func _init() -> void:
 			"scale": {"damage": {"lvl": 15.0, "ad": 1.2}},
 			"tip": [["Dégâts", "damage", ""], ["PV manquants", "missing", "%"]]},
 	]
-	# Entaille d'abord, Bond ensuite (engagement), Peau de braise en dernier.
+	# Entaille d'abord, Bond ensuite (engagement), Voile de cendres en dernier.
 	bot_skill_order = ["q", "e", "q", "w", "q", "r", "q", "e", "e", "e", "r", "w", "w", "w", "s",
 		"r", "s", "s", "s", "s", "s", "s", "s", "s", "s"]
 
@@ -78,10 +78,11 @@ func _cast_ability(id: String, dir: Vector3, dist: float, _point: Vector3) -> bo
 				u.apply_vulnerability(MARK, 3.0)
 				SpellFx.flames(u.global_position, 0.5, HELLFIRE, 0.3)
 		"w":
-			anim("ward", 0.5)
-			add_shield(spell_value("w", "shield"), 3.0)
-			add_buff("ms", spell_value("w", "ms"), 3.0)
-			SpellFx.shield_dome(self, EMBER, 3.0)
+			var veil := spell_value("w", "duration")
+			anim("ward", 0.3)
+			add_buff("ms", spell_value("w", "ms"), veil)
+			Effects.burst(global_position + Vector3(0, 1.0, 0), Color(0.45, 0.42, 0.45), 1.6)
+			enter_stealth(veil, spell_value("w", "bonus"))
 		"e":
 			var from := global_position
 			var dest := Game.snap_to_nav(global_position + dir * clampf(dist, 2.0, spell_value("e", "range")))
@@ -138,13 +139,16 @@ func _units_on_path(from: Vector3, to: Vector3, width: float) -> Array[Unit]:
 
 
 func bot_fight(enemy: Hero, d: float, aim: Vector3) -> void:
+	if stealth and d > attack_range + 1.5:
+		return # invisible : on garde le voile jusqu'au contact
 	if can_cast_id("e") and d > 3.0 and d < 7.0:
 		cast_id("e", aim)
-	if can_cast_id("q") and d < SLASH_REACH:
+	if can_cast_id("q") and d < SLASH_REACH and not stealth:
 		cast_id("q", enemy.global_position)
 	if can_cast_id("r") and d < 6.0 and enemy.hp / enemy.max_hp < 0.45:
 		cast_id("r", enemy.global_position)
-	if can_cast_id("w") and hp / max_hp < 0.5:
+	# approche sous le voile, pour ouvrir par une embuscade
+	if can_cast_id("w") and not stealth and d > 5.0 and d < 12.0:
 		cast_id("w", global_position)
 
 

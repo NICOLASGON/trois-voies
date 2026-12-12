@@ -76,7 +76,7 @@ const SPELLS := {
 	],
 	"tiefling": [
 		{"dist": 2.2, "host": ["dmg"], "client": ["fx:sweep", "anim:slash"], "shot": 0.15},
-		{"dist": 3.0, "host": ["shield", "buff:ms"], "client": ["anim:ward"], "shot": 0.2},
+		{"dist": 3.0, "host": ["buff:ms"], "client": ["anim:ward"], "shot": 0.2},
 		{"dist": 4.0, "host": ["moved", "dmg"], "client": ["anim:dash"], "shot": 0.3},
 		{"dist": 5.0, "host": ["moved", "dmg"], "client": ["fx:tp.blink_out", "fx:tp.blink_in", "anim:execute"], "shot": 0.2},
 	],

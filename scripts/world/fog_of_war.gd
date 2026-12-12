@@ -124,6 +124,12 @@ func _update() -> void:
 		var p := u.global_position
 		sources[u.team].append([p.x, p.z, u.vision_radius, JungleLayout.clearance(p.x, p.z)])
 
+	# Révélation de l'invisible : par équipe, [x, z, rayon].
+	var reveal: Array = [[], []]
+	for u in Game.units:
+		if not u.dead and u.true_sight > 0.0 and u.team != Game.NEUTRAL:
+			reveal[u.team].append([u.global_position.x, u.global_position.z, u.true_sight])
+
 	_sources = sources
 	# Chez un client, l'hôte fait foi pour ce que voit l'équipe du joueur (il ne transmet pas la
 	# position des unités cachées : leur marionnette garde une position périmée).
@@ -136,12 +142,25 @@ func _update() -> void:
 			if client and t == Game.local_team:
 				u.visible_to[t] = not u.net_hidden
 				continue
+			if u.stealth and not _revealed(u.global_position, reveal[t]):
+				u.visible_to[t] = false
+				continue
 			u.visible_to[t] = _seen(u.global_position, u.radius, sources[t])
 
 	# Ce que voit le joueur
 	var pt := Game.local_team
 	for u in Game.units:
 		u.set_fog_hidden(not u.visible_to[pt])
+
+
+## Vrai si le point est dans le rayon d'une source de révélation (unités invisibles).
+func _revealed(p: Vector3, srcs: Array) -> bool:
+	for s in srcs:
+		var dx: float = p.x - s[0]
+		var dz: float = p.z - s[1]
+		if dx * dx + dz * dz <= s[2] * s[2]:
+			return true
+	return false
 
 
 ## Vrai si l'équipe `team` voit le point `p` (filtrage des événements localisés en réseau).

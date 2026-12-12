@@ -29,6 +29,7 @@ func setup(t: int, lane_name: String, tier_n: int, previous: Tower) -> void:
 	height = 7.4
 	think_interval = 0.2
 	vision_radius = 12.0
+	true_sight = 12.0 # une tour révèle l'invisible : on ne s'y glisse pas sous un voile
 
 
 func _ready() -> void:

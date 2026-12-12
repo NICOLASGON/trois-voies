@@ -665,13 +665,19 @@ const EDGE_GUARD_PX := 4
 
 
 func _input(event: InputEvent) -> void:
+	if event is InputEventMouse:
+		Game.mouse_pos = event.position
 	if event is InputEventMouseMotion and _edge_guard_active():
-		var win_pos := Vector2(DisplayServer.window_get_position())
-		var win_size := Vector2(DisplayServer.window_get_size())
-		var m := Vector2(DisplayServer.mouse_get_position()) - win_pos
-		var c := m.clamp(Vector2.ONE * EDGE_GUARD_PX, win_size - Vector2.ONE * (EDGE_GUARD_PX + 1))
+		# Tout se calcule d'après la position portée par l'événement (repère de la fenêtre de jeu).
+		# DisplayServer.mouse_get_position() renvoie (0, 0) quand le curseur touche le bord extrême
+		# de l'écran sous macOS : le curseur sautait alors dans le coin haut gauche.
+		var vp := get_viewport()
+		var margin := Vector2.ONE * EDGE_GUARD_PX / vp.get_screen_transform().get_scale()
+		var m: Vector2 = event.position
+		var c := m.clamp(margin, vp.get_visible_rect().size - margin - Vector2.ONE)
 		if c != m:
-			Input.warp_mouse(c) # coordonnées en pixels de la fenêtre
+			vp.warp_mouse(c)
+			Game.mouse_pos = c
 
 
 func _edge_guard_active() -> bool:

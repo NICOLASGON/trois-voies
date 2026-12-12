@@ -42,7 +42,7 @@ func _process(delta: float) -> void:
 		return
 	var move := Vector2.ZERO
 	var vp := get_viewport()
-	var mp := vp.get_mouse_position()
+	var mp := Game.mouse_position()
 	var size := vp.get_visible_rect().size
 	if not Game.autotest and DisplayServer.window_is_focused() and Rect2(Vector2.ZERO, size).has_point(mp):
 		if mp.x < EDGE_MARGIN: move.x -= 1

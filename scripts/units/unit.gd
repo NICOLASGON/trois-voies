@@ -4,7 +4,7 @@ extends CharacterBody3D
 
 signal died(unit: Unit, killer: Node)
 
-enum Kind { HERO, MINION, TOWER, NEXUS, MONSTER }
+enum Kind { HERO, MINION, TOWER, NEXUS, MONSTER, WARD }
 ## Nature des dégâts qu'une unité inflige : sort (par défaut), attaque de base, ou effet d'objet
 ## déclenché par une attaque (qui ne redéclenche rien).
 enum DamageKind { SPELL, ATTACK, PROC }
@@ -29,6 +29,8 @@ var xp_value := 0
 var can_move := true
 var invulnerable := false
 var targetable := true
+var stealth := false ## invisible : l'équipe adverse ne la voit que dans un rayon de révélation (true_sight)
+var true_sight := 0.0 ## rayon où cette unité révèle les unités invisibles adverses (cierge de vérité)
 var dead := false
 var think_interval := 0.25
 var vision_radius := 0.0 ## rayon de vision fourni à son équipe (brouillard de guerre)
@@ -200,6 +202,7 @@ func _process_combat(delta: float) -> void:
 			stop_moving()
 		face(target.global_position)
 		if attack_cooldown <= 0.0:
+			_on_attack_start()
 			_attack(target)
 	elif can_move:
 		_repath_timer -= delta
@@ -208,6 +211,11 @@ func _process_combat(delta: float) -> void:
 			_set_move(target.global_position)
 	else:
 		target = null
+
+
+## Juste avant de porter une attaque de base (voir Hero : rompt l'invisibilité).
+func _on_attack_start() -> void:
+	pass
 
 
 ## Apparence des projectiles d'attaque de base (voir Projectile.look).

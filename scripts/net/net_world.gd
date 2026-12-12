@@ -58,6 +58,7 @@ const F_MAXHP := 256
 const F_HERO := 512
 const F_TARGET := 1024
 const F_HIDDEN := 2048
+const F_STEALTH := 4096
 
 var team_size := 1
 var spell_test: NetSpellTest = null ## hôte : essai des sorts (--net-spell-test)
@@ -476,18 +477,21 @@ func _private_fast(h: Hero) -> PackedFloat32Array:
 	return f
 
 
-## Partie lente : [rangs, rang du bonus d'attributs, objets, modes des objets, statistiques, buffs, bonus].
+## Partie lente : [rangs, rang du bonus d'attributs, objets, modes des objets, statistiques, buffs, bonus,
+## usages restants des objets (consommables)].
 func _private_slow(h: Hero) -> Array:
 	var ranks := PackedInt32Array()
 	for a in h.abilities:
 		ranks.append(int(a.get("rank", 0)))
 	var ids := PackedStringArray()
 	var modes := PackedInt32Array()
+	var charges := PackedInt32Array()
 	for it in h.items:
 		ids.append(String(it.id))
 		modes.append(int(it.mode))
+		charges.append(int(it.get("charges", 0)))
 	return [ranks, h.stat_rank, ids, modes, PackedFloat32Array([h.attack_damage, h.armor, h.attack_speed,
-		h.move_speed, h.strength, h.agility, h.intellect, h.hp_regen, h.mana_regen]), h.buffs.duplicate(), h.bonus]
+		h.move_speed, h.strength, h.agility, h.intellect, h.hp_regen, h.mana_regen]), h.buffs.duplicate(), h.bonus, charges]
 
 
 ## Annonce les unités apparues ou disparues depuis l'image précédente.
@@ -757,6 +761,8 @@ func _flags_of(u: Unit) -> int:
 		flags |= F_SLOW
 	if not u.targetable:
 		flags |= F_UNTARGETABLE
+	if u.stealth:
+		flags |= F_STEALTH
 	if u is Hero and (u as Hero).recall_left > 0.0:
 		flags |= F_RECALL
 	return flags
@@ -1045,7 +1051,8 @@ func apply_private(states: Array, foes: Array = []) -> void:
 			var items: Array = []
 			for k in ids.size():
 				var old := h.items[k] if k < h.items.size() and String(h.items[k].id) == ids[k] else {}
-				items.append([ids[k], float(old.get("cd", 0.0)), float(old.get("cd_max", 0.0)), modes[k]])
+				var charges: PackedInt32Array = slow[7] if slow.size() > 7 else PackedInt32Array()
+				items.append([ids[k], float(old.get("cd", 0.0)), float(old.get("cd_max", 0.0)), modes[k], charges[k] if k < charges.size() else 0])
 			_apply_items(h, items)
 			var f: PackedFloat32Array = slow[4]
 			h.attack_damage = f[0]
@@ -1115,6 +1122,8 @@ func _apply_items(h: Hero, items: Array) -> void:
 		it.cd = float(items[k][1])
 		it.cd_max = float(items[k][2])
 		it.mode = int(items[k][3])
+		if it.has("charges"):
+			it.charges = int(items[k][4])
 		if it.has("passive") and not h.passives.has(it.passive.id):
 			h.passives[it.passive.id] = it.passive
 
@@ -1207,6 +1216,7 @@ func _apply_unit(u: Unit, flags: int, x: float, z: float, yaw: float, hp_frac: f
 	u.hp = hp_frac * u.max_hp
 	u.invulnerable = flags & F_INVULN != 0
 	u.targetable = flags & F_UNTARGETABLE == 0
+	u.stealth = flags & F_STEALTH != 0
 	u.stun_time = 0.25 if flags & F_STUN else 0.0
 	u.root_time = 0.25 if flags & F_ROOT else 0.0
 	u.slow_time = 0.25 if flags & F_SLOW else 0.0

@@ -67,9 +67,17 @@ func _ready() -> void:
 			n += 1
 	for cat in ["str", "agi", "int", "misc"]:
 		var n := 0
+		# Les consommables tiennent sur une rangée de petites cartes sous les autres, qui se
+		# resserrent alors pour laisser la place.
+		var small: Array[Dictionary] = Items.in_category(cat).filter(func(it: Dictionary) -> bool: return it.has("charges"))
+		var tight := not small.is_empty()
 		for it in Items.in_category(cat):
-			_add_card(it, Vector2(LIST_X, LIST_Y + 4.0 + n * 97.0), Vector2(LIST_W, 88), true)
+			if it.has("charges"):
+				continue
+			_add_card(it, Vector2(LIST_X, LIST_Y + 4.0 + n * (82.0 if tight else 97.0)), Vector2(LIST_W, 76 if tight else 88), true)
 			n += 1
+		for k in small.size():
+			_add_card(small[k], Vector2(LIST_X + k * (comp_w + 8.0), LIST_Y + 8.0 + n * 82.0), Vector2(comp_w, 62), false)
 	# besace
 	for k in Hero.MAX_ITEMS:
 		var slot := InvSlot.new()
@@ -391,7 +399,7 @@ func _draw_detail(h: Hero) -> void:
 	var nx := x + 74.0
 	var nw := SIDE_W - 74.0
 	var name_h := _para(UiStyle.display(), Vector2(nx, 180), String(it.name).to_upper(), 14, UiStyle.INK_TEXT, nw)
-	var family := ("Composant, %s" % String(Items.TIER_NAMES[int(it.tier)]).to_lower()) if comp else "Objet assemblé, %s" % String(Items.CATEGORY_NAMES[it.cat])
+	var family := "Consommable" if it.has("charges") else ("Composant, %s" % String(Items.TIER_NAMES[int(it.tier)]).to_lower()) if comp else "Objet assemblé, %s" % String(Items.CATEGORY_NAMES[it.cat])
 	UiStyle.draw_engraved(self, Vector2(nx, 196 + name_h), family, 15, UiStyle.attr_color(attr, false) if attr != "" else UiStyle.SEPIA, nw, HORIZONTAL_ALIGNMENT_LEFT, UiStyle.italic())
 	UiStyle.draw_coin(self, Vector2(nx + 8, 210 + name_h), 7.0)
 	UiStyle.draw_engraved(self, Vector2(nx + 20, 216 + name_h), "%d" % int(it.cost), 18, GOLD_INK, -1, HORIZONTAL_ALIGNMENT_LEFT, UiStyle.numeric())
@@ -575,8 +583,9 @@ class ShopCard extends BaseButton:
 	func _draw_wide(x: float, dim: float, tint: Color, attr: String) -> void:
 		var right_w := 150.0
 		var text_w := size.x - x - right_w - 10.0
-		UiStyle.draw_engraved(self, Vector2(x, 26), String(item.name).to_upper(), 14, Color(UiStyle.INK_TEXT, dim))
-		UiStyle.draw_engraved(self, Vector2(x, 48), String(item.desc), 16, Color(ShopPanel.GREEN_INK, dim), text_w, HORIZONTAL_ALIGNMENT_LEFT, UiStyle.body_bold())
+		var up := 6.0 if size.y < 86.0 else 0.0 # carte resserrée : tout remonte un peu
+		UiStyle.draw_engraved(self, Vector2(x, 26 - up * 0.7), String(item.name).to_upper(), 14, Color(UiStyle.INK_TEXT, dim))
+		UiStyle.draw_engraved(self, Vector2(x, 48 - up), String(item.desc), 16, Color(ShopPanel.GREEN_INK, dim), text_w, HORIZONTAL_ALIGNMENT_LEFT, UiStyle.body_bold())
 		var effects: PackedStringArray = []
 		if item.has("passive"):
 			effects.append("Passif : %s" % String(item.passive.name))
@@ -584,28 +593,29 @@ class ShopCard extends BaseButton:
 			effects.append("Actif : %s" % String(item.active.name))
 		if effects.is_empty():
 			effects.append("Sans effet particulier")
-		UiStyle.draw_engraved(self, Vector2(x, 70), "   ·   ".join(effects), 16, Color(tint if attr != "" else UiStyle.SEPIA, dim), text_w, HORIZONTAL_ALIGNMENT_LEFT, UiStyle.italic())
+		UiStyle.draw_engraved(self, Vector2(x, 70 - up * 1.3), "   ·   ".join(effects), 16, Color(tint if attr != "" else UiStyle.SEPIA, dim), text_w, HORIZONTAL_ALIGNMENT_LEFT, UiStyle.italic())
 		# à droite : la recette en miniature (pièces possédées en clair), puis le prix
 		var rx := size.x - right_w
 		draw_line(Vector2(rx - 6.0, 12.0), Vector2(rx - 6.0, size.y - 12.0), Color(UiStyle.SEPIA, 0.3), 1.0)
 		var marked: Array[int] = []
 		var px := rx + 2.0
-		for cid: String in item.recipe:
+		for cid: String in item.get("recipe", []):
 			var got := false
 			for k in owned_ids.size():
 				if owned_ids[k] == cid and not marked.has(k):
 					marked.append(k)
 					got = true
 					break
-			var mr := Rect2(px, 12, 30, 30)
+			var mr := Rect2(px, 12 - up * 0.7, 30, 30)
 			UiIcons.draw_socket(self, mr, true)
 			UiIcons.draw_item(self, cid, mr.grow(-3.0), not got)
 			if got:
 				draw_rect(mr.grow(1.0), Color("3f8a3a"), false, 1.5)
 			px += 34.0
-		var sr := Rect2(px, 12, 30, 30)
-		UiIcons.draw_recette(self, sr.grow(-1.0))
-		_draw_price(Vector2(rx + 2.0, 68), 18)
+		if item.has("recipe"):
+			var sr := Rect2(px, 12 - up * 0.7, 30, 30)
+			UiIcons.draw_recette(self, sr.grow(-1.0))
+		_draw_price(Vector2(rx + 2.0, 68 - up * 1.3), 18)
 
 	## Prix à payer maintenant ; le prix total barré d'une mention si des pièces sont déjà là.
 	func _draw_price(pos: Vector2, fs: int) -> void:

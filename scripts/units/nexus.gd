@@ -19,6 +19,7 @@ func setup(t: int) -> void:
 	radius = 3.2
 	height = 14.0
 	vision_radius = 14.0
+	true_sight = 14.0
 	hp_regen = 4.0
 	think_interval = 0.3
 

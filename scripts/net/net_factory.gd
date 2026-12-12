@@ -38,6 +38,10 @@ static func create(desc: Dictionary) -> Unit:
 			var t := Turret.new()
 			t.setup(owner, bool(desc.heavy), float(desc.hp), float(desc.ad), float(desc.life))
 			u = t
+		"ward":
+			var w := Ward.new()
+			w.setup(int(desc.team), bool(desc.sentry), float(desc.reach), float(desc.life))
+			u = w
 		_:
 			return null
 	u.simulated = false

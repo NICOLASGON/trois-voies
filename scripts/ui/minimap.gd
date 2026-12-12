@@ -69,6 +69,9 @@ func _draw() -> void:
 		match u.kind:
 			Unit.Kind.MINION:
 				draw_rect(Rect2(p - Vector2(1.5, 1.5), Vector2(3, 3)), Game.TEAM_COLORS[u.team])
+			Unit.Kind.WARD:
+				draw_circle(p, 3.5, UiStyle.INK)
+				draw_circle(p, 2.5, Color(0.55, 0.75, 1.0) if (u as Ward).sentry else Color(1.0, 0.85, 0.45))
 			Unit.Kind.MONSTER:
 				draw_circle(p, 2.5 if u.radius < 1.5 else 5.0, Game.TEAM_COLORS[Game.NEUTRAL])
 			Unit.Kind.HERO:
