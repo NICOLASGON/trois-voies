@@ -134,7 +134,8 @@ static func apply(hero: Hero, cmd: Dictionary) -> Dictionary:
 			if err != "":
 				return _result(false, err)
 		"ping":
-			# Vu par l'équipe du joueur seulement ; cadence limitée contre le harcèlement.
+			# Vu par l'équipe du joueur seulement ; cadence limitée contre le harcèlement. Simple
+			# avertissement visuel : les bots alliés n'y répondent pas.
 			var now := Time.get_ticks_msec()
 			if now - int(hero.get_meta(&"last_ping", -100000)) < PING_INTERVAL_MS:
 				return _result(false)
@@ -146,12 +147,8 @@ static func apply(hero: Hero, cmd: Dictionary) -> Dictionary:
 				NetEvents.fx_team("ping_unit", [marked, hero.team, hero.display_name], hero.team)
 				if shown:
 					Effects.ping_unit(marked, hero.team, hero.display_name)
-				if hero.is_human():
-					BotController.give_order(hero.team, marked.global_position, marked, hero)
 			else:
 				var at := _clamp_to_map(cmd.pos)
-				if hero.is_human():
-					BotController.give_order(hero.team, at, null, hero)
 				NetEvents.fx_team("ping", [at, hero.color, hero.display_name], hero.team)
 				if shown:
 					Effects.ping(at, hero.color, hero.display_name)

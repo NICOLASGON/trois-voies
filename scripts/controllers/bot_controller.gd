@@ -289,7 +289,8 @@ func _decide() -> void:
 
 # --- Signaux des joueurs ---------------------------------------------------
 
-## Un joueur humain signale un point ou une unité à son équipe (voir HeroCommands "ping").
+## Donne un ordre aux bots d'une équipe (seuls les essais automatiques `--ping-at` s'en servent :
+## le signal des joueurs, HeroCommands "ping", ne commande plus les bots).
 static func give_order(team: int, pos: Vector3, unit: Unit, by: Hero) -> void:
 	_order_serial += 1
 	team_orders[team] = {"id": _order_serial, "pos": pos, "unit": unit, "at": Game.time, "by": by}
