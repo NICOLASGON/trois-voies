@@ -26,8 +26,15 @@ const SECTION := "audio"
 const VOLUME_LABELS := ["Coupée", "Basse", "Moyenne", "Forte"]
 const VOLUME_DB := [-80.0, -20.0, -12.0, -6.0]
 
-const FADE := 1.6 ## durée d'un fondu (s)
-const SILENT_DB := -60.0
+## Blancs des fichiers (mesurés à -45 dB) : début de la musique, et fin avant le silence final.
+## Une piste démarre (et reboucle) à START ; une piste en boucle repart sur son propre début
+## un peu avant END, en fondu court, pour ne pas laisser de trou à chaque tour.
+const START := {"lane": 1.05, "defeat": 1.45}
+const END := {"lane": 232.2, "battle": 94.8}
+
+const FADE := 3.0 ## durée d'un fondu entre deux ambiances (s)
+const LOOP_FADE := 0.8 ## durée du fondu d'une piste sur son propre début (s)
+const SILENT_DB := -80.0
 const CHECK_INTERVAL := 0.4
 const BATTLE_RANGE := 18.0 ## héros adverse visible à cette distance : combat
 const BATTLE_HOLD := 7.0 ## le thème de combat tient encore ce temps après le dernier contact
@@ -39,6 +46,8 @@ const CALM_HOLD := 4.0 ## délai avant de changer entre les deux ambiances calme
 var volume := 2 ## indice dans VOLUME_LABELS
 var _players: Array[AudioStreamPlayer] = []
 var _active := 0 ## lecteur qui porte la piste en cours
+var _gain: Array[float] = [0.0, 0.0] ## avancée du fondu de chaque lecteur (0 muet, 1 plein)
+var _fade_time := FADE ## durée du fondu en cours
 var _mood := ""
 var _file := ""
 var _streams := {} ## fichier -> AudioStream (null s'il manque)
@@ -101,6 +110,7 @@ func _apply_volume() -> void:
 
 func _process(delta: float) -> void:
 	_clock += delta
+	_loop_seam()
 	_fade(delta)
 	_check -= delta
 	if _check > 0.0:
@@ -110,16 +120,28 @@ func _process(delta: float) -> void:
 	_set_mood("" if Game.autotest or Net.dedicated else _wanted_mood())
 
 
+## Fondu à puissance constante : les gains suivent sin et cos d'un quart de tour, si bien que
+## la somme des puissances reste égale pendant la transition (pas de creux au milieu).
 func _fade(delta: float) -> void:
-	var step := -SILENT_DB / FADE * delta
+	var step := delta / _fade_time
 	for k in _players.size():
 		var p := _players[k]
 		if k == _active and _file != "":
-			p.volume_db = minf(0.0, p.volume_db + step)
+			_gain[k] = minf(1.0, _gain[k] + step)
 		elif p.playing:
-			p.volume_db -= step
-			if p.volume_db <= SILENT_DB:
+			_gain[k] = maxf(0.0, _gain[k] - step)
+			if _gain[k] <= 0.0:
 				p.stop()
+		p.volume_db = maxf(SILENT_DB, linear_to_db(sin(_gain[k] * PI * 0.5)))
+
+
+## Piste en boucle qui approche de son silence final : elle repart sur son début, en fondu.
+func _loop_seam() -> void:
+	if not END.has(_file) or _mood in ONE_SHOT:
+		return
+	var p := _players[_active]
+	if p.playing and p.get_playback_position() >= float(END[_file]) - LOOP_FADE:
+		_start(_file, p.stream, float(START.get(_file, 0.0)), LOOP_FADE)
 
 
 ## Ambiance voulue d'après l'état du jeu.
@@ -169,6 +191,7 @@ func _set_mood(mood: String) -> void:
 	if mood == _mood:
 		return
 	_mood = mood
+	_fade_time = FADE
 	# Mémorise où reprendre la piste quittée (les pistes en boucle seulement).
 	if _file != "" and _players[_active].playing:
 		_resume[_file] = _players[_active].get_playback_position()
@@ -182,13 +205,22 @@ func _set_mood(mood: String) -> void:
 	var stream := _stream(file, mood not in ONE_SHOT)
 	if stream == null:
 		return
+	var start := float(START.get(file, 0.0))
+	var end := float(END.get(file, stream.get_length())) - LOOP_FADE - 1.0
+	var from := start if mood in ONE_SHOT else maxf(start, float(_resume.get(file, 0.0)))
+	_start(file, stream, from if from < end else start, FADE)
+
+
+## Lance `file` sur l'autre lecteur depuis `from` ; l'ancien s'efface en `fade` secondes.
+func _start(file: String, stream: AudioStream, from: float, fade: float) -> void:
 	_file = file
+	_fade_time = fade
 	_active = 1 - _active
 	var p := _players[_active]
 	p.stream = stream
+	_gain[_active] = 0.0
 	p.volume_db = SILENT_DB
-	var from := 0.0 if mood in ONE_SHOT else float(_resume.get(file, 0.0))
-	p.play(from if from < stream.get_length() - 1.0 else 0.0)
+	p.play(from)
 
 
 func _stream(file: String, looped: bool) -> AudioStream:
@@ -197,5 +229,6 @@ func _stream(file: String, looped: bool) -> AudioStream:
 		var s: AudioStream = load(path) if ResourceLoader.exists(path) else null
 		if s is AudioStreamOggVorbis:
 			(s as AudioStreamOggVorbis).loop = looped
+			(s as AudioStreamOggVorbis).loop_offset = float(START.get(file, 0.0))
 		_streams[file] = s
 	return _streams[file]
