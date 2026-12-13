@@ -1,25 +1,50 @@
 # Trois Voies
 
-MOBA médiéval en 3D (Godot 4.7), vue de dessus, écrit en GDScript. Tout (carte, unités, interface) est généré par le code.
+[![Dernière version](https://img.shields.io/github/v/release/Olidian/trois-voies?label=version)](https://github.com/Olidian/trois-voies/releases/latest)
+[![Godot 4.7](https://img.shields.io/badge/Godot-4.7-478cbf?logo=godotengine&logoColor=white)](https://godotengine.org)
 
-## Lancer
+**Un donjon à abattre, trois voies pour y parvenir.** Trois Voies est un MOBA médiéval en 3D, vue de dessus, dans l'esprit des classiques du genre : deux équipes de héros, des vagues de sbires sur trois voies, des tours à faire tomber et le donjon adverse à détruire. Il se joue seul contre des bots, en réseau local ou en ligne.
 
-Ouvrir le dossier dans Godot 4.7 puis F5, ou :
+Le jeu est fait avec Godot 4.7 et écrit en GDScript. La carte, les unités et l'interface sont générées par le code.
 
-```sh
-/Applications/Godot.app/Contents/MacOS/Godot --path .
-```
+![Une partie : l'Archère dans sa base, devant le donjon bleu](docs/images/partie.png)
 
-## Distribuer
+## Télécharger
 
-```sh
-./tools/package.sh
-```
+La dernière version se trouve sur la page [Releases](https://github.com/Olidian/trois-voies/releases/latest).
 
-Produit dans `build/` : `TroisVoies-<version>-macos.dmg` (app universelle Intel et Apple Silicon, signature ad hoc), `TroisVoies-<version>-windows.zip` (exécutable avec icône et informations de version) et `TroisVoies-<version>-linux.tar.gz` (binaire, icône et fichier `.desktop`). La version vient de `config/version` dans `project.godot` et s'affiche en pied du menu principal.
+| Système | Fichier | Installation |
+|---|---|---|
+| macOS (Apple Silicon et Intel) | `TroisVoies-<version>-macos.dmg` | Ouvrir le .dmg et glisser l'application dans Applications. |
+| Windows 10 ou 11 (64 bits) | `TroisVoies-<version>-windows.zip` | Décompresser puis lancer `TroisVoies.exe`. |
+| Linux (x86_64) | `TroisVoies-<version>-linux.tar.gz` | Décompresser puis lancer `./TroisVoies.x86_64`. |
 
-- Icône : `icon.svg` (source unique), déclinée dans `assets/branding/` en `icon.icns` (macOS, avec la marge de la grille Apple), `icon.ico` (Windows, 16 à 256 px) et `icon_1024.png`. Écran de démarrage : `assets/branding/splash.png`.
-- L'app macOS n'est pas notarisée : au premier lancement, clic droit sur l'app puis « Ouvrir ». Pour la notariser, renseigner l'identité Developer ID et l'équipe Apple dans le préréglage macOS.
+Les exécutables ne sont pas signés, le système affiche donc un avertissement au premier lancement :
+
+- **macOS** : clic droit sur l'application, puis « Ouvrir ».
+- **Windows** : dans la fenêtre SmartScreen, « Informations complémentaires », puis « Exécuter quand même ».
+
+## Jouer
+
+![L'écran de sélection des héros](docs/images/heros.png)
+
+- **Solo** : choisissez un héros et affrontez une équipe de bots.
+- **Jouer en réseau local** : un joueur héberge un salon, les autres le trouvent automatiquement sur le même réseau.
+- **Jouer en ligne** : le menu liste les salons du serveur officiel. La partie démarre quand tous les joueurs du salon sont prêts, après un compte à rebours de 10 secondes ; des bots complètent les équipes.
+
+Clic droit pour se déplacer et attaquer, A Z E R pour les sorts (clavier AZERTY), P pour la boutique, B pour le rappel à la base. La liste complète est dans [Contrôles](#contrôles).
+
+## Sommaire
+
+- [Contenu](#contenu) : héros, sbires, monstres, bâtiments
+- [Niveaux et points de compétence](#niveaux-et-points-de-compétence)
+- [Attributs et objets](#attributs-et-objets)
+- [Contrôles](#contrôles)
+- [Lancer depuis les sources](#lancer-depuis-les-sources)
+- [Architecture](#architecture)
+- [Multijoueur en réseau local](#multijoueur-en-réseau-local)
+- [Serveur dédié en ligne (Docker)](#serveur-dédié-en-ligne-docker) : héberger ses propres salons
+- [Crédits](#crédits)
 
 ## Contenu
 
@@ -179,6 +204,25 @@ Les touches suivent la **position** QWERTY : sur AZERTY, les sorts sont **A Z E 
 | Discussion (en réseau) | Entrée pour écrire et envoyer, Échap pour fermer |
 
 Le jeu démarre en plein écran exclusif avec le curseur confiné à la fenêtre : sous macOS, pousser la souris en haut de l'écran fait défiler la caméra sans faire apparaître la barre de menus.
+
+## Lancer depuis les sources
+
+Il faut [Godot 4.7.2](https://godotengine.org/download). Ouvrir le dossier dans Godot 4.7 puis F5, ou :
+
+```sh
+/Applications/Godot.app/Contents/MacOS/Godot --path .
+```
+
+### Produire les exécutables
+
+```sh
+./tools/package.sh
+```
+
+Produit dans `build/` : `TroisVoies-<version>-macos.dmg` (app universelle Intel et Apple Silicon, signature ad hoc), `TroisVoies-<version>-windows.zip` (exécutable avec icône et informations de version) et `TroisVoies-<version>-linux.tar.gz` (binaire, icône et fichier `.desktop`). La version vient de `config/version` dans `project.godot` et s'affiche en pied du menu principal.
+
+- Icône : `icon.svg` (source unique), déclinée dans `assets/branding/` en `icon.icns` (macOS, avec la marge de la grille Apple), `icon.ico` (Windows, 16 à 256 px) et `icon_1024.png`. Écran de démarrage : `assets/branding/splash.png`.
+- L'app macOS n'est pas notarisée : au premier lancement, clic droit sur l'app puis « Ouvrir ». Pour la notariser, renseigner l'identité Developer ID et l'équipe Apple dans le préréglage macOS.
 
 ## Architecture
 
