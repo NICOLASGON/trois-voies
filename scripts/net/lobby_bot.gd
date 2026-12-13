@@ -7,10 +7,13 @@ extends Node
 ##   --auto-hero=id           héros voulu (ou le premier libre de l'équipe s'il est pris)
 ##   --auto-team              change une fois d'équipe en entrant au salon
 ##   --auto-ready[=s]         se déclare prêt (après s secondes, 2 par défaut)
+##   --auto-unready=s         retire son « Prêt » s secondes après être devenu prêt, puis se redéclare
+##                            prêt 3 s plus tard (une fois par passage au salon ; annulation du décompte)
 ##   --auto-launch=N          hôte : lance dès que N joueurs sont là et prêts (un essai anticipé
 ##                            montre d'abord le refus « pas encore prêts »)
 ##   --auto-end=s             hôte : termine la partie au bout de s secondes de jeu (victoire bleue)
-##   --auto-replay=N          hôte : « Rejouer » N fois (retour de tous au salon) avant de quitter
+##   --auto-replay=N          hôte : « Rejouer » N fois (retour de tous au salon) avant de quitter ;
+##                            client : demande « Retour au salon » à la fin de chaque partie
 ##   --auto-chat=texte        envoie ce message au salon puis en partie
 ##   --auto-surrender         en partie, propose l'abandon de son équipe (vote)
 ##   --auto-settings=N,b      hôte : règle le format (N contre N) et les bots (1 ou 0) au salon dès qu'un second joueur est là (v4)
@@ -22,6 +25,7 @@ extends Node
 var hero := ""
 var change_team := false
 var ready_delay := -1.0
+var unready_after := -1.0
 var launch_at := 0
 var end_after := -1.0
 var replays := 0
@@ -48,6 +52,9 @@ var _joining := false
 var _game_chat_sent := false
 var _team_chat_sent := false
 var _vote_sent := false
+var _unready_step := 0 ## --auto-unready : 0 en attente, 1 « Prêt » retiré, 2 fait
+var _ready_since := -1.0
+var _unready_t := 0.0
 
 
 static func wanted() -> bool:
@@ -65,6 +72,8 @@ func _ready() -> void:
 			hero = v
 		elif a == "--auto-team":
 			change_team = true
+		elif a.begins_with("--auto-unready="):
+			unready_after = v.to_float()
 		elif a.begins_with("--auto-ready"):
 			ready_delay = v.to_float() if v != "" else 2.0
 		elif a.begins_with("--auto-launch="):
@@ -120,6 +129,8 @@ func _process(delta: float) -> void:
 		_game_chat_sent = false
 		_team_chat_sent = false
 		_vote_sent = false
+		_unready_step = 0
+		_ready_since = -1.0
 	_lobby_t += delta
 	match Net.phase:
 		Net.Phase.NONE:
@@ -191,6 +202,22 @@ func _in_lobby() -> void:
 	if chat != "" and _chat_sent == 0 and _lobby_t > 1.0:
 		_chat_sent = 1
 		Net.lobby.send_chat(chat)
+	if unready_after >= 0.0 and _unready_step < 2:
+		if _unready_step == 0 and bool(me.ready):
+			if _ready_since < 0.0:
+				_ready_since = _lobby_t
+			elif _lobby_t - _ready_since >= unready_after:
+				_unready_step = 1
+				_unready_t = _lobby_t
+				print("[lobby-bot] retire son « Prêt »")
+				Net.lobby.action("ready", false)
+				return
+		elif _unready_step == 1:
+			if _lobby_t - _unready_t >= 3.0:
+				_unready_step = 2
+				print("[lobby-bot] de nouveau prêt")
+				Net.lobby.action("ready", true)
+			return
 	if ready_delay >= 0.0 and not bool(me.ready) and _lobby_t >= ready_delay:
 		Net.lobby.action("ready", true)
 	_try_launch()
@@ -222,6 +249,13 @@ func _in_game() -> void:
 		_vote_sent = true
 		print("[lobby-bot] vote d'abandon proposé")
 		Net.lobby.vote_surrender(true)
+	if Net.is_client() and replays > 0 and Game.ended:
+		if _ended_t < 0.0:
+			_ended_t = _t
+		elif _t - _ended_t > 2.0:
+			_ended_t = INF
+			print("[lobby-bot] client : demande de retour au salon")
+			Net.return_to_lobby()
 	if not Net.is_host_online():
 		return
 	if end_after > 0.0 and not Game.ended and Game.time >= end_after:

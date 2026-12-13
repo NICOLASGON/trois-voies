@@ -5,7 +5,8 @@ extends CanvasLayer
 ## cartouches de HeroSelect, un héros déjà pris par un coéquipier est voilé), discussion, et les
 ## actions : Changer d'équipe, Voie, Prêt, Lancer (hôte, quand tous sont prêts), Quitter.
 ## L'hôte a aussi « Réglages de la partie » (format et bots en renfort) et « Expulser » sur la case
-## de chaque joueur (v4).
+## de chaque joueur (v4). Sur un serveur en ligne, personne ne lance : la partie part seule après un
+## compte à rebours quand tous sont prêts (voir NetLobby.countdown_left).
 ## Tout l'état vient de Net.lobby (NetLobby), que l'hôte tient à jour chez tous.
 
 const CARD_SCALE := 0.56
@@ -103,6 +104,11 @@ func _ready() -> void:
 	Net.lobby.changed.connect(_refresh)
 	Net.connection_failed.connect(_on_connection_failed)
 	_refresh()
+
+
+func _process(_delta: float) -> void:
+	if Net.lobby.countdown_left() >= 0.0:
+		_update_status() # décompte affiché seconde par seconde
 
 
 func _on_connection_failed(reason: String) -> void:
@@ -252,7 +258,10 @@ func _launch() -> void:
 
 func _refresh() -> void:
 	var lb := Net.lobby
-	_subtitle = "Salon de %s  ·  %d contre %d  ·  %s  ·  %d / %d joueurs" % [lb.host_name, lb.team_size, lb.team_size,
+	var where := lb.lobby_name if lb.lobby_name != "" else "Salon de %s" % lb.host_name
+	if lb.online:
+		where += "  ·  serveur en ligne"
+	_subtitle = "%s  ·  %d contre %d  ·  %s  ·  %d / %d joueurs" % [where, lb.team_size, lb.team_size,
 		"bots en renfort" if lb.fill_bots else "sans bots", lb.players.size(), lb.capacity()]
 	for c in _cols:
 		c.queue_redraw()
@@ -276,17 +285,34 @@ func _refresh() -> void:
 	var host := Net.mode == Net.Mode.HOST
 	_launch_btn.visible = host
 	_settings_btn.visible = host
-	var why := lb.launch_blocker()
-	_launch_btn.disabled = why != ""
-	if why == "":
-		_status.text = "Tous les joueurs sont prêts" + (" : à vous de lancer !" if host else " : l'hôte va lancer la partie")
-		_status.label_settings.font_color = UiStyle.GOLD_LIGHT
-	else:
-		_status.text = "En attente : " + why
-		_status.label_settings.font_color = UiStyle.MUTED
+	_launch_btn.disabled = lb.launch_blocker() != ""
+	_update_status()
 	for b in [_lane_btn, _ready_btn, _team_btn, _launch_btn]:
 		b.queue_redraw()
 	_header.queue_redraw()
+
+
+## Texte d'état : décompte du départ (serveur), joueurs attendus, ou qui lance.
+func _update_status() -> void:
+	var lb := Net.lobby
+	var left := lb.countdown_left()
+	var why := lb.launch_blocker()
+	var text := ""
+	var color := UiStyle.GOLD_LIGHT
+	if left >= 0.0:
+		text = "La partie commence dans %d s" % maxi(ceili(left), 1)
+		color = UiStyle.GOLD
+	elif why != "":
+		text = "En attente : " + why
+		color = UiStyle.MUTED
+	elif lb.online:
+		text = "Tous les joueurs sont prêts : la partie va commencer"
+	else:
+		text = "Tous les joueurs sont prêts" + (" : à vous de lancer !" if Net.mode == Net.Mode.HOST else " : l'hôte va lancer la partie")
+	if _status.text != text:
+		_status.text = text
+	_status.label_settings.font_color = color
+	_status.label_settings.font_size = 24 if left >= 0.0 else 19
 
 
 ## Voile d'un cartouche : héros pris par un coéquipier, ou choisi par le joueur.

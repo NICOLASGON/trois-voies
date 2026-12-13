@@ -95,6 +95,26 @@ Plan établi après lecture du code (décembre 2026). Les numéros de ligne cit�
   d'instantané 591 octets, plus gros paquet d'état privé 1 120 octets ; **lobby** réglages de l'hôte et expulsion.
   Reste : pas d'essai de la reconnexion par le seul nom (même code que le jeton) ; un écart de position isolé de
   4,4 m vu une fois en 3 contre 3 (glissade rapide prise pour une téléportation), journalisé désormais par l'hôte.
+- [x] **v5 : serveur dédié en ligne** : `--server` (salon sans joueur hôte, implique `--host --lobby --dedicated`,
+  cadence bridée à 60 images/s) ; au salon d'un serveur, personne ne lance, ne règle ni n'expulse (format et bots de la
+  ligne de commande) : quand tous les joueurs présents sont prêts, compte à rebours de 10 s chez tous, arrêté si
+  quelqu'un n'est plus prêt ou si un joueur pas prêt arrive, repris de 10 s ensuite, partie lancée à zéro ; retour seul
+  au salon 45 s après la fin d'une partie ou après `--idle-reset` s sans joueur. Annuaire `NetDirectory`
+  (`--directory[=port]`, UDP 7351) : les salons s'y inscrivent par battements `MOBA+` toutes les 2 s (`--register`,
+  `--public-address`, `--public-port`, clé `--directory-key`, adieu `MOBA-`), salon muet oublié après 6 s ; les clients
+  l'interrogent avec la demande `MOBA?` de la découverte LAN (`--online=hôte[:port]` pour les essais), accusé `MOBA=`
+  puis une réponse `MOBA!` par salon ; contre l'amplification, une demande servie par adresse toutes les 0,5 s et 64
+  salons au plus. Menu principal : Solo, « Jouer en réseau local » (Héberger ; Rejoindre : parties du réseau local,
+  adresse `hôte[:port]`), « Jouer en ligne » (champ « Serveur en ligne » mémorisé, salons de l'annuaire seulement),
+  Paramètres, Quitter ; `--open=lan|online`. Chaque salon a un nom visible des autres joueurs (listes et sous-titre de
+  l'écran du salon) : « Nom du salon » de la page Héberger (« Salon de <nom> » par défaut, `--lobby-name=…`), `--name=`
+  sur un serveur (`NOM` dans Docker). Protocole `moba-net-6`. Image
+  Docker `troisvoies-serveur` (Dockerfile, docker/entrypoint.sh, variables d'environnement) et `docker-compose.yml` :
+  annuaire et trois salons (7350, 7352, 7354). Mesures : environ 130 Mo par salon au repos, 300 Mo en partie 5 contre
+  5 avec 9 bots, 6 à 8 % d'un cœur, image de 506 Mo. Acceptation `tools/net_server_test.sh` : **local** (annuaire avec
+  clé, faux serveur à la mauvaise clé non listé, salon trouvé par l'annuaire, compte à rebours arrêté puis repris,
+  départ automatique, retour au salon sans joueur) et **docker** (pile d'essai à part, trois salons inscrits, client
+  local entré et parti en partie, nettoyage).
 
 ## 1. Objectif et périmètre
 
@@ -108,7 +128,9 @@ Dans le périmètre :
 - **Fin de partie** : écran de fin chez tous ; « Rejouer » ramène au salon.
 - **Déconnexion** : un bot reprend le héros ; reconnexion possible avec le même nom et un jeton de session.
 
-Hors périmètre : Internet (NAT, relais), matchmaking, spectateurs, arrivée en cours de partie d'un nouveau joueur, accélération du temps en réseau, anti-triche au-delà du filtrage par équipe.
+Internet (v5) : serveur dédié et annuaire joignables sur des ports UDP ouverts ; pas de traversée de NAT ni de relais.
+
+Hors périmètre : traversée de NAT et relais (un serveur sur Internet exige des ports ouverts), matchmaking, spectateurs, arrivée en cours de partie d'un nouveau joueur, accélération du temps en réseau, anti-triche au-delà du filtrage par équipe.
 
 ## 2. Décisions validées
 
@@ -124,7 +146,7 @@ Hors périmètre : Internet (NAT, relais), matchmaking, spectateurs, arrivée en
 
 ## 3. Architecture
 
-- Transport : `ENetMultiplayerPeer` + `SceneMultiplayer`. Ports : 7350 (jeu), 7351 (découverte).
+- Transport : `ENetMultiplayerPeer` + `SceneMultiplayer`. Ports : 7350 (jeu), 7351 (découverte, et annuaire d'un serveur en ligne en v5).
 - RPC fiables pour le salon, les commandes, l'apparition et la disparition d'entités, les événements et la discussion. Instantanés d'état en `PackedByteArray` par RPC `unreliable_ordered`, découpés en morceaux de 1 200 octets au plus, chacun décodable seul. Pas de MultiplayerSynchronizer (entités créées en code, besoin de filtrage par équipe et de quantification).
 - Canaux ENet : 0 fiable (salon, commandes, apparitions, événements), 1 non fiable ordonné (instantanés), 2 fiable (discussion).
 - Autoload `Net` (scripts/net/net.gd), `mode` ∈ {OFFLINE, HOST, CLIENT}. OFFLINE = hôte sans client : toute action passe par l'API de commandes, appliquée localement.

@@ -9,6 +9,11 @@ extends Node
 ## pas deux fois le même héros dans une équipe, lancement seulement quand tous sont prêts.
 ## Au lancement, il construit la description de la partie (GameSetup : places des humains, puis
 ## bots en renfort si `fill_bots`), l'envoie à tous et chacun recharge la scène (voir Net.begin_game).
+##
+## Serveur en ligne (Net.server) : personne ne règle, ne lance ni n'expulse (format et bots de la
+## ligne de commande). Dès que tous les joueurs sont prêts, un compte à rebours de COUNTDOWN s part ;
+## il s'annule si quelqu'un n'est plus prêt (ou si le lancement devient impossible), et la partie
+## démarre à zéro.
 
 signal changed
 signal chat_received(sender: String, team: int, text: String, team_only: bool)
@@ -21,10 +26,21 @@ const LANE_NAMES := {"top": "haut", "mid": "milieu", "bot": "bas"}
 const CHAT_MAX := 140
 const CHAT_INTERVAL := 0.4 ## s entre deux messages d'un même joueur
 const VOTE_TIME := 30.0
+const COUNTDOWN := 10.0 ## serveur : s entre « tous prêts » et le départ de la partie
 
 var team_size := 2
 var fill_bots := true
-var host_name := ""
+var host_name := "" ## nom du joueur hôte (ou du serveur)
+## Nom du salon, donné à son ouverture (« Salon de <hôte> » par défaut) et vu de tous.
+var lobby_name := ""
+const NAME_MAX := 32
+## Salon d'un serveur en ligne (Net.server).
+var online := false
+## Compte à rebours avant le départ (s restantes, -1 : aucun). Hôte : tenu à jour ; client : valeur
+## à l'émission de l'état, complétée par l'horloge locale (voir countdown_left).
+var countdown := -1.0
+var _countdown_ms := 0 ## client : instant local (ms) de réception de `countdown`
+var _counting_ready: Array = [] ## hôte : pairs prêts au départ du compte à rebours
 ## Joueurs dans l'ordre d'arrivée : {peer, name, team, hero, lane, ready}.
 var players: Array = []
 ## Aller-retour mesuré par l'hôte, par pair (ms).
@@ -48,10 +64,15 @@ func _ready() -> void:
 # =====================================================================================
 
 ## Ouvre le salon (l'hôte y figure, sauf --dedicated).
-func open(size: int, bots: bool, pname: String) -> void:
+func open(size: int, bots: bool, pname: String, lname := "") -> void:
 	team_size = clampi(size, 1, 5)
 	fill_bots = bots
 	host_name = pname
+	lobby_name = lname.strip_edges().left(NAME_MAX)
+	if lobby_name == "":
+		lobby_name = ("Salon de %s" % pname).left(NAME_MAX)
+	online = Net.server
+	countdown = -1.0
 	players.clear()
 	pings.clear()
 	chat_log.clear()
@@ -192,7 +213,8 @@ func bot_lanes(team: int, size := -1) -> Array[String]:
 
 
 func state() -> Dictionary:
-	return {"host": host_name, "team_size": team_size, "fill_bots": fill_bots, "players": players, "pings": pings}
+	return {"host": host_name, "team_size": team_size, "fill_bots": fill_bots, "players": players, "pings": pings,
+		"online": online, "countdown": countdown, "name": lobby_name}
 
 
 func _broadcast() -> void:
@@ -217,6 +239,10 @@ func apply_state(st: Dictionary) -> void:
 	fill_bots = bots
 	players = st.get("players", [])
 	pings = st.get("pings", {})
+	online = bool(st.get("online", false))
+	lobby_name = String(st.get("name", "")).strip_edges().left(NAME_MAX)
+	countdown = float(st.get("countdown", -1.0))
+	_countdown_ms = Time.get_ticks_msec()
 	changed.emit()
 
 
@@ -329,6 +355,7 @@ func reset_ready() -> void:
 		p.ready = false
 	_votes.clear()
 	vote = {}
+	countdown = -1.0
 
 
 # =====================================================================================
@@ -344,6 +371,59 @@ func _process(delta: float) -> void:
 		_measure_pings()
 	if not _votes.is_empty():
 		_tick_votes()
+	_tick_countdown(delta)
+
+
+# =====================================================================================
+# Compte à rebours (serveur)
+# =====================================================================================
+
+## Secondes avant le départ (-1 : pas de compte à rebours). Chez un client, sans dérive : valeur
+## reçue moins le temps écoulé depuis sa réception.
+func countdown_left() -> float:
+	if countdown < 0.0:
+		return -1.0
+	if Net.mode == Net.Mode.HOST:
+		return countdown
+	return maxf(countdown - (Time.get_ticks_msec() - _countdown_ms) / 1000.0, 0.0)
+
+
+## Hôte d'un serveur, au salon : départ du compte à rebours quand plus rien n'empêche de lancer,
+## annulation sinon, lancement à zéro. Hors du salon, aucun compte à rebours.
+func _tick_countdown(delta: float) -> void:
+	if not Net.server or Net.phase != Net.Phase.LOBBY:
+		countdown = -1.0
+		return
+	var why := launch_blocker()
+	if countdown < 0.0:
+		if why != "":
+			return
+		countdown = COUNTDOWN
+		_counting_ready.clear()
+		for p: Dictionary in players:
+			_counting_ready.append(int(p.peer))
+		print("[lobby] tous les joueurs sont prêts : départ dans %d s" % int(COUNTDOWN))
+		_system_message("Tous les joueurs sont prêts : la partie commence dans %d s" % int(COUNTDOWN))
+		_broadcast()
+		return
+	if why != "":
+		countdown = -1.0
+		var reason := why
+		if players.is_empty():
+			reason = "le salon est vide"
+		else:
+			for p: Dictionary in players:
+				if not bool(p.ready) or String(p.hero) == "":
+					reason = "%s %s prêt" % [String(p.name), "n'est plus" if _counting_ready.has(int(p.peer)) else "n'est pas"]
+					break
+		print("[lobby] départ annulé : ", reason)
+		_system_message("Départ annulé : " + reason)
+		_broadcast()
+		return
+	countdown -= delta
+	if countdown <= 0.0:
+		countdown = -1.0
+		Net.begin_game()
 
 
 func _measure_pings() -> void:

@@ -26,7 +26,18 @@ extends Node
 ##   --net-smoke-seconds=N  durée maximale du test de fumée (secondes réelles)
 ##   --lobby                avec --host : ouvre le salon au lieu de lancer aussitôt la partie
 ##   --no-bots              salon : pas de bots en renfort
+##   --lobby-name=texte     avec --host --lobby : nom du salon (« Salon de <nom> » par défaut ; sur un
+##                          serveur, le nom du salon est --name=)
 ##   --protocol=texte       (essais) se présente avec une autre version du protocole
+##   --server               serveur de salons en ligne : hôte sans joueur (implique --host --lobby
+##                          --dedicated), départ seul quand tous sont prêts (compte à rebours),
+##                          cadence bridée à 60 images/s, retour seul au salon
+##   --register=hôte[:port] serveur : s'inscrit auprès de cet annuaire (au lieu de la découverte LAN)
+##   --public-address=…     serveur : adresse annoncée à l'annuaire
+##   --public-port=N        serveur : port annoncé à l'annuaire (0 : celui de --port)
+##   --directory-key=clé    clé partagée entre l'annuaire et les serveurs
+##   --idle-reset=s         serveur : retour au salon après s secondes de partie sans joueur (60)
+##   --directory[=port]     rôle annuaire seul (port 7351 par défaut) : ni menu, ni carte
 ##
 ## Phases (v3) : NONE (menu, ou partie lancée en ligne de commande), LOBBY (salon), LOADING (carte en
 ## construction chez chacun), GAME (partie lancée depuis le salon). Le salon, la discussion, le ping
@@ -61,7 +72,7 @@ enum Mode { OFFLINE, HOST, CLIENT }
 enum Phase { NONE, LOBBY, LOADING, GAME }
 
 ## Version du protocole : l'hôte refuse un client différent.
-const PROTOCOL := "moba-net-5"
+const PROTOCOL := "moba-net-6"
 const DEFAULT_PORT := 7350
 const MAX_CLIENTS := 9
 ## Canaux ENet : 0 fiable (commandes, apparitions, événements), 1 non fiable ordonné (instantanés),
@@ -76,6 +87,8 @@ const RESUME_COUNTDOWN := 3.0 ## s de compte à rebours avant la reprise
 const PAUSE_REQUEST_INTERVAL := 10.0 ## s entre deux demandes de pause d'un même joueur
 const RECONNECT_TRIES := 10
 const RECONNECT_EVERY := 3.0 ## s entre deux tentatives de reconnexion
+const DEFAULT_DIRECTORY_PORT := 7351
+const ENDED_RESET := 45.0 ## serveur : s après la fin de partie avant le retour seul au salon
 
 var mode := Mode.OFFLINE
 var world: NetWorld = null
@@ -94,7 +107,20 @@ var welcome := {}
 var phase := Phase.NONE
 var want_lobby := false
 var fill_bots := true
+var lobby_name_arg := "" ## --lobby-name=… : nom du salon ouvert en ligne de commande
 var protocol := PROTOCOL ## version annoncée (--protocol=… pour les essais de refus)
+# --- Serveur dédié et annuaire ---
+var server := false ## --server : salon en ligne hébergé par un serveur sans joueur
+var register_address := "" ## --register=hôte[:port] : annuaire où inscrire ce salon
+var public_address := "" ## --public-address=… : adresse annoncée à l'annuaire
+var public_port := 0 ## --public-port=N : port annoncé (0 : port)
+var directory_key := "" ## --directory-key=… : clé partagée avec l'annuaire
+var idle_reset := 60.0 ## --idle-reset=s : partie sans aucun joueur depuis s secondes : retour au salon
+var directory_role := false ## --directory[=port] : cette instance n'est que l'annuaire
+var directory_port := DEFAULT_DIRECTORY_PORT
+var directory: NetDirectory
+var _idle_time := 0.0 ## serveur : s de chargement ou de partie sans aucun pair connecté
+var _ended_time := 0.0 ## serveur : s depuis la fin de la partie
 ## Partie à construire au prochain chargement de la scène (GameSetup envoyé par l'hôte).
 var pending_setup := {}
 ## Message d'erreur à montrer au retour au menu (connexion perdue, refus…).
@@ -161,6 +187,9 @@ func _ready() -> void:
 	discovery = LanDiscovery.new()
 	discovery.name = "Discovery"
 	add_child(discovery)
+	directory = NetDirectory.new()
+	directory.name = "Directory"
+	add_child(directory)
 	_load_settings()
 	if LobbyBot.wanted():
 		var bot := LobbyBot.new()
@@ -201,6 +230,8 @@ func _parse_args() -> void:
 			smoke_seconds = a.get_slice("=", 1).to_float()
 		elif a == "--lobby":
 			want_lobby = true
+		elif a.begins_with("--lobby-name="):
+			lobby_name_arg = a.substr("--lobby-name=".length()).strip_edges()
 		elif a == "--no-bots":
 			fill_bots = false
 		elif a.begins_with("--protocol="):
@@ -219,6 +250,28 @@ func _parse_args() -> void:
 			auto_pause_time = maxf(a.get_slice("=", 1).to_float(), 0.0)
 		elif a.begins_with("--token="):
 			_cli_token = a.get_slice("=", 1)
+		elif a == "--server":
+			server = true
+			want_host = true
+			want_lobby = true
+			dedicated = true
+		elif a.begins_with("--register="):
+			register_address = a.get_slice("=", 1)
+		elif a.begins_with("--public-address="):
+			public_address = a.get_slice("=", 1)
+		elif a.begins_with("--public-port="):
+			public_port = clampi(a.get_slice("=", 1).to_int(), 0, 65535)
+		elif a.begins_with("--directory-key="):
+			directory_key = a.get_slice("=", 1)
+		elif a.begins_with("--idle-reset="):
+			idle_reset = maxf(a.get_slice("=", 1).to_float(), 1.0)
+		elif a == "--directory" or a.begins_with("--directory="):
+			directory_role = true
+			if a.contains("="):
+				directory_port = clampi(a.get_slice("=", 1).to_int(), 1024, 65535)
+	if server:
+		# Sans écran, Godot tournerait sinon à pleine vitesse (100 % d'un cœur).
+		Engine.max_fps = 60
 
 
 # --- Réglages (user://settings.cfg) ---------------------------------------------------
@@ -418,7 +471,8 @@ func join(address: String, at_port := DEFAULT_PORT) -> Error:
 
 
 ## Héberge un salon (menu Héberger, ou --host --lobby) et l'annonce sur le réseau local.
-func host_lobby(size: int, bots: bool) -> Error:
+## `lobby_name` vide : « Salon de <nom du joueur> » ; sur un serveur, le nom du salon est --name=.
+func host_lobby(size: int, bots: bool, lobby_name := "") -> Error:
 	if multiplayer.multiplayer_peer == null or mode != Mode.HOST:
 		var err := start_host()
 		if err != OK:
@@ -426,8 +480,11 @@ func host_lobby(size: int, bots: bool) -> Error:
 			return err
 	phase = Phase.LOBBY
 	fill_bots = bots
-	lobby.open(size, bots, player_name)
-	discovery.start_host()
+	lobby.open(size, bots, player_name, player_name if server else lobby_name)
+	if server and register_address != "":
+		directory.start_register(register_address, directory_key)
+	else:
+		discovery.start_host()
 	return OK
 
 
@@ -694,7 +751,7 @@ func _s_lobby_welcome(st: Dictionary, token: String) -> void:
 	_store_token(token)
 	phase = Phase.LOBBY
 	lobby.apply_state(st)
-	print("[net] entré dans le salon de %s (%d/%d)" % [lobby.host_name, lobby.players.size(), lobby.capacity()])
+	print("[net] entré dans le salon de %s : « %s » (%d/%d)" % [lobby.host_name, lobby.lobby_name, lobby.players.size(), lobby.capacity()])
 	lobby_joined.emit()
 
 
@@ -785,6 +842,7 @@ func return_to_lobby() -> void:
 	lobby.reset_ready()
 	lobby.prune(peers)
 	departed.clear()
+	_loading_host = false
 	if pause.get("on", false):
 		_unpause()
 	phase = Phase.LOBBY
@@ -1106,6 +1164,8 @@ func _process(delta: float) -> void:
 				resume_game()
 	if mode == Mode.OFFLINE:
 		return
+	if server and mode == Mode.HOST:
+		_server_tick(delta)
 	if _join_timer > 0.0:
 		_join_timer -= delta
 		if _join_timer <= 0.0:
@@ -1153,6 +1213,27 @@ func _process(delta: float) -> void:
 		_stats_timer = 0.0
 
 
+## Serveur : retour seul au salon quand la partie est finie depuis ENDED_RESET s sans que personne
+## ait demandé « Retour au salon », ou quand plus aucun joueur n'est connecté depuis idle_reset s
+## (les bots ne jouent pas seuls indéfiniment). Temps réel : Net tourne même jeu en pause.
+func _server_tick(delta: float) -> void:
+	if phase != Phase.LOADING and phase != Phase.GAME:
+		_idle_time = 0.0
+		_ended_time = 0.0
+		return
+	_idle_time = _idle_time + delta if peers.is_empty() else 0.0
+	_ended_time = _ended_time + delta if phase == Phase.GAME and Game.ended else 0.0
+	if _idle_time >= idle_reset:
+		print("[server] aucun joueur depuis %d s : retour au salon" % int(idle_reset))
+	elif _ended_time >= ENDED_RESET:
+		print("[server] partie terminée depuis %d s : retour au salon" % int(ENDED_RESET))
+	else:
+		return
+	_idle_time = 0.0
+	_ended_time = 0.0
+	return_to_lobby()
+
+
 func shutdown() -> void:
 	if multiplayer.multiplayer_peer != null:
 		multiplayer.multiplayer_peer.close()
@@ -1168,3 +1249,5 @@ func shutdown() -> void:
 	pause = {"on": false}
 	if discovery != null:
 		discovery.stop()
+	if directory != null:
+		directory.stop()

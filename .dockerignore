@@ -1,0 +1,22 @@
+# Fichiers exclus du contexte de construction de l'image serveur.
+.git
+.gitignore
+.godot
+build/
+docs/
+tools/
+.claude
+**/.DS_Store
+android/
+
+# Empaquetage Docker lui-même (seul docker/entrypoint.sh est copié, explicitement).
+Dockerfile
+.dockerignore
+docker-compose.yml
+.env
+.env.example
+
+# Musique : chargée seulement si elle existe (ResourceLoader.exists) et coupée sans écran.
+assets/music/
+
+README.md

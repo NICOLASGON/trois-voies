@@ -1,0 +1,101 @@
+# Trois Voies : un annuaire et trois salons de jeu, chacun dans son conteneur.
+#
+#   docker compose up -d --build     construit l'image et démarre le tout
+#   docker compose logs -f salon-1   suit le journal d'un salon
+#   docker compose down              arrête et supprime les conteneurs
+#
+# Les réglages communs (clé de l'annuaire, adresse publique) se mettent dans un fichier .env
+# à côté de ce fichier (modèle : .env.example).
+#
+# Ajouter un salon : copier le bloc « salon-3 » en « salon-4 », puis lui donner un port de jeu
+# libre (par exemple 7356) À LA FOIS dans PORT et dans « ports » (« 7356:7356/udp ») : le port
+# du conteneur doit être égal au port publié, car c'est lui que le salon annonce à l'annuaire.
+# Éviter 7351, réservé à l'annuaire.
+#
+# Hébergement sur Internet :
+#   - ouvrir (pare-feu, redirection de ports de la box ou du routeur) le port UDP 7351 de
+#     l'annuaire et le port UDP de chaque salon (7350, 7352, 7354, …) ;
+#   - les salons lancés sur la même machine que l'annuaire n'ont rien à régler : l'annuaire donne
+#     aux clients sa propre adresse (celle qu'ils ont utilisée pour le joindre) ;
+#   - un salon hébergé sur une AUTRE machine doit annoncer l'adresse où les clients le joindront :
+#     ADRESSE_PUBLIQUE=<nom DNS ou IP publique de sa machine>, ANNUAIRE=<adresse de l'annuaire>:7351,
+#     et PORT_PUBLIC si le port vu d'Internet diffère de PORT (redirection d'un port vers un autre) ;
+#   - définir CLE_ANNUAIRE (même valeur partout) pour que seuls vos salons puissent s'inscrire.
+
+name: troisvoies
+
+x-salon: &salon
+  image: troisvoies-serveur
+  build:
+    context: .
+  restart: unless-stopped
+  depends_on:
+    - annuaire
+  stop_grace_period: 5s
+  deploy:
+    resources:
+      limits:
+        cpus: "1.5"
+        memory: 1g
+  logging: &journaux
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "3"
+
+x-env-salon: &env-salon
+  ROLE: salon
+  FORMAT: "5"
+  BOTS: "1"
+  ANNUAIRE: annuaire:7351
+  CLE_ANNUAIRE: ${CLE_ANNUAIRE:-}
+  ADRESSE_PUBLIQUE: ${ADRESSE_PUBLIQUE:-}
+  DELAI_RETOUR_SALON: "60"
+
+services:
+  annuaire:
+    image: troisvoies-serveur
+    build:
+      context: .
+    restart: unless-stopped
+    stop_grace_period: 5s
+    environment:
+      ROLE: annuaire
+      PORT_ANNUAIRE: "7351"
+      CLE_ANNUAIRE: ${CLE_ANNUAIRE:-}
+    ports:
+      - "7351:7351/udp"
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 384m
+    logging: *journaux
+
+  salon-1:
+    <<: *salon
+    environment:
+      <<: *env-salon
+      NOM: Taverne du Dragon
+      PORT: "7350"
+    ports:
+      - "7350:7350/udp"
+
+  salon-2:
+    <<: *salon
+    environment:
+      <<: *env-salon
+      NOM: Pont des Trois Voies
+      PORT: "7352"
+    ports:
+      - "7352:7352/udp"
+
+  salon-3:
+    <<: *salon
+    environment:
+      <<: *env-salon
+      NOM: Escarmouche à deux
+      PORT: "7354"
+      FORMAT: "2"
+    ports:
+      - "7354:7354/udp"

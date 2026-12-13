@@ -23,7 +23,9 @@ extends Node3D
 ##                              sans --hero, un écran de choix s'affiche ; sans --enemy, adversaire au hasard)
 ##   --host, --join=ip, --name=nom, --windowed, --dedicated   partie en réseau local (voir net/net.gd)
 ##   --host --lobby             ouvre le salon (v3) au lieu de lancer la partie
-##   --open=menu|join|host|settings  ouvre le menu principal (ou sa page Rejoindre / Héberger / Paramètres)
+##   --server, --directory      serveur de salons en ligne, annuaire seul (voir net/net.gd)
+##   --open=menu|lan|join|host|online|settings  ouvre le menu principal (ou sa page Réseau local / Rejoindre /
+##                              Héberger / En ligne / Paramètres)
 ##
 ## Sans argument qui désigne une partie, le menu principal s'affiche (Solo, Héberger, Rejoindre,
 ## Quitter). Le passage du salon à la partie (et le retour) recharge cette scène : Net.phase dit
@@ -95,6 +97,12 @@ func _ready() -> void:
 		get_tree().node_added.connect(_matte_imported)
 	get_tree().root.theme = UiStyle.theme() # direction artistique commune des menus
 	_parse_args()
+	# --directory : cette instance n'est que l'annuaire des salons en ligne (ni menu, ni carte).
+	if Net.directory_role:
+		if not Net.directory.start_server(Net.directory_port, Net.directory_key):
+			push_error("[directory] impossible d'écouter le port %d" % Net.directory_port)
+			get_tree().quit(2)
+		return
 	_setup_input()
 	_setup_window()
 	if Net.loopback:
@@ -124,21 +132,21 @@ func _ready() -> void:
 		_run_client()
 		return
 	if cli_host and Net.want_lobby:
-		if Net.host_lobby(team_size, Net.fill_bots) != OK:
+		if Net.host_lobby(team_size, Net.fill_bots, Net.lobby_name_arg) != OK:
 			push_error("[net] " + Net.last_error)
 			get_tree().quit(2)
 			return
 		_show_lobby()
 		return
 	var no_player := Net.dedicated or (cli_host and DisplayServer.get_name() == "headless")
-	var menu_page := open_ui if open_ui in ["menu", "join", "host", "settings"] else ""
+	var menu_page := open_ui if open_ui in ["menu", "lan", "join", "host", "online", "settings"] else ""
 	var skip_menu := cli_host or no_player or player_hero_id != "" or Game.autotest or screenshot_path != "" \
 		or (open_ui != "" and menu_page == "") or Net.solo_again
 	Net.solo_again = false
 	if not skip_menu or menu_page != "":
 		var menu := MainMenu.new()
 		add_child(menu)
-		if menu_page in ["join", "host", "settings"]:
+		if menu_page in ["lan", "join", "host", "online", "settings"]:
 			menu.open_page(menu_page)
 		if menu_page != "" and screenshot_path != "":
 			get_tree().create_timer(1.0).timeout.connect(_take_screenshot)

@@ -204,7 +204,12 @@ scripts/
                           interpolation et horloge chez le client
   net/net_events.gd       crochets d'événements (effets, animations, projectiles, signaux de jeu), muets hors réseau
   net/net_factory.gd      marionnettes du client (mêmes classes, `simulated = false`)
-  net/net_smoke.gd        pilote du test de fumée réseau (--net-bot)
+  net/net_lobby.gd        salon : joueurs, équipes, héros, Prêt, discussion, vote d'abandon, compte à rebours d'un serveur
+  net/lan_discovery.gd    découverte des parties (réseau local, et serveur en ligne s'il est réglé)
+  net/net_directory.gd    annuaire des salons en ligne (--directory) et inscription d'un serveur (--register)
+  net/net_sim_peer.gd     conditions réseau simulées (--net-lag, --net-jitter, --net-loss)
+  net/lobby_bot.gd        pilote automatique du menu et du salon (--discover, --auto-…)
+  net/net_smoke.gd        pilote du test de fumée réseau (--net-bot) ; net_spell_test.gd, net_v4_test.gd : essais
 ```
 
 ## Multijoueur en réseau local
@@ -217,28 +222,44 @@ de session, ou à défaut même nom), il retrouve son héros avec son or, ses ob
 ### Menu principal
 
 Sans argument, le jeu s'ouvre sur le menu principal : champ **Votre nom** (mémorisé dans `user://settings.cfg`),
-**Solo** (écran de choix des héros, comme avant), **Héberger**, **Rejoindre** et **Quitter**.
+**Solo** (écran de choix des héros, comme avant), **Jouer en réseau local**, **Jouer en ligne**, **Paramètres** et
+**Quitter**.
 
-- **Héberger** : format de la bataille (1 contre 1 à 5 contre 5) et « Compléter les équipes avec des bots », puis
-  « Ouvrir le salon ». Le salon est annoncé sur le réseau local.
-- **Rejoindre** : liste des parties trouvées sur le réseau local (nom de l'hôte, format, places, ping ; clic pour
-  rejoindre), champ **Adresse** pour une IP saisie à la main, **Actualiser** et **Retour**. Refus clairs dans le bandeau
-  d'état : « Version différente », « Partie pleine », « Partie en cours », « Hôte injoignable ».
+- **Jouer en réseau local** mène au choix entre **Héberger** et **Rejoindre** :
+  - **Héberger** : **Nom du salon** (« Salon de <votre nom> » par défaut, visible des autres joueurs), format de la
+    bataille (1 contre 1 à 5 contre 5) et « Compléter les équipes avec des bots », puis « Ouvrir le salon ». Le salon
+    est annoncé sur le réseau local ;
+  - **Rejoindre** : liste des parties trouvées sur le réseau local (nom du salon, format, places, ping ; clic pour
+    rejoindre), champ **Adresse** pour une IP ou un nom saisi à la main (`hôte` ou `hôte:port`), **Actualiser** et
+    **Retour**.
+- **Jouer en ligne** : champ **Serveur en ligne** (adresse de l'annuaire d'un serveur dédié, mémorisée, voir
+  « Serveur dédié en ligne ») et liste des seuls salons qu'il annonce (nom, format, places, ping jusqu'à l'annuaire),
+  avec l'état de la recherche (aucun serveur réglé, recherche, serveur introuvable ou muet, aucun salon).
+
+Refus clairs dans le bandeau d'état : « Version différente », « Partie pleine », « Partie en cours », « Hôte
+injoignable » (« Salon injoignable » en ligne).
 
 Découverte : seuls les hôtes écoutent (UDP 7351) ; un client diffuse sa demande depuis un port éphémère vers l'adresse
-de diffusion de chaque interface, 255.255.255.255 et 127.0.0.1 ; l'hôte répond en direct (nom, places, version, phase,
-port), le ping est mesuré sur l'aller-retour. Jeu : UDP 7350. macOS peut demander d'autoriser les connexions entrantes
-de Godot sur l'hôte.
+de diffusion de chaque interface, 255.255.255.255 et 127.0.0.1 ; l'hôte répond en direct (nom du salon, places,
+version, phase, port), le ping est mesuré sur l'aller-retour. En ligne, la même demande part vers le seul annuaire, sans
+diffusion locale. Jeu : UDP 7350. macOS peut demander d'autoriser les connexions entrantes de Godot sur l'hôte.
+Protocole actuel : `moba-net-6` (affiché au pied du menu ; un client d'une autre version est refusé).
 
 ### Salon
 
-Deux colonnes, **Équipe bleue** et **Équipe rouge** : portrait, nom, héros et voie, ping, sceau « Prêt » de chaque
-joueur ; les places libres indiquent le bot qui les tiendra (et sa voie). Au centre, les cartes des héros : pas deux
+Sous le titre : nom du salon, format, bots et nombre de joueurs. Deux colonnes, **Équipe bleue** et **Équipe rouge** :
+portrait, nom, héros et voie, ping, sceau « Prêt » de chaque joueur ; les places libres indiquent le bot qui les tiendra (et sa voie). Au centre, les cartes des héros : pas deux
 fois le même héros dans une équipe (« Pris par … »). Actions : **Changer d'équipe**, **Voie** (haut, milieu, bas),
 **Prêt** / **Plus prêt**, **Lancer la partie** (hôte seulement, actif quand tous les joueurs sont prêts),
 **Quitter le salon**. Discussion en bas à gauche (Entrée pour envoyer). L'hôte a aussi **Réglages de la partie**
 (format 1 contre 1 à 5 contre 5, « Compléter avec des bots » ; un changement retire le sceau « Prêt » de chacun) et
 une plaque **Expulser** sur la case de chaque joueur.
+
+Salon d'un serveur dédié (`--server`, voir « Serveur dédié en ligne ») : pas d'hôte joueur, donc ni **Lancer la
+partie**, ni réglages, ni expulsion ; le format et les bots sont ceux du serveur. Dès que tous les joueurs présents
+sont prêts, un compte à rebours de 10 s s'affiche chez tous ; si quelqu'un retire son « Prêt » (ou si un nouveau
+joueur pas encore prêt arrive), il s'arrête, et repart de 10 s quand tout le monde est de nouveau prêt. À zéro, la
+partie démarre (un joueur seul et prêt la lance donc aussi, avec les bots).
 
 Au lancement : écran « Chargement de la carte » (les deux équipes face à face, jauge des joueurs prêts) ; la partie
 démarre quand toutes les cartes sont construites (60 s au plus). Les places libres sont complétées par des bots si
@@ -293,8 +314,8 @@ Elles sautent le menu (comme `--hero`, `--autotest` ou `--screenshot`) :
 Godot --path . -- --host --team-size=3 --hero=mage --name=Alice --windowed
 Godot --path . -- --join=127.0.0.1 --name=Bob --windowed
 # salon ouvert tout de suite (format 5 contre 5) ; --no-bots pour ne pas compléter les équipes
-Godot --path . -- --host --lobby --team-size=5 --name=Alice --windowed
-# menu principal ouvert sur sa page Rejoindre ou Héberger
+Godot --path . -- --host --lobby --team-size=5 --name=Alice --lobby-name="Taverne d'Alice" --windowed
+# menu principal ouvert sur une page (menu, lan, join, host, online, settings)
 Godot --path . -- --open=join --windowed
 ```
 
@@ -305,7 +326,16 @@ Arguments : `--host`, `--join=adresse`, `--lobby`, `--no-bots`, `--port=N` (7350
 `--windowed` (fenêtre sur une moitié d'écran), `--dedicated` (hôte sans joueur : au salon il n'a pas de place, toutes
 vont aux clients et aux bots), `--team-size=N`, `--net-stats` (débit dans le journal toutes les 5 s, et cadre en jeu
 au-dessus de la mini-carte : reçu, émis, ping, pertes simulées), `--net-loopback` (solo : chaque commande passe par la
-sérialisation), `--open=menu|join|host`.
+sérialisation), `--open=menu|lan|join|host|online|settings` (page du menu principal ouverte au démarrage),
+`--lobby-name=texte` (avec `--host --lobby` : nom du salon, « Salon de <nom> » par défaut).
+
+Serveur dédié et annuaire (voir « Serveur dédié en ligne ») : `--server` (salon sans joueur hôte, implique `--host
+--lobby --dedicated`, cadence bridée à 60 images/s), `--register=hôte[:port]` (inscrit le salon auprès de cet annuaire
+au lieu de l'annoncer sur le réseau local), `--public-address=…` et `--public-port=N` (adresse et port annoncés à
+l'annuaire), `--directory-key=clé` (clé partagée entre l'annuaire et les salons), `--idle-reset=s` (retour au salon
+après s secondes de partie sans aucun joueur, 60 par défaut), `--directory[=port]` (cette instance n'est que
+l'annuaire, port 7351 par défaut : ni menu, ni carte). Côté client : `--online=hôte[:port]` (annuaire utilisé par la
+recherche, sans l'enregistrer ; `--discover` cherche alors dans cet annuaire seulement).
 
 Conditions réseau simulées (v4, `NetSimPeer` enveloppe le pair ENet : chaque paquet entrant et sortant est retenu
 avant d'être livré) : `--net-lag=ms` (délai ajouté dans chaque sens : l'aller-retour augmente de deux fois ce délai),
@@ -317,8 +347,10 @@ la vue de son équipe), `--net-autopause=s` (durée de la pause automatique, 30 
 session imposé).
 
 Pilote automatique du menu et du salon (essais, voir `scripts/net/lobby_bot.gd`) : `--discover` (rejoint la première
-partie trouvée), `--auto-hero=id`, `--auto-team`, `--auto-ready[=s]`, `--auto-launch=N` (hôte : lance dès que N
-joueurs sont là et prêts), `--auto-end=s`, `--auto-replay=N`, `--auto-chat=texte`, `--auto-surrender`,
+partie trouvée sur le réseau local, ou dans l'annuaire avec `--online=…`), `--auto-hero=id`, `--auto-team`, `--auto-ready[=s]`,
+`--auto-unready=s` (retire « Prêt » s secondes après l'avoir donné, puis se redéclare prêt 3 s plus tard : arrêt et
+reprise du compte à rebours d'un serveur), `--auto-launch=N` (hôte : lance dès que N joueurs sont là et prêts),
+`--auto-end=s`, `--auto-replay=N`, `--auto-chat=texte`, `--auto-surrender`,
 `--auto-quit=s`, `--ui-shot=chemin@s[,…]` (captures en temps réel, menus compris), `--protocol=…` (version annoncée,
 pour l'essai de refus), `--load-hold=s` (écran de chargement tenu au moins s secondes), `--auto-settings=N,b` (hôte :
 format et bots), `--auto-kick=nom` (hôte : expulse ce joueur), `--auto-open=settings` (ouvre les réglages du salon).
@@ -333,7 +365,16 @@ tools/net_lobby_test.sh   # salon à 4 (découverte + IP), 2 contre 2 complété
                           # refus « Version différente » et « Partie pleine » ; « [lobby-test] OK »
 tools/net_v4_test.sh      # v4 : audit du brouillard, reconnexion, pause, 120 ms et 5 % de pertes, débit en 5 contre 5
 tools/net_v4_test.sh pause reconnect   # scénarios choisis ; SHOTS=dossier : captures v4_*.png (clients avec fenêtre)
+tools/net_server_test.sh  # serveur dédié : annuaire et salon locaux, puis pile Docker d'essai ; « [server-test] OK »
+tools/net_server_test.sh local   # sans Docker seulement (ports 7470 à 7472) ; « docker » : la pile seule (7480 à 7484)
 ```
+
+`tools/net_server_test.sh` : **local** (annuaire avec clé et serveur `--server` inscrit ; un faux serveur à la mauvaise
+clé n'est pas listé ; Alice trouve le salon par l'annuaire, Bruno entre par IP ; compte à rebours arrêté quand un joueur
+retire son « Prêt », repris, puis départ automatique de la partie ; tous partent : retour seul au salon avec
+`--idle-reset=5` ; salon de nouveau ouvert) ; **docker** (projet `troisvoies-test` sur des ports à part, image
+construite, trois salons inscrits, un client local trouve un salon par l'annuaire publié et y joue, retour au salon
+après son départ, conteneurs et réseau de l'essai supprimés même en cas d'échec ; sauté si Docker est absent).
 
 `tools/net_v4_test.sh` (`NetV4Test`, `--net-v4-test=mode`) : **audit** (salon 3 contre 3, hôte `--dedicated`, trois
 clients pilotés avec `--net-audit` : aucune position ennemie hors de vue envoyée ni reçue, attaque d'une unité cachée
@@ -349,6 +390,82 @@ l'hôte mesure l'écart de position et de PV vu par le client. `tools/net_spell_
 chaque sort et chaque actif (Frénésie, Entrave, Bénédiction, Passage, bottes) par le client sur un mannequin, l'hôte
 vérifie les effets (dégâts, étourdissement, entrave, ralentissement, bouclier, déplacement, zones, pièges, tourelles)
 et le client la réception des événements et des recharges.
+
+## Serveur dédié en ligne (Docker)
+
+Un serveur dédié héberge des salons permanents, sans joueur hôte, et un annuaire qui les liste aux clients. Une seule
+image (`troisvoies-serveur`, Godot 4.7.2 sans écran, Debian, arm64 et amd64) tient les deux rôles ; `docker-compose.yml`
+lance un annuaire (UDP 7351) et trois salons : « Taverne du Dragon » (5 contre 5, UDP 7350), « Pont des Trois Voies »
+(5 contre 5, UDP 7352) et « Escarmouche à deux » (2 contre 2, UDP 7354), tous avec des bots en renfort.
+
+```sh
+cp .env.example .env               # facultatif : clé de l'annuaire, adresse publique
+docker compose up -d --build       # construit l'image et démarre l'annuaire et les salons
+docker compose logs -f salon-1     # journal d'un salon
+docker compose down                # arrête et supprime les conteneurs
+```
+
+Variables d'environnement de l'image (`docker/entrypoint.sh`, qui les traduit en arguments du jeu) :
+
+| Variable | Rôle | Défaut |
+|---|---|---|
+| `ROLE` | `salon`, `annuaire` ou `brut` (seuls les arguments de `docker run` sont passés) | `salon` |
+| `NOM` | nom du salon, visible des joueurs (liste des salons, écran du salon) | `Salon Trois Voies` |
+| `PORT` | port UDP de jeu du salon | `7350` |
+| `FORMAT` | joueurs par équipe, de 1 à 5 | `5` |
+| `BOTS` | `1` : des bots complètent les équipes ; `0` : pas de bots | `1` |
+| `ANNUAIRE` | `hôte[:port]` de l'annuaire où inscrire le salon (vide : pas d'inscription) | vide |
+| `ADRESSE_PUBLIQUE` | adresse que l'annuaire donne aux clients pour joindre ce salon | vide |
+| `PORT_PUBLIC` | port donné aux clients, s'il diffère de `PORT` | vide |
+| `CLE_ANNUAIRE` | clé partagée entre l'annuaire et les salons | vide |
+| `DELAI_RETOUR_SALON` | secondes de partie sans aucun joueur avant le retour au salon (`--idle-reset`) | vide : 60 s |
+| `PORT_ANNUAIRE` | port UDP de l'annuaire | `7351` |
+
+Les arguments donnés à `docker run troisvoies-serveur …` sont ajoutés après ceux déduits des variables (ils
+l'emportent en cas de doublon) ; un premier argument qui n'est pas une option est exécuté comme une commande (`sh`).
+
+**Ajouter un salon** : copier le bloc `salon-3` de `docker-compose.yml` en `salon-4` et lui donner un port libre (par
+exemple 7356) à la fois dans `PORT` et dans `ports` (`"7356:7356/udp"`) : le port du conteneur doit être égal au port
+publié, car c'est lui que le salon annonce à l'annuaire. Éviter 7351, réservé à l'annuaire.
+
+**Hébergement sur Internet** :
+- ouvrir (pare-feu, redirection de ports de la box ou du routeur) le port UDP 7351 de l'annuaire et le port UDP de
+  chaque salon (7350, 7352, 7354…). Pas de traversée de NAT ni de relais : sans ports ouverts, personne n'entre ;
+- salons sur la même machine que l'annuaire : rien à régler, l'annuaire donne aux clients sa propre adresse (celle
+  qu'ils ont utilisée pour le joindre) ;
+- salon sur une autre machine : `ADRESSE_PUBLIQUE=<nom DNS ou IP publique de sa machine>`,
+  `ANNUAIRE=<adresse de l'annuaire>:7351`, et `PORT_PUBLIC` si le port vu d'Internet diffère de `PORT` ;
+- définir `CLE_ANNUAIRE` (même valeur partout, par exemple `openssl rand -hex 16`) : seuls vos salons peuvent alors
+  s'inscrire, les battements sans la bonne clé sont ignorés.
+
+**Rejoindre** : dans le menu, **Jouer en ligne**, saisir l'adresse de l'annuaire dans **Serveur en ligne** (par
+exemple `jeu.exemple.com`, ou `jeu.exemple.com:7351` ; mémorisée) puis **Valider** : les salons apparaissent avec leur
+nom (`NOM`), leur format, leurs places et leur ping. Sans annuaire, le champ **Adresse** de **Jouer en réseau local**,
+**Rejoindre** accepte `hôte:port` pour entrer directement dans un salon (`jeu.exemple.com:7352`).
+
+**Au salon** : personne ne lance, ne règle ni n'expulse ; le format et les bots sont ceux du serveur (`FORMAT`, `BOTS`).
+Quand tous les joueurs présents sont prêts, un compte à rebours de 10 s démarre chez tous ; il s'arrête si quelqu'un
+n'est plus prêt ou si un joueur pas encore prêt arrive, et repart de 10 s quand tout le monde est de nouveau prêt.
+
+**Retours automatiques au salon** : 45 s après la fin d'une partie si personne n'a demandé « Retour au salon », et
+après `DELAI_RETOUR_SALON` secondes (`--idle-reset`) de partie ou de chargement sans aucun joueur connecté (les bots ne
+jouent pas seuls indéfiniment). Le salon reste ouvert et inscrit à l'annuaire, qui oublie un salon muet depuis 6 s.
+
+**Sans Docker**, avec le binaire Godot et le projet :
+
+```sh
+# annuaire seul (ni menu, ni carte)
+Godot --headless --path . -- --directory=7351 --directory-key=secret
+# salon inscrit à cet annuaire
+Godot --headless --path . -- --server --name="Taverne du Dragon" --port=7350 --team-size=5 \
+  --register=127.0.0.1:7351 --directory-key=secret --idle-reset=60
+```
+
+Un `--server` sans `--register` s'annonce sur le réseau local comme un hôte ordinaire.
+
+Consommation mesurée : environ 130 Mo de mémoire par salon au repos, 300 Mo en partie
+5 contre 5 avec 9 bots, 6 à 8 % d'un cœur (cadence bridée à 60 images/s) ; image de 506 Mo.
+Limites du compose : 1,5 cœur et 1 Go par salon, 0,5 cœur et 384 Mo pour l'annuaire.
 
 ## Test automatique
 

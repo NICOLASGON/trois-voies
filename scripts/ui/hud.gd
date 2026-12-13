@@ -255,8 +255,19 @@ func _update_pause_button() -> void:
 	else:
 		var mine := int(Net.pause.get("peer", 0)) == Net.local_peer_id()
 		_pause_btn.label = "Demander la reprise" if paused else "Demander une pause"
-		_pause_btn.disabled = paused and not mine
+		_pause_btn.disabled = paused and not mine and not _host_away()
 	_pause_btn.queue_redraw()
+
+
+## Client : l'hôte n'a pas de joueur (serveur, --dedicated) ; aucun héros ne lui obéit. Il accorde
+## alors toute demande de pause et chacun peut demander la reprise (voir Net._c_resume_request).
+func _host_away() -> bool:
+	if not Net.is_client():
+		return false
+	for h in Game.heroes:
+		if is_instance_valid(h) and h.controller_peer == 1:
+			return false
+	return true
 
 
 func _toggle_global_pause() -> void:
@@ -264,7 +275,7 @@ func _toggle_global_pause() -> void:
 		Net.request_resume()
 	else:
 		Net.request_pause()
-		if Net.is_client():
+		if Net.is_client() and not _host_away():
 			announce("Demande de pause envoyée à l'hôte", UiStyle.GOLD_LIGHT)
 	close_pause_menu()
 
@@ -714,11 +725,13 @@ func _update_pause_banner() -> void:
 			_pause_sub.text = "La bataille retient son souffle"
 		elif own:
 			_pause_sub.text = "Pause accordée : demandez la reprise quand vous êtes prêt·e"
+		elif _host_away():
+			_pause_sub.text = "Chacun peut demander la reprise"
 		else:
 			_pause_sub.text = "Seul l'hôte peut reprendre la partie"
 		_pause_sub.label_settings.font_color = UiStyle.CREAM
 	var mine := int(st.get("peer", 0)) == Net.local_peer_id()
-	_pause_resume_btn.visible = resume_in < 0.0 and (Net.is_host_online() or mine)
+	_pause_resume_btn.visible = resume_in < 0.0 and (Net.is_host_online() or mine or _host_away())
 
 
 func _tick_ping(ping: Control) -> void:
