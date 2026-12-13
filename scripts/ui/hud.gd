@@ -10,7 +10,7 @@ var shop: ShopPanel
 var top_banner: TopBanner
 var feed: VBoxContainer
 var announce_label: Label
-var death_label: Label
+var death_screen: DeathScreen
 var game_over_panel: Control
 var game_over_title: Label
 var game_over_subtitle: Label
@@ -75,12 +75,12 @@ func _ready() -> void:
 	_place(announce_label, 0.5, 0.2, -600, 0, 600, 50)
 	root.add_child(announce_label)
 
-	death_label = _label(24)
-	death_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	death_label.label_settings.font_color = UiStyle.RED
-	death_label.visible = false
-	_place(death_label, 0.5, 0.32, -500, 0, 500, 44)
-	root.add_child(death_label)
+	# Écran de mort : son voile grise la partie sous tout le reste du HUD
+	death_screen = DeathScreen.new()
+	death_screen.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.add_child(death_screen)
+	root.add_child(death_screen.veil)
+	root.move_child(death_screen.veil, 0)
 
 	hero_panel = HeroPanel.new()
 	_place_rect(hero_panel, 0.5, 1.0, 0.5, 1.0, -HeroPanel.PANEL_SIZE.x / 2.0, -HeroPanel.PANEL_SIZE.y - 10.0, HeroPanel.PANEL_SIZE.x / 2.0, -10)
@@ -387,16 +387,6 @@ func _process(_delta: float) -> void:
 	# le fil des annonces se range sous la liste de l'équipe rouge
 	feed.offset_top = 12.0 + roster_red.content_height() + 10.0
 	feed.offset_bottom = feed.offset_top + 288.0
-	var p := Game.local_hero
-	if p != null:
-		death_label.visible = p.dead and not Game.ended
-		if p.dead:
-			var bb := ""
-			if p.buyback_cooldown_left() > 0.0:
-				bb = "rachat en recharge (%d s)" % ceili(p.buyback_cooldown_left())
-			else:
-				bb = "%s : rachat (%d or)" % [HeroPanel.key_label(KEY_B), ceili(p.buyback_cost())]
-			death_label.text = "Vous êtes tombé·e, retour dans %d s   ·   %s" % [ceili(p.respawn_left), bb]
 
 
 func _unhandled_input(event: InputEvent) -> void:
