@@ -24,6 +24,12 @@ Les exécutables ne sont pas signés, le système affiche donc un avertissement 
 - **macOS** : clic droit sur l'application, puis « Ouvrir ».
 - **Windows** : dans la fenêtre SmartScreen, « Informations complémentaires », puis « Exécuter quand même ».
 
+**Sous Linux**, le jeu utilise Vulkan par défaut : il faut une carte graphique et des pilotes compatibles Vulkan. Si le jeu ne démarre pas ou si l'affichage est incorrect, lancez-le avec OpenGL :
+
+```sh
+./TroisVoies.x86_64 --rendering-method gl_compatibility --rendering-driver opengl3
+```
+
 ## Jouer
 
 ![L'écran de sélection des héros](docs/images/heros.png)
