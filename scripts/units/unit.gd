@@ -581,11 +581,11 @@ func _on_velocity_computed(safe: Vector3) -> void:
 	# projeter à plusieurs fois sa vitesse dans une direction arbitraire. On borne donc à sa vitesse.
 	safe = safe.limit_length(get_move_speed())
 	if _obeys_orders_only():
+		if self == Game.local_hero and (safe - wanted).length() > 2.0:
+			# Diagnostic : ce que l'évitement aurait imposé au héros du joueur (désormais ignoré).
+			InputTrace.log_every("evitement", 1000, "évitement ignoré : voulu %s, il imposait %s | en marche %s | héros en %s" % [
+				InputTrace.v(wanted), InputTrace.v(safe), moving, InputTrace.v(global_position)])
 		safe = wanted # héros d'un joueur : il ne va que là où on l'envoie
-	if self == Game.local_hero and (safe - wanted).length() > 2.0:
-		# Diagnostic : l'évitement impose au héros du joueur un déplacement qu'il n'a pas demandé.
-		InputTrace.log_every("evitement", 250, "ÉVITEMENT : voulu %s réel %s | en marche %s cible %s | héros en %s" % [
-			InputTrace.v(wanted), InputTrace.v(safe), moving, target.display_name if target != null else "aucune", InputTrace.v(global_position)])
 	var before := global_position
 	velocity = safe
 	move_and_slide()

@@ -48,6 +48,8 @@ var hero_damage_dealt := 0.0
 var spell_damage_dealt := 0.0
 var recall_left := 0.0
 var attack_moving := false
+var _auto_acquired := false ## la cible a été prise d'office à l'arrêt, pas ordonnée par le joueur
+var _traced_held := 0 ## derniers états subis notés au journal de diagnostic
 var _traced_target: Unit = null ## dernière cible notée au journal de diagnostic
 var attack_move_goal := Vector3.ZERO
 ## Besace : une copie de la fiche de chaque objet (voir Items), avec son état propre :
@@ -205,10 +207,17 @@ func _physics_process(delta: float) -> void:
 	if recall_left > 0.0:
 		_process_recall(delta)
 	super._physics_process(delta)
+	if self == Game.local_hero:
+		# Diagnostic : états subis pendant lesquels le héros n'obéit pas (étourdi, immobilisé, bond).
+		var held := (1 if stun_time > 0.0 else 0) | (2 if root_time > 0.0 else 0) | (4 if busy_time > 0.0 else 0)
+		if held != _traced_held:
+			_traced_held = held
+			InputTrace.log("état du héros : étourdi %.2f s, immobilisé %.2f s, occupé %.2f s | héros en %s" % [
+				maxf(stun_time, 0.0), maxf(root_time, 0.0), maxf(busy_time, 0.0), InputTrace.v(global_position)])
 	if self == Game.local_hero and target != _traced_target:
 		# Diagnostic : toute prise ou perte de cible du héros du joueur (la poursuite le déplace).
 		_traced_target = target
-		InputTrace.log("cible du héros : %s | héros en %s, en marche %s vers %s" % [
+		InputTrace.log("cible du héros%s : %s | héros en %s, en marche %s vers %s" % [" (prise d'office)" if _auto_acquired else "",
 			("%s à %.1f m" % [target.display_name, flat_distance(target)]) if target != null else "aucune",
 			InputTrace.v(global_position), moving, InputTrace.v(move_goal)])
 
@@ -261,6 +270,22 @@ func _think() -> void:
 	elif is_human() and target == null and not moving and not stealth:
 		# À l'arrêt, le héros attaque tout seul l'ennemi le plus proche à portée.
 		target = Game.closest_unit(global_position, attack_range + radius, _auto_target_filter)
+		_auto_acquired = target != null
+
+
+## Une cible prise d'office (héros à l'arrêt) n'est jamais poursuivie : dès qu'elle sort de portée,
+## le héros la lâche et reste où le joueur l'a laissé. Sans cela il suivait un ennemi qui se
+## repliait jusque sous ses tours, sans le moindre ordre, et repartait après chaque déplacement.
+func _process_combat(delta: float) -> void:
+	if target == null:
+		_auto_acquired = false
+	elif _auto_acquired and is_valid_target(target) and flat_distance(target) > attack_range + radius + target.radius:
+		if self == Game.local_hero:
+			InputTrace.log("cible prise d'office lâchée (hors de portée, pas de poursuite) : %s" % target.display_name)
+		target = null
+		_auto_acquired = false
+		return
+	super._process_combat(delta)
 
 
 func _auto_target_filter(u: Unit) -> bool:
@@ -277,6 +302,7 @@ func command_move(pos: Vector3) -> void:
 
 func command_attack(u: Unit) -> void:
 	attack_moving = false
+	_auto_acquired = false
 	if is_valid_target(u):
 		target = u
 

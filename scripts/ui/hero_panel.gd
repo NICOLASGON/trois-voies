@@ -240,6 +240,11 @@ func _draw_ability(h: Hero, i: int) -> void:
 		top = Color("2a2623")
 		bottom = Color("171412")
 		rim = UiStyle.IRON_LIGHT
+	var cooling := cd > 0.0 and not locked ## en recharge : alvéole et icône grisées
+	if cooling:
+		top = Color("35312e")
+		bottom = Color("1c1917")
+		rim = UiStyle.IRON_LIGHT
 	if hot and not locked:
 		rim = UiStyle.GOLD_LIGHT
 	if ready:
@@ -252,7 +257,12 @@ func _draw_ability(h: Hero, i: int) -> void:
 		PackedColorArray([Color(0, 0, 0, 0.4), Color(0, 0, 0, 0.4), Color(0, 0, 0, 0), Color(0, 0, 0, 0)]))
 	var icon_r := Rect2(r.position + Vector2(-2, -2), Vector2(64, 64))
 	_draw_icon(String(a.get("icon", "")), Rect2(icon_r.position + Vector2(0, 2), icon_r.size), Color(UiStyle.INK, 0.6))
-	_draw_icon(String(a.get("icon", "")), icon_r, UiStyle.CREAM if not locked else Color(0.42, 0.39, 0.36))
+	var icon_col := UiStyle.CREAM
+	if locked:
+		icon_col = Color(0.42, 0.39, 0.36)
+	elif cooling:
+		icon_col = Color(0.55, 0.53, 0.5)
+	_draw_icon(String(a.get("icon", "")), icon_r, icon_col)
 	if cd > 0.0:
 		# voile de recharge : secteur qui se referme dans le sens des aiguilles d'une montre
 		var frac := clampf(cd / float(a.cooldown), 0.0, 1.0)
@@ -458,9 +468,10 @@ func _draw_items(h: Hero) -> void:
 		var c := inner.get_center()
 		if cd > 0.0:
 			# voile de recharge, comme pour les sorts
+			draw_rect(inner, Color(0.3, 0.29, 0.28, 0.72)) # objet grisé tant qu'il recharge
 			var frac := clampf(cd / maxf(float(it.cd_max), 0.01), 0.0, 1.0)
 			var a0 := -PI * 0.5 + TAU * (1.0 - frac)
-			draw_colored_polygon(_sector(c, inner.size.x * 0.5, a0, PI * 1.5), Color(0.04, 0.03, 0.02, 0.78))
+			draw_colored_polygon(_sector(c, inner.size.x * 0.5, a0, PI * 1.5), Color(0.04, 0.03, 0.02, 0.6))
 			draw_line(c, _on_square(c, inner.size.x * 0.5, a0), Color(UiStyle.GOLD_LIGHT, 0.85), 1.2, true)
 			var txt := "%d" % ceili(cd) if cd >= 1.0 else "%.1f" % cd
 			UiStyle.draw_text(self, Vector2(r.position.x, r.position.y + 21.0), txt, 15, Color.WHITE, r.size.x, HORIZONTAL_ALIGNMENT_CENTER, 4, UiStyle.numeric())
