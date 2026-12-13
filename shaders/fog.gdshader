@@ -17,7 +17,13 @@ void vertex() {
 
 void fragment() {
 	float depth = texture(depth_tex, SCREEN_UV).x;
+	// Vulkan et Metal : profondeur de 0 à 1. OpenGL (rendu Compatibilité) : de -1 à 1, sans quoi
+	// la position reconstruite est fausse et tout l'écran passe pour « hors de vue ».
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	vec3 ndc = vec3(SCREEN_UV, depth) * 2.0 - 1.0;
+#else
 	vec3 ndc = vec3(SCREEN_UV * 2.0 - 1.0, depth);
+#endif
 	vec4 view = INV_PROJECTION_MATRIX * vec4(ndc, 1.0);
 	view.xyz /= view.w;
 	vec3 world = (INV_VIEW_MATRIX * vec4(view.xyz, 1.0)).xyz;
