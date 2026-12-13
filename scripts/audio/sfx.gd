@@ -64,13 +64,14 @@ const SOUNDS := {
 	"splash": [2, -7.0, 0.1, 0.15],
 	"dark": [3, -8.0, 0.1, 0.25],
 	"gem": [3, -10.0, 0.08, 0.15],
-	# voix de l'annonceur (éliminations du joueur, voir KillFeedback)
+	# voix de l'annonceur (éliminations du joueur, voir KillFeedback ; sa mort, voir DeathScreen)
 	"announce_first_blood": [1, -3.0, 0.0, 0.0],
 	"announce_elimination": [1, -3.0, 0.0, 0.0],
 	"announce_double": [1, -3.0, 0.0, 0.0],
 	"announce_triple": [1, -3.0, 0.0, 0.0],
 	"announce_quadra": [1, -3.0, 0.0, 0.0],
 	"announce_penta": [1, -3.0, 0.0, 0.0],
+	"announce_you_died": [1, -3.0, 0.0, 0.0], # mort du joueur (voir DeathScreen)
 }
 
 ## effet visuel (nom donné à NetEvents.fx) -> son

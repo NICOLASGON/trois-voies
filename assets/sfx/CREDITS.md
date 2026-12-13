@@ -43,3 +43,7 @@ CC-BY-SA 4.0.
 | `announce_triple_1.ogg` | Triple Kill |
 | `announce_quadra_1.ogg` | Unstoppable |
 | `announce_penta_1.ogg` | Rampage |
+
+« You Died » (`announce_you_died_1.ogg`, joué à la mort du joueur) vient d'un autre pack du même
+auteur, **DRAGON - Announcer Audio Pack**, de **VoiceBosch** (SoundBiter), lui aussi sous licence
+**CC-BY-SA 4.0** : https://opengameart.org/node/162713. Il a été traité de la même façon.

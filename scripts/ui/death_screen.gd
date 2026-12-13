@@ -50,6 +50,7 @@ func _process(delta: float) -> void:
 	var dead := p != null and p.dead and not Game.ended
 	if dead and not _was_dead:
 		_total = maxf(p.respawn_left, 1.0)
+		Sfx.ui("announce_you_died")
 		if _killer == "":
 			_killer = "les défenses ennemies"
 	if not dead and _was_dead:
