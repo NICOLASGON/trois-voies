@@ -3,9 +3,11 @@ extends CanvasLayer
 ## Écran de choix du héros, affiché avant la partie, mis en scène comme une salle d'armes :
 ## fond de cuir sombre à croisillons, bannières des deux camps, un cartouche armorié par héros.
 ## Émet `chosen(hero_id, enemy_id)`. L'adversaire est tiré au hasard, ou choisi dans la liste.
+## Avec `can_go_back`, un bouton « Retour » (ou Échap) émet `chosen("", "")` : retour au menu.
 
 signal chosen(hero_id: String, enemy_id: String)
 
+var can_go_back := false
 var _enemy_pick: OptionButton
 
 
@@ -42,7 +44,8 @@ func _ready() -> void:
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	var rows := ceili(Game.HEROES.size() / 3.0)
 	var full_h := rows * 208.0 + (rows - 1) * 18.0
-	var room := get_viewport().get_visible_rect().size.y - 132.0 - 42.0 - 2 * 20.0 - 48.0
+	# marge : les filets dorés du fond courent à 26 px des bords haut et bas
+	var room := get_viewport().get_visible_rect().size.y - 132.0 - 42.0 - 2 * 20.0 - 120.0
 	scroll.custom_minimum_size = Vector2(3 * 350.0 + 2 * 18.0 + 16.0, minf(full_h, maxf(room, 208.0)))
 	scroll.add_child(grid)
 	box.add_child(scroll)
@@ -66,6 +69,22 @@ func _ready() -> void:
 	_enemy_pick.custom_minimum_size = Vector2(230, 42)
 	_enemy_pick.focus_mode = Control.FOCUS_NONE
 	row.add_child(_enemy_pick)
+	if can_go_back:
+		var spacer := Control.new()
+		spacer.custom_minimum_size = Vector2(24, 0)
+		row.add_child(spacer)
+		row.add_child(MenuKit.button("Retour", _back, false, 200.0, 42.0))
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if can_go_back and event.is_action_pressed("ui_cancel"):
+		get_viewport().set_input_as_handled()
+		_back()
+
+
+func _back() -> void:
+	chosen.emit("", "")
+	queue_free()
 
 
 func _draw_backdrop(root: Control) -> void:

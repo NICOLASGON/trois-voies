@@ -143,27 +143,36 @@ func _ready() -> void:
 	var skip_menu := cli_host or no_player or player_hero_id != "" or Game.autotest or screenshot_path != "" \
 		or (open_ui != "" and menu_page == "") or Net.solo_again
 	Net.solo_again = false
-	if not skip_menu or menu_page != "":
-		var menu := MainMenu.new()
-		add_child(menu)
-		if menu_page in ["lan", "join", "host", "online", "settings"]:
-			menu.open_page(menu_page)
-		if menu_page != "" and screenshot_path != "":
-			get_tree().create_timer(1.0).timeout.connect(_take_screenshot)
-		menu.lobby_entered.connect(_show_lobby)
-		Net.connected.connect(_join_running_game, CONNECT_ONE_SHOT)
-		await menu.solo_chosen
-		if Net.connected.is_connected(_join_running_game):
-			Net.connected.disconnect(_join_running_game)
-	if (player_hero_id == "" and not Game.autotest and screenshot_path == "" and not no_player) or open_ui == "select":
+	var show_menu := not skip_menu or menu_page != ""
+	var want_select := (player_hero_id == "" and not Game.autotest and screenshot_path == "" and not no_player) or open_ui == "select"
+	while true:
+		if show_menu:
+			var menu := MainMenu.new()
+			add_child(menu)
+			if menu_page in ["lan", "join", "host", "online", "settings"]:
+				menu.open_page(menu_page)
+			if menu_page != "" and screenshot_path != "":
+				get_tree().create_timer(1.0).timeout.connect(_take_screenshot)
+			menu_page = "" # au retour du choix du héros, le menu rouvre sur l'accueil
+			menu.lobby_entered.connect(_show_lobby)
+			Net.connected.connect(_join_running_game, CONNECT_ONE_SHOT)
+			await menu.solo_chosen
+			if Net.connected.is_connected(_join_running_game):
+				Net.connected.disconnect(_join_running_game)
+		if not want_select:
+			break
 		var select := HeroSelect.new()
+		select.can_go_back = show_menu # Retour / Échap : revient au menu principal
 		add_child(select)
 		if open_ui == "select" and screenshot_path != "":
 			get_tree().create_timer(1.0).timeout.connect(_take_screenshot)
 		var picks: Array = await select.chosen
+		if picks[0] == "":
+			continue
 		player_hero_id = picks[0]
 		if enemy_hero_id == "":
 			enemy_hero_id = picks[1]
+		break
 	if player_hero_id == "":
 		player_hero_id = Game.random_hero_id() if Game.autotest or no_player else "archer"
 	if enemy_hero_id == "":
