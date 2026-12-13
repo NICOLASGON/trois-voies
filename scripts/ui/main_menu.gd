@@ -5,7 +5,8 @@ extends CanvasLayer
 ##   - accueil ;
 ##   - Héberger : format (1 contre 1 à 5 contre 5) et bots en renfort, puis ouverture du salon ;
 ##   - Rejoindre : parties trouvées sur le réseau local (LanDiscovery), adresse IP saisie, Actualiser ;
-##   - Paramètres : réglages graphiques (GraphicsSettings), appliqués et enregistrés aussitôt.
+##   - Paramètres : réglages graphiques (GraphicsSettings) et volume de la musique (Music),
+##     appliqués et enregistrés aussitôt.
 ## Émet `solo_chosen` (choix du héros puis partie solo) ou `lobby_entered` (salon ouvert ou rejoint).
 ## Une partie lancée en ligne de commande (--host sans --lobby) peut aussi être rejointe : main.gd
 ## écoute alors Net.connected.
@@ -19,6 +20,7 @@ var _home: Control
 var _host: Control
 var _join: Control
 var _settings: Control
+var _foot: Label ## pied de page (version) : masqué sur la page Paramètres, trop haute pour lui
 var _name: LineEdit
 var _status: MenuKit.StatusBanner
 var _format: MenuKit.Choice
@@ -64,12 +66,12 @@ func _ready() -> void:
 	_settings = _build_settings()
 	col.add_child(_settings)
 
-	var foot := MenuKit.label("Version %s  ·  réseau local  ·  protocole %s" % [ProjectSettings.get_setting("application/config/version", "dev"), Net.PROTOCOL], 14, Color(UiStyle.MUTED, 0.7), UiStyle.italic(), HORIZONTAL_ALIGNMENT_CENTER, 3)
-	foot.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	foot.offset_top = -62
-	foot.offset_left = -300
-	foot.offset_right = 300
-	root.add_child(foot)
+	_foot = MenuKit.label("Version %s  ·  réseau local  ·  protocole %s" % [ProjectSettings.get_setting("application/config/version", "dev"), Net.PROTOCOL], 14, Color(UiStyle.MUTED, 0.7), UiStyle.italic(), HORIZONTAL_ALIGNMENT_CENTER, 3)
+	_foot.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	_foot.offset_top = -62
+	_foot.offset_left = -300
+	_foot.offset_right = 300
+	root.add_child(_foot)
 
 	Net.connection_failed.connect(_on_failed)
 	Net.lobby_joined.connect(_on_lobby_joined)
@@ -119,6 +121,7 @@ func _panel(width: float) -> Array:
 func _show(page: Control) -> void:
 	for p in [_home, _host, _join, _settings]:
 		p.visible = p == page
+	_foot.visible = page != _settings
 
 
 # --- Accueil ---------------------------------------------------------------------------
@@ -197,6 +200,10 @@ func _build_settings() -> Control:
 	c.add_child(sync)
 	box.add_child(c)
 	box.add_child(MenuKit.label("Moins d'images et des ombres plus basses ménagent la batterie.", 15, Color(UiStyle.MUTED, 0.8), UiStyle.italic(), HORIZONTAL_ALIGNMENT_CENTER, 3))
+	box.add_child(MenuKit.rubric("Musique", PANEL_W - 20.0))
+	var music := MenuKit.Choice.new(Music.VOLUME_LABELS, Music.volume)
+	music.selected.connect(Music.set_volume)
+	box.add_child(music)
 	box.add_child(MenuKit.divider(300.0, Color(UiStyle.GOLD_DARK, 0.9)))
 	box.add_child(MenuKit.button("Retour", func() -> void: _show(_home), false, 320.0, 46.0))
 	return pb[0]
