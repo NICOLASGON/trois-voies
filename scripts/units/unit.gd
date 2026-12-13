@@ -669,8 +669,17 @@ static func make_mat(color: Color, emission := 0.0) -> StandardMaterial3D:
 	if emission > 0.0:
 		m.emission_enabled = true
 		m.emission = color
-		m.emission_energy_multiplier = emission
+		m.emission_energy_multiplier = Unit.emission_energy(color, emission)
 	return m
+
+
+## Énergie d'émission adaptée au moteur de rendu. En Vulkan, une émission forte (cristal des tours :
+## 3) reste colorée grâce au rendu HDR. En OpenGL (rendu Compatibilité), l'image est limitée à 1 par
+## canal : la même émission sature en blanc pur. On la borne donc pour garder la teinte.
+static func emission_energy(color: Color, energy: float) -> float:
+	if RenderingServer.get_current_rendering_method() != "gl_compatibility":
+		return energy
+	return minf(energy, 0.9 / maxf(maxf(color.r, color.g), maxf(color.b, 0.05)))
 
 
 static func box_mesh(size: Vector3) -> BoxMesh:
