@@ -11,7 +11,7 @@ extends Node3D
 ##   --siege                    une catapulte (super-sbire) dans chaque vague, ateliers debout ou non (essais)
 ##   --no-fog                   retire le voile du brouillard à l'écran (captures d'ensemble)
 ##   --open=ui                  ouvre un écran pour les captures : select (choix du héros), shop, pause,
-##                              victory, defeat, death, spell:N (infobulle du sort N, de 0 à 3 ; 4 : bonus d'attributs)
+##                              pause_settings, victory, defeat, death, spell:N (infobulle du sort N, de 0 à 3 ; 4 : bonus d'attributs)
 ##   --gold=N --items=a,b --level=N   or, objets (voir Items) et niveau du joueur au départ (captures de test)
 ##   --skills=q,w,q,e,s…        rangs appris par le joueur, dans l'ordre (q w e r : sorts, s : attributs) ;
 ##                              --skills=auto suit l'ordre de l'IA. Sans cette option, les points restent à dépenser.
@@ -995,6 +995,9 @@ func _open_ui() -> void:
 			return
 		"pause":
 			hud.open_pause_menu()
+		"pause_settings":
+			hud.open_pause_menu()
+			hud.open_settings()
 		"victory":
 			Game.end_game(player.team)
 		"defeat":

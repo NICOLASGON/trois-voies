@@ -16,6 +16,7 @@ var game_over_title: Label
 var game_over_subtitle: Label
 var game_over_stats: HBoxContainer
 var pause_panel: Control
+var settings_panel: Control ## réglages d'image et de son, ouverts depuis le menu Échap
 var kill_feedback: KillFeedback
 var chat: ChatBox = null
 var vote_panel: Control = null
@@ -224,10 +225,19 @@ func _build_pause_menu(root: Control) -> void:
 		_pause_btn = _button("Pause pour tous" if Net.is_host_online() else "Demander une pause", _toggle_global_pause)
 		box.add_child(_pause_btn)
 	box.add_child(_button("Plein écran / fenêtre", Game.toggle_fullscreen))
+	box.add_child(_button("Paramètres", open_settings))
 	box.add_child(_button("Proposer l'abandon" if Net.is_online() else "Abandonner la partie", _surrender))
 	box.add_child(_button("Menu principal", _to_menu))
 	box.add_child(_button("Quitter le jeu", _quit))
 	root.add_child(pause_panel)
+
+	settings_panel = Control.new()
+	var sbox := _modal(settings_panel, 520.0)
+	sbox.add_theme_constant_override("separation", 7)
+	SettingsPanel.build(sbox, 460.0, settings_panel)
+	sbox.add_child(_divider(300.0, UiStyle.GOLD_DARK))
+	sbox.add_child(_button("Retour", close_settings, true))
+	root.add_child(settings_panel)
 
 
 func open_pause_menu() -> void:
@@ -239,8 +249,21 @@ func open_pause_menu() -> void:
 		get_tree().paused = true
 
 
+## Réglages d'image et de son, par-dessus le menu Échap (la partie reste en pause).
+func open_settings() -> void:
+	pause_panel.visible = false
+	settings_panel.visible = true
+
+
+## Retour des réglages au menu Échap.
+func close_settings() -> void:
+	settings_panel.visible = false
+	pause_panel.visible = true
+
+
 func close_pause_menu() -> void:
 	pause_panel.visible = false
+	settings_panel.visible = false
 	if not Net.is_online():
 		get_tree().paused = false
 
@@ -304,7 +327,7 @@ func _to_menu() -> void:
 
 
 func _toggle_shop() -> void:
-	if not Game.ended and not pause_panel.visible:
+	if not Game.ended and not pause_panel.visible and not settings_panel.visible:
 		shop.visible = not shop.visible
 
 
@@ -394,6 +417,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event.is_action_pressed("ui_cancel") and not Game.ended:
 		get_viewport().set_input_as_handled()
+		if settings_panel.visible:
+			close_settings()
+			return
 		if pause_panel.visible:
 			close_pause_menu()
 			return
@@ -406,7 +432,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		else:
 			open_pause_menu()
 		return
-	if event.is_action_pressed("shop") and not Game.ended and not pause_panel.visible:
+	if event.is_action_pressed("shop") and not Game.ended and not pause_panel.visible and not settings_panel.visible:
 		shop.visible = not shop.visible
 		get_viewport().set_input_as_handled()
 
@@ -478,6 +504,7 @@ func _on_game_over(winning_team: int) -> void:
 		vote_panel.visible = false
 	shop.visible = false
 	pause_panel.visible = false
+	settings_panel.visible = false
 	game_over_panel.visible = true
 
 

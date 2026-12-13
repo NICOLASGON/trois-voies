@@ -255,39 +255,13 @@ func _store_lobby_name(n: String) -> void:
 # --- Paramètres ----------------------------------------------------------------------------
 
 func _build_settings() -> Control:
-	GraphicsSettings.load_settings()
 	var pb := _panel(PANEL_W + 60.0)
 	var box: VBoxContainer = pb[1]
 	box.add_theme_constant_override("separation", 7) # page longue : rangs resserrés
-	box.add_child(MenuKit.rubric("Paramètres graphiques", PANEL_W - 20.0))
-	_setting_row(box, "Images par seconde (au plus)", GraphicsSettings.FPS_LABELS, GraphicsSettings.fps, "fps")
-	_setting_row(box, "Anticrénelage", GraphicsSettings.MSAA_LABELS, GraphicsSettings.msaa, "msaa")
-	_setting_row(box, "Qualité des ombres", GraphicsSettings.SHADOW_LABELS, GraphicsSettings.shadows, "shadows")
-	box.add_child(MenuKit.spacer(4))
-	var c := CenterContainer.new()
-	var sync := MenuKit.Seal.new("Synchronisation verticale", GraphicsSettings.vsync)
-	sync.toggled.connect(func(on: bool) -> void: GraphicsSettings.change("vsync", on, get_viewport()))
-	c.add_child(sync)
-	box.add_child(c)
-	box.add_child(MenuKit.label("Moins d'images et des ombres plus basses ménagent la batterie.", 15, Color(UiStyle.MUTED, 0.8), UiStyle.italic(), HORIZONTAL_ALIGNMENT_CENTER, 3))
-	box.add_child(MenuKit.rubric("Musique", PANEL_W - 20.0))
-	var music := MenuKit.Choice.new(Music.VOLUME_LABELS, Music.volume)
-	music.selected.connect(Music.set_volume)
-	box.add_child(music)
-	box.add_child(MenuKit.rubric("Effets sonores", PANEL_W - 20.0))
-	var sfx := MenuKit.Choice.new(Sfx.VOLUME_LABELS, Sfx.volume)
-	sfx.selected.connect(Sfx.set_volume)
-	box.add_child(sfx)
+	SettingsPanel.build(box, PANEL_W - 20.0, self)
 	box.add_child(MenuKit.divider(300.0, Color(UiStyle.GOLD_DARK, 0.9)))
 	box.add_child(MenuKit.button("Retour", func() -> void: _show(_home), false, 320.0, 46.0))
 	return pb[0]
-
-
-func _setting_row(box: VBoxContainer, title: String, labels: Array, current: int, key: String) -> void:
-	box.add_child(MenuKit.label(title, 18, UiStyle.MUTED, UiStyle.italic(), HORIZONTAL_ALIGNMENT_CENTER, 3))
-	var choice := MenuKit.Choice.new(labels, current)
-	choice.selected.connect(func(k: int) -> void: GraphicsSettings.change(key, k, get_viewport()))
-	box.add_child(choice)
 
 
 # --- Rejoindre -----------------------------------------------------------------------------
