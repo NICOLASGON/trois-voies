@@ -694,10 +694,27 @@ func _input(event: InputEvent) -> void:
 var _stuck_frames := 0
 
 
+var _unseen_frames := 0 ## images où le système voit un bouton enfoncé que le moteur n'a pas reçu
+var _cursor_off := 0.0 ## durée d'écart entre le curseur du système et celui des événements
+
+
 func _release_stuck_buttons() -> void:
 	if Game.autotest or DisplayServer.get_name() == "headless":
 		return # entrées simulées : le système ne voit aucun bouton
 	var held := Input.get_mouse_button_mask()
+	if started:
+		# Diagnostic : un clic que le système voit mais que le jeu ne reçoit pas, et un curseur
+		# dont la position vue par le jeu s'écarte de celle du système (curseur figé ou décalé).
+		var sys := DisplayServer.mouse_get_button_state()
+		_unseen_frames = _unseen_frames + 1 if sys & ~held != 0 else 0
+		if _unseen_frames == 4:
+			InputTrace.log("APPUI NON REÇU : système %d, moteur %d | curseur %s | fenêtre active %s | mode souris %d" % [
+				sys, held, InputTrace.v(Game.mouse_position()), DisplayServer.window_is_focused(), Input.mouse_mode])
+		var off := get_viewport().get_mouse_position().distance_to(Game.mouse_position())
+		_cursor_off = _cursor_off + get_process_delta_time() if off > 40.0 else 0.0
+		if _cursor_off > 0.3:
+			InputTrace.log_every("curseur", 1000, "CURSEUR DÉCALÉ : jeu %s, système %s" % [
+				InputTrace.v(Game.mouse_position()), InputTrace.v(get_viewport().get_mouse_position())])
 	if held == 0 or DisplayServer.mouse_get_button_state() != 0:
 		_stuck_frames = 0
 		return
@@ -763,6 +780,9 @@ func _exit_tree() -> void:
 
 func _notification(what: int) -> void:
 	# Libère le curseur quand la fenêtre perd le focus (Cmd+Tab), le reconfine au retour.
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_APPLICATION_FOCUS_IN:
+		if started:
+			InputTrace.log("FENÊTRE : %s" % ("focus perdu" if what == NOTIFICATION_APPLICATION_FOCUS_OUT else "focus retrouvé"))
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	elif what == NOTIFICATION_APPLICATION_FOCUS_IN and not Game.autotest and screenshot_path == "" and not Net.windowed:

@@ -207,6 +207,11 @@ func _physics_process(delta: float) -> void:
 	if recall_left > 0.0:
 		_process_recall(delta)
 	super._physics_process(delta)
+	if self == Game.local_hero and (moving or target != null):
+		# Diagnostic : trajet du héros, une fois par seconde tant qu'il marche ou combat.
+		InputTrace.log_every("trajet", 1000, "trajet : héros en %s, en marche %s vers %s, cible %s" % [
+			InputTrace.v(global_position), moving, InputTrace.v(move_goal),
+			("%s à %.1f m" % [target.display_name, flat_distance(target)]) if target != null else "aucune"])
 	if self == Game.local_hero:
 		# Diagnostic : états subis pendant lesquels le héros n'obéit pas (étourdi, immobilisé, bond).
 		var held := (1 if stun_time > 0.0 else 0) | (2 if root_time > 0.0 else 0) | (4 if busy_time > 0.0 else 0)
@@ -217,7 +222,7 @@ func _physics_process(delta: float) -> void:
 	if self == Game.local_hero and target != _traced_target:
 		# Diagnostic : toute prise ou perte de cible du héros du joueur (la poursuite le déplace).
 		_traced_target = target
-		InputTrace.log("cible du héros%s : %s | héros en %s, en marche %s vers %s" % [" (prise d'office)" if _auto_acquired else "",
+		InputTrace.log("cible du héros%s : %s | héros en %s, en marche %s vers %s" % [" (prise d'office)" if _auto_acquired and target != null else "",
 			("%s à %.1f m" % [target.display_name, flat_distance(target)]) if target != null else "aucune",
 			InputTrace.v(global_position), moving, InputTrace.v(move_goal)])
 
