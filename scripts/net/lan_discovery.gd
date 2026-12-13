@@ -72,12 +72,17 @@ func _load_online_server() -> void:
 	var cfg := ConfigFile.new()
 	if cfg.load(Net.SETTINGS_PATH) == OK:
 		online_server = String(cfg.get_value("online", "directory", DEFAULT_ONLINE_SERVER)).strip_edges()
+	# Réglage absent ou vidé (anciennes versions : champ vide enregistré) : serveur officiel.
+	if online_server == "":
+		online_server = DEFAULT_ONLINE_SERVER
 
 
 ## Change le serveur en ligne et le mémorise (le reste du fichier de réglages est conservé).
 ## Une recherche en ligne en cours s'adresse aussitôt au nouveau serveur.
 func set_online_server(addr: String) -> void:
 	online_server = addr.strip_edges()
+	if online_server == "":
+		online_server = DEFAULT_ONLINE_SERVER
 	_online_from_args = false
 	var cfg := ConfigFile.new()
 	cfg.load(Net.SETTINGS_PATH)
