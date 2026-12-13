@@ -3,13 +3,24 @@ extends RefCounted
 ## Journal de diagnostic des entrées du joueur (clics, ordres envoyés au héros, écarts entre le
 ## déplacement voulu et le déplacement réel). Sert à comprendre après coup un héros qui « part
 ## tout seul » : le fichier user://input_trace.log garde la dernière partie.
+## Outil de mise au point seulement : rien n'est enregistré sans l'option --input-trace.
 
 static var _file: FileAccess = null
 static var _opened := false
+static var _enabled := -1 ## -1 : pas encore lu, 0 : non, 1 : oui
 static var _last := {} ## clé -> instant (ms) du dernier message, pour limiter les répétitions
 
 
+## Vrai si le journal a été demandé au lancement (--input-trace).
+static func enabled() -> bool:
+	if _enabled < 0:
+		_enabled = 1 if OS.get_cmdline_user_args().has("--input-trace") else 0
+	return _enabled == 1
+
+
 static func log(msg: String) -> void:
+	if not enabled():
+		return
 	if not _opened:
 		_opened = true
 		if Game.autotest or DisplayServer.get_name() == "headless":

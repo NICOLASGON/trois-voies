@@ -42,7 +42,9 @@ var games := {}
 ## Recherche en cours sur l'annuaire (vrai) ou sur le réseau local (faux).
 var browsing_online := false
 ## Serveur en ligne (annuaire) : « hôte[:port] », vide si aucun.
-var online_server := ""
+## Serveur en ligne proposé d'office (annuaire officiel) ; le joueur peut le changer dans le menu.
+const DEFAULT_ONLINE_SERVER := "troisvoies.apps.olidian.com:7351"
+var online_server := DEFAULT_ONLINE_SERVER
 var _online_from_args := false
 var _directory: NetDirectory.Resolver = null
 var _browse_ms := 0 ## début de la recherche en ligne (ou du dernier changement de serveur)
@@ -69,7 +71,7 @@ func _load_online_server() -> void:
 			return
 	var cfg := ConfigFile.new()
 	if cfg.load(Net.SETTINGS_PATH) == OK:
-		online_server = String(cfg.get_value("online", "directory", "")).strip_edges()
+		online_server = String(cfg.get_value("online", "directory", DEFAULT_ONLINE_SERVER)).strip_edges()
 
 
 ## Change le serveur en ligne et le mémorise (le reste du fichier de réglages est conservé).

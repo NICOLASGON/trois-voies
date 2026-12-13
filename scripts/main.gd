@@ -690,6 +690,11 @@ func _input(event: InputEvent) -> void:
 			"appui" if event.pressed else "relâche", event.button_index, InputTrace.v(event.position),
 			str(over.get_path()) if over != null else "le terrain",
 			Input.get_mouse_button_mask(), DisplayServer.mouse_get_button_state()])
+	if event is InputEventMouseMotion and started:
+		_trace_motion(event)
+	if event is InputEventMouseMotion and _cursor_glitch(event):
+		get_viewport().set_input_as_handled()
+		return
 	if event is InputEventMouseMotion and _edge_guard_active():
 		# Tout se calcule d'après la position portée par l'événement (repère de la fenêtre de jeu).
 		# DisplayServer.mouse_get_position() renvoie (0, 0) quand le curseur touche le bord extrême
@@ -699,8 +704,91 @@ func _input(event: InputEvent) -> void:
 		var m: Vector2 = event.position
 		var c := m.clamp(margin, vp.get_visible_rect().size - margin - Vector2.ONE)
 		if c != m:
+			if (c - m).length() > 12.0:
+				InputTrace.log("GARDE DES BORDS : curseur ramené de %s à %s" % [InputTrace.v(m), InputTrace.v(c)])
+			_guard_warps += 1
 			vp.warp_mouse(c)
 			Game.mouse_pos = c
+
+
+## Saut parasite du curseur. Mesuré sous macOS avec un enregistreur extérieur au jeu : le système
+## envoie parfois, d'un seul événement, un déplacement de 800 à 1000 points alors que les précédents
+## en faisaient une dizaine (pavé tactile : un second doigt qui se pose, juste avant un clic droit).
+## Le curseur filait alors contre un bord et le clic droit qui suivait envoyait le héros là-bas.
+## Un vrai geste rapide monte en vitesse sur plusieurs images ; ici le pas est énorme d'emblée.
+## On remet donc le curseur où il était. Le passage par le mode normal fait oublier au moteur ses
+## propres déplacements en attente (mode confiné), sans quoi il rejouerait le saut à l'envers.
+const GLITCH_PX := 400.0 ## pas minimal (px de l'image) pour parler de saut, à 30 ms par image
+const GLITCH_RATIO := 8.0 ## et au moins tant de fois le pas précédent
+const GLITCH_QUIET_MS := 400 ## pas de filtre juste après un retour de focus (le curseur revient d'ailleurs)
+var _glitch_last := Vector2.INF
+var _glitch_ms := 0
+var _glitch_step := 0.0
+var _glitch_quiet_until := 0
+
+
+func _cursor_glitch(ev: InputEventMouseMotion) -> bool:
+	if OS.get_name() != "macOS" or Game.autotest or not started or Input.mouse_mode != Input.MOUSE_MODE_CONFINED \
+			or not DisplayServer.window_is_focused():
+		_glitch_last = Vector2.INF
+		return false
+	var now := Time.get_ticks_msec()
+	var prev := _glitch_last
+	var step := (ev.position - prev).length() if prev != Vector2.INF else 0.0
+	var before := _glitch_step if now - _glitch_ms <= 120 else 0.0
+	var frames := maxf(1.0, get_process_delta_time() * 1000.0 / 30.0)
+	if prev != Vector2.INF and now >= _glitch_quiet_until and step > maxf(GLITCH_PX * frames, GLITCH_RATIO * before):
+		InputTrace.log("SAUT ANNULÉ : curseur remis de %s à %s (pas %d px, précédent %d px)" % [
+			InputTrace.v(ev.position), InputTrace.v(prev), int(step), int(before)])
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		get_viewport().warp_mouse(prev)
+		Input.mouse_mode = Input.MOUSE_MODE_CONFINED
+		Game.mouse_pos = prev
+		_glitch_ms = now
+		_glitch_step = 0.0
+		return true
+	_glitch_last = ev.position
+	_glitch_ms = now
+	_glitch_step = step
+	return false
+
+
+## Diagnostic du curseur qui saute : un mouvement de souris trop grand pour un seul événement, ou
+## dont la position ne suit pas le déplacement annoncé, est journalisé avec les mouvements qui le
+## précèdent et les trois qui le suivent (position, déplacement annoncé, vitesse, écart de temps,
+## durée de l'image, nombre de rappels de la garde des bords depuis le mouvement précédent).
+const JUMP_PX := 250.0
+const JUMP_MISMATCH_PX := 60.0
+var _motion_last := Vector2.INF
+var _motion_ms := 0
+var _motion_history: Array[String] = []
+var _motion_after := 0
+var _guard_warps := 0
+
+
+func _trace_motion(ev: InputEventMouseMotion) -> void:
+	if not InputTrace.enabled() or Game.autotest or DisplayServer.get_name() == "headless":
+		return
+	var now := Time.get_ticks_msec()
+	var step := ev.position - _motion_last if _motion_last != Vector2.INF else Vector2.ZERO
+	var line := "%s (écart %s, annoncé %s, vitesse %s) +%d ms, image %d ms, garde %d" % [InputTrace.v(ev.position),
+		InputTrace.v(step), InputTrace.v(ev.relative), InputTrace.v(ev.velocity), now - _motion_ms,
+		int(get_process_delta_time() * 1000.0), _guard_warps]
+	if step.length() > JUMP_PX or (step - ev.relative).length() > JUMP_MISMATCH_PX:
+		InputTrace.log("SAUT DU CURSEUR : %s | horloge %.3f | système %s | boutons %d | mode souris %d | avant : %s" % [line,
+			Time.get_unix_time_from_system(),
+			InputTrace.v(get_viewport().get_mouse_position()), Input.get_mouse_button_mask(), Input.mouse_mode,
+			" ; ".join(_motion_history)])
+		_motion_after = 3
+	elif _motion_after > 0:
+		_motion_after -= 1
+		InputTrace.log("  mouvement suivant : " + line)
+	_motion_history.append(line)
+	if _motion_history.size() > 6:
+		_motion_history.pop_front()
+	_motion_last = ev.position
+	_motion_ms = now
+	_guard_warps = 0
 
 
 ## Boutons de souris restés « enfoncés » pour le moteur alors que le système n'en voit plus aucun :
@@ -754,8 +842,12 @@ func _release_stuck_buttons() -> void:
 		Input.parse_input_event(ev)
 
 
+## --no-edge-guard : coupe la garde des bords (essai : est-elle à l'origine des sauts du curseur ?).
+var _edge_guard_off := OS.get_cmdline_user_args().has("--no-edge-guard")
+
+
 func _edge_guard_active() -> bool:
-	return OS.get_name() == "macOS" and not Game.autotest and screenshot_path == "" and not Net.windowed \
+	return not _edge_guard_off and OS.get_name() == "macOS" and not Game.autotest and screenshot_path == "" and not Net.windowed \
 		and DisplayServer.window_is_focused() and Input.mouse_mode == Input.MOUSE_MODE_CONFINED
 
 
@@ -800,6 +892,9 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_APPLICATION_FOCUS_IN:
 		if started:
 			InputTrace.log("FENÊTRE : %s" % ("focus perdu" if what == NOTIFICATION_APPLICATION_FOCUS_OUT else "focus retrouvé"))
+	if what == NOTIFICATION_APPLICATION_FOCUS_IN:
+		_glitch_last = Vector2.INF
+		_glitch_quiet_until = Time.get_ticks_msec() + GLITCH_QUIET_MS
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	elif what == NOTIFICATION_APPLICATION_FOCUS_IN and not Game.autotest and screenshot_path == "" and not Net.windowed:

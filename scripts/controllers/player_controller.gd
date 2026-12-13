@@ -257,9 +257,14 @@ func _structure_box(u: Unit) -> AABB:
 	return box
 
 
-## Rectangle écran englobant une boîte 3D.
+## Rectangle écran englobant une boîte 3D. Vide si un coin de la boîte est derrière la caméra :
+## sa projection est alors renvoyée à l'envers, très loin, et le rectangle couvrait une grande
+## partie de l'écran (un clic droit sur le sol devenait « attaquer la tour » située hors champ).
 func _screen_rect(cam: Camera3D, box: AABB) -> Rect2:
 	var r := Rect2()
+	for i in 8:
+		if cam.is_position_behind(box.get_endpoint(i)):
+			return Rect2()
 	for i in 8:
 		var p := cam.unproject_position(box.get_endpoint(i))
 		r = Rect2(p, Vector2.ZERO) if i == 0 else r.expand(p)

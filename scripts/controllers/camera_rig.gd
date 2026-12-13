@@ -44,7 +44,9 @@ func _process(delta: float) -> void:
 	var vp := get_viewport()
 	var mp := Game.mouse_position()
 	var size := vp.get_visible_rect().size
-	if not Game.autotest and DisplayServer.window_is_focused() and Rect2(Vector2.ZERO, size).has_point(mp):
+	# Rectangle élargi d'un pixel : collé au bord droit ou bas, le curseur vaut exactement la largeur
+	# ou la hauteur de l'image, que has_point() exclut (le défilement s'arrêtait alors net).
+	if not Game.autotest and DisplayServer.window_is_focused() and Rect2(Vector2.ZERO, size).grow(1.0).has_point(mp):
 		if mp.x < EDGE_MARGIN: move.x -= 1
 		if mp.x > size.x - EDGE_MARGIN: move.x += 1
 		if mp.y < EDGE_MARGIN: move.y -= 1
