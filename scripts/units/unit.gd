@@ -585,6 +585,16 @@ func _on_velocity_computed(safe: Vector3) -> void:
 	# se chevauchent (elles ne se bloquent pas physiquement) : une unité à l'arrêt se faisait
 	# projeter à plusieurs fois sa vitesse dans une direction arbitraire. On borne donc à sa vitesse.
 	safe = safe.limit_length(get_move_speed())
+	# Les unités ne se poussent jamais entre elles : l'évitement sert seulement à contourner.
+	# Une unité qui ne veut pas bouger reste en place même chevauchée (unité téléportée sur
+	# elle, foule), et une unité en marche n'est jamais renvoyée en arrière.
+	if wanted.length_squared() < 0.01:
+		safe = Vector3.ZERO
+	else:
+		var fwd := wanted.normalized()
+		var along := safe.dot(fwd)
+		if along < 0.0:
+			safe -= fwd * along
 	if _obeys_orders_only():
 		if self == Game.local_hero and (safe - wanted).length() > 2.0:
 			# Diagnostic : ce que l'évitement aurait imposé au héros du joueur (désormais ignoré).

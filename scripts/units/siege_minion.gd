@@ -7,6 +7,8 @@ extends Minion
 
 const STRUCTURE_MULT := 2.5 ## dégâts contre les tours et le donjon
 const MODEL_SCALE := 2.4
+## Le bas des roues du modèle descend à -0,149 sous sa base : on le remonte d'autant.
+const WHEEL_LIFT := 0.149 * MODEL_SCALE
 
 var _rig: Node3D
 var _arm: Node3D
@@ -93,6 +95,7 @@ func _build_visual() -> void:
 	_rig = (load("res://assets/siege/siege-catapult.glb") as PackedScene).instantiate() as Node3D
 	_rig.scale = Vector3.ONE * MODEL_SCALE
 	_rig.rotation.y = -PI / 2.0
+	_rig.position.y = WHEEL_LIFT
 	body.add_child(_rig)
 	for n in _rig.find_children("*", "Node3D", true, false):
 		if n.name == "catapult":
@@ -105,5 +108,5 @@ func _build_visual() -> void:
 	ring.inner_radius = 1.25
 	ring.outer_radius = 1.35
 	_add_mesh(ring, c.darkened(0.3), Vector3(0, 0.05, 0), 0.0).scale = Vector3(1, 0.3, 1)
-	_add_mesh(Unit.cyl_mesh(0.04, 0.04, 1.6), Color(0.35, 0.24, 0.14), Vector3(0.75, 1.9, -0.9))
-	_add_mesh(Unit.box_mesh(Vector3(0.05, 0.45, 0.6)), c, Vector3(0.75, 2.45, -0.6), 0.3)
+	_add_mesh(Unit.cyl_mesh(0.04, 0.04, 1.6), Color(0.35, 0.24, 0.14), Vector3(0.75, 1.9 + WHEEL_LIFT, -0.9))
+	_add_mesh(Unit.box_mesh(Vector3(0.05, 0.45, 0.6)), c, Vector3(0.75, 2.45 + WHEEL_LIFT, -0.6), 0.3)
