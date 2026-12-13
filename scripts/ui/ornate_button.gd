@@ -13,6 +13,7 @@ func _init(text := "", is_primary := false) -> void:
 	primary = is_primary
 	custom_minimum_size = Vector2(290, 48)
 	focus_mode = Control.FOCUS_NONE
+	pressed.connect(func() -> void: Sfx.ui("click"))
 
 
 func _draw() -> void:

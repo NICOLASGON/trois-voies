@@ -414,6 +414,7 @@ func die(killer: Node) -> void:
 		agent.avoidance_enabled = false
 	Game.on_unit_died(self, killer)
 	died.emit(self, killer)
+	Sfx.on_death(self)
 	_on_death()
 
 
@@ -462,6 +463,7 @@ func puppet_die() -> void:
 	moving = false
 	if kind != Kind.HERO:
 		Game.unregister(self)
+	Sfx.on_death(self)
 	_death_visual()
 
 
@@ -472,6 +474,8 @@ func puppet_revive() -> void:
 
 ## Animation reçue de l'hôte (voir anim) : durée >= 0 : action, -2 : canalisation, rôle vide : arrêt.
 func puppet_anim(role: String, duration: float) -> void:
+	if duration > -2.0:
+		Sfx.on_anim(self, role)
 	if model == null:
 		if role == "attack":
 			_attack_anim() # tours et tourelles : animation propre, sans modèle
@@ -489,6 +493,7 @@ func puppet_anim(role: String, duration: float) -> void:
 ## Joue l'action `role` du modèle (accélérée pour tenir en `duration` s si > 0) ; l'hôte la diffuse.
 func anim(role: String, duration := -1.0) -> void:
 	NetEvents.anim(self, role, duration)
+	Sfx.on_anim(self, role)
 	if model != null:
 		model.play_action(role, duration)
 

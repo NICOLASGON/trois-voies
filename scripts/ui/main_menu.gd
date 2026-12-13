@@ -5,7 +5,7 @@ extends CanvasLayer
 ##   - accueil ;
 ##   - Héberger : format (1 contre 1 à 5 contre 5) et bots en renfort, puis ouverture du salon ;
 ##   - Rejoindre : parties trouvées sur le réseau local (LanDiscovery), adresse IP saisie, Actualiser ;
-##   - Paramètres : réglages graphiques (GraphicsSettings) et volume de la musique (Music),
+##   - Paramètres : réglages graphiques (GraphicsSettings) volumes de la musique (Music) et des effets (Sfx),
 ##     appliqués et enregistrés aussitôt.
 ## Émet `solo_chosen` (choix du héros puis partie solo) ou `lobby_entered` (salon ouvert ou rejoint).
 ## Une partie lancée en ligne de commande (--host sans --lobby) peut aussi être rejointe : main.gd
@@ -189,6 +189,7 @@ func _build_settings() -> Control:
 	GraphicsSettings.load_settings()
 	var pb := _panel(PANEL_W + 60.0)
 	var box: VBoxContainer = pb[1]
+	box.add_theme_constant_override("separation", 7) # page longue : rangs resserrés
 	box.add_child(MenuKit.rubric("Paramètres graphiques", PANEL_W - 20.0))
 	_setting_row(box, "Images par seconde (au plus)", GraphicsSettings.FPS_LABELS, GraphicsSettings.fps, "fps")
 	_setting_row(box, "Anticrénelage", GraphicsSettings.MSAA_LABELS, GraphicsSettings.msaa, "msaa")
@@ -204,6 +205,10 @@ func _build_settings() -> Control:
 	var music := MenuKit.Choice.new(Music.VOLUME_LABELS, Music.volume)
 	music.selected.connect(Music.set_volume)
 	box.add_child(music)
+	box.add_child(MenuKit.rubric("Effets sonores", PANEL_W - 20.0))
+	var sfx := MenuKit.Choice.new(Sfx.VOLUME_LABELS, Sfx.volume)
+	sfx.selected.connect(Sfx.set_volume)
+	box.add_child(sfx)
 	box.add_child(MenuKit.divider(300.0, Color(UiStyle.GOLD_DARK, 0.9)))
 	box.add_child(MenuKit.button("Retour", func() -> void: _show(_home), false, 320.0, 46.0))
 	return pb[0]

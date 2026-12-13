@@ -42,6 +42,7 @@ static func recording() -> bool:
 
 ## Effet visuel `fx_name` (« ring », « tp.blink_in »…) avec ses arguments.
 static func fx(fx_name: String, args: Array) -> void:
+	Sfx.on_fx(fx_name, args) # le son de l'effet, ici comme chez le client qui le rejoue
 	if not recording():
 		return
 	Net.world.push_event([Ev.FX, fx_name, encode_args(args), _gate], -1, 0, _where(args))

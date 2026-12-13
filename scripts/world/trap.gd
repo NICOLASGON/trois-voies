@@ -106,6 +106,7 @@ func _spring(victim: Unit) -> void:
 func spring_visual() -> void:
 	sprung = true
 	visible = true
+	Sfx.at("spring", global_position)
 	var tw := create_tween().set_parallel(true)
 	for jaw in _jaws:
 		tw.tween_property(jaw, "position:z", 0.0, 0.08)

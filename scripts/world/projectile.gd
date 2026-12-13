@@ -69,6 +69,7 @@ func _ready() -> void:
 
 
 func _build_mesh() -> void:
+	Sfx.on_shot(self)
 	if look == "hook":
 		# Grappin du Clanker : pince, chaîne et treuil animés à part (y compris le retour).
 		GrappleFx.attach(self)
@@ -190,6 +191,7 @@ func _move_homing(delta: float) -> void:
 	var to := goal - global_position
 	var step := speed * Game.PACE_PROJECTILE * delta
 	if to.length() <= step + 0.2:
+		Sfx.on_projectile_hit(self)
 		if visual_only:
 			queue_free()
 			return

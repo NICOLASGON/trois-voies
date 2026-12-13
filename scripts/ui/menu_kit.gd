@@ -71,6 +71,7 @@ class ChoicePlate extends BaseButton:
 		# Plaque élargie pour les libellés longs (« Moyennes », « Illimité »…).
 		custom_minimum_size = Vector2(maxf(70.0, UiStyle.text_width(t, 18, UiStyle.numeric()) + 28.0), 44)
 		focus_mode = Control.FOCUS_NONE
+		pressed.connect(func() -> void: Sfx.ui("switch"))
 
 	func _draw() -> void:
 		var r := Rect2(Vector2.ZERO, size)
@@ -117,7 +118,9 @@ class Seal extends BaseButton:
 		button_pressed = start
 		focus_mode = Control.FOCUS_NONE
 		custom_minimum_size = Vector2(UiStyle.text_width(t, 20, UiStyle.body()) + 64, 44)
-		toggled.connect(func(_on: bool) -> void: queue_redraw())
+		toggled.connect(func(_on: bool) -> void:
+			queue_redraw()
+			Sfx.ui("switch"))
 
 	func _draw() -> void:
 		var c := Vector2(20, size.y * 0.5)
