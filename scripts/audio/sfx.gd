@@ -54,7 +54,6 @@ const SOUNDS := {
 	"switch": [1, -10.0, 0.04, 0.03],
 	"levelup": [1, -8.0, 0.0, 0.5],
 	"gong": [1, -12.0, 0.0, 1.5],
-	"horn": [1, -9.0, 0.0, 5.0],
 	"chain": [3, -8.0, 0.1, 0.15],
 	"cloth": [3, -8.0, 0.1, 0.15],
 	"spring": [3, -7.0, 0.1, 0.15],
@@ -214,8 +213,8 @@ func _process(delta: float) -> void:
 	if _poll > 0.0:
 		return
 	_poll = 0.25
-	# Début de partie (cor) et montée de niveau du héros du joueur : suivis ici, pour valoir
-	# aussi chez un client, dont le héros est une marionnette.
+	# Montée de niveau du héros du joueur : suivie ici, pour valoir aussi chez un client, dont
+	# le héros est une marionnette.
 	var hero: Hero = Game.local_hero
 	if hero == null or not is_instance_valid(hero):
 		_hero_seen = null
@@ -224,8 +223,6 @@ func _process(delta: float) -> void:
 		_hero_seen = hero
 		_level = hero.level
 		_items = hero.items.size()
-		if Game.time < 5.0:
-			ui("horn")
 		return
 	# Achat, vente ou assemblage réussi : la besace a changé.
 	if hero.items.size() != _items:

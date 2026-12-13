@@ -24,4 +24,3 @@ coupés à 3,5 s au plus et ramenés à un même niveau de crête. Ils sont nomm
 | `fireball` | Fireball | Julien Matthey (publié par diligentcircle) | https://opengameart.org/content/fireball-1 |
 | `explosion` (2) | Muffled Distant Explosion | NenadSimic | https://opengameart.org/content/muffled-distant-explosion |
 | `death` | Energy Drain | qubodup | https://opengameart.org/content/energy-drain |
-| `horn` | Their Coming (generic horn sound) | StumpyStrust | https://opengameart.org/content/their-coming-generic-horn-sound |

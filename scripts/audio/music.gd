@@ -125,7 +125,9 @@ func _fade(delta: float) -> void:
 ## Ambiance voulue d'après l'état du jeu.
 func _wanted_mood() -> String:
 	var hero: Hero = Game.local_hero
-	if hero == null or not is_instance_valid(hero):
+	# Partie lancée du salon : le héros existe dès l'écran de chargement, mais la musique du jeu
+	# attend le départ (tous les joueurs prêts) pour ne pas jouer sous l'écran de chargement.
+	if hero == null or not is_instance_valid(hero) or Net.phase == Net.Phase.LOADING:
 		return "menu"
 	if Game.ended:
 		if Game.winner < 0:
