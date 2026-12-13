@@ -1,6 +1,6 @@
 # Trois Voies
 
-[![Dernière version](https://img.shields.io/github/v/release/Olidian/trois-voies?label=version)](https://github.com/Olidian/trois-voies/releases/latest)
+[![Dernière version](https://img.shields.io/github/v/release/NICOLASGON/trois-voies?label=version)](https://github.com/NICOLASGON/trois-voies/releases/latest)
 [![Godot 4.7](https://img.shields.io/badge/Godot-4.7-478cbf?logo=godotengine&logoColor=white)](https://godotengine.org)
 
 **Un donjon à abattre, trois voies pour y parvenir.** Trois Voies est un MOBA médiéval en 3D, vue de dessus, dans l'esprit des classiques du genre : deux équipes de héros, des vagues de sbires sur trois voies, des tours à faire tomber et le donjon adverse à détruire. Il se joue seul contre des bots, en réseau local ou en ligne.
@@ -11,7 +11,7 @@ Le jeu est fait avec Godot 4.7 et écrit en GDScript. La carte, les unités et l
 
 ## Télécharger
 
-La dernière version se trouve sur la page [Releases](https://github.com/Olidian/trois-voies/releases/latest).
+La dernière version se trouve sur la page [Releases](https://github.com/NICOLASGON/trois-voies/releases/latest).
 
 | Système | Fichier | Installation |
 |---|---|---|
