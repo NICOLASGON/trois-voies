@@ -11,6 +11,8 @@ const BANNER_TIME := 3.4
 const TITLE_TIME := 2.3
 const STREAK_WINDOW := 10.0
 const STREAK_NAMES := ["ÉLIMINATION !", "DOUBLÉ !", "TRIPLÉ !", "QUADRUPLÉ !", "PENTAKILL !"]
+## Voix de l'annonceur, une par titre de STREAK_NAMES (sons de Sfx).
+const STREAK_VOICES := ["announce_elimination", "announce_double", "announce_triple", "announce_quadra", "announce_penta"]
 
 var hero_panel: HeroPanel
 
@@ -50,8 +52,11 @@ func on_kill(victim: Hero, killer: Hero) -> void:
 		var first_blood: bool = Game.kills[0] + Game.kills[1] == 1
 		var gold := Game.HERO_KILL_GOLD + (100 if first_blood else 0)
 		var title: String = STREAK_NAMES[mini(_streak, STREAK_NAMES.size()) - 1]
+		var voice: String = STREAK_VOICES[mini(_streak, STREAK_VOICES.size()) - 1]
 		if first_blood and _streak == 1:
 			title = "PREMIER SANG !"
+			voice = "announce_first_blood"
+		Sfx.ui(voice)
 		_titles.clear()
 		_titles.append({"text": title, "sub": "+%d or" % gold, "age": 0.0})
 		_flashes.append({"color": UiStyle.GOLD, "age": 0.0, "dur": 0.7})

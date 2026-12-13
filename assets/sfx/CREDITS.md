@@ -24,3 +24,22 @@ coupés à 3,5 s au plus et ramenés à un même niveau de crête. Ils sont nomm
 | `fireball` | Fireball | Julien Matthey (publié par diligentcircle) | https://opengameart.org/content/fireball-1 |
 | `explosion` (2) | Muffled Distant Explosion | NenadSimic | https://opengameart.org/content/muffled-distant-explosion |
 | `death` | Energy Drain | qubodup | https://opengameart.org/content/energy-drain |
+
+## Voix de l'annonceur
+
+Les voix `announce_*` viennent de **WARLORD - Video Game Announcer**, de **VoiceBosch** (SoundBiter),
+publié sous licence **CC-BY-SA 4.0** (https://creativecommons.org/licenses/by-sa/4.0/) :
+https://opengameart.org/content/warlord-video-game-announcer
+
+Le crédit « VoiceBosch » est obligatoire. Les fichiers ont été convertis en Ogg Vorbis, débarrassés
+du silence de tête et de queue et ramenés au même volume. Ces versions modifiées restent sous
+CC-BY-SA 4.0.
+
+| Fichier | Réplique d'origine |
+|---|---|
+| `announce_first_blood_1.ogg` | First Blood |
+| `announce_elimination_1.ogg` | Elimination |
+| `announce_double_1.ogg` | Double Kill |
+| `announce_triple_1.ogg` | Triple Kill |
+| `announce_quadra_1.ogg` | Unstoppable |
+| `announce_penta_1.ogg` | Rampage |
