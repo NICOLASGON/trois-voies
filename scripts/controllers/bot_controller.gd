@@ -189,6 +189,27 @@ func _decide() -> void:
 				_back_off(enemy)
 				return
 
+	# Frappé par un héros sans que rien de ce qui précède n'y réponde (hors de la laisse, tireur
+	# au-delà de BACKOFF_NEAR, caché dans le brouillard) : on ne reste jamais planté sous les coups.
+	# On riposte si l'échange se tient, sinon on s'éloigne de lui.
+	var attacker := _recent_attacker(1.0)
+	if attacker != null:
+		var their := attacker.hp / attacker.max_hp
+		var can_reply := attacker.visible_to[hero.team] and hero.flat_distance(attacker) <= hero.bot_engage_range()
+		var outnumbered := _heroes_near(attacker.global_position, 9.0, attacker.team) > _heroes_near(hero.global_position, 10.0, hero.team) + 1
+		var under_tower := _enemy_tower_covering(attacker.global_position) != null or _enemy_tower_covering(hero.global_position) != null
+		if can_reply and not outnumbered and not under_tower and (hp_ratio >= their * 0.8 or their < 0.4):
+			if mode == Mode.JUNGLE:
+				_leave_jungle(8.0)
+			why = "riposte"
+			_fight(attacker)
+			return
+		if mode == Mode.JUNGLE:
+			_leave_jungle(20.0)
+		why = "esquive"
+		_back_off(attacker)
+		return
+
 	# Repli entamé : on le mène à son terme au lieu de repartir aussitôt vers l'adversaire.
 	if Game.time < _backoff_until and _backoff_dest != Vector3.INF and hero.flat_dist_to(_backoff_dest) > 1.0:
 		why = "repli"
@@ -961,6 +982,23 @@ func _leave_forest_plans() -> void:
 func _visible_enemy_hero(radius: float) -> Hero:
 	return Game.closest_unit(hero.global_position, radius, func(u: Unit) -> bool:
 		return u.kind == Unit.Kind.HERO and u.team != hero.team and u.visible_to[hero.team]) as Hero
+
+
+## Héros ennemi qui nous a frappés il y a moins de `within` secondes (le plus récent), ou null.
+func _recent_attacker(within: float) -> Hero:
+	var best: Hero = null
+	var best_t := Game.time - within
+	for u in hero.last_hero_damage:
+		if not is_instance_valid(u):
+			continue
+		var h := u as Hero
+		if h == null or h.dead or h.team == hero.team:
+			continue
+		var t: float = hero.last_hero_damage[u]
+		if t >= best_t:
+			best_t = t
+			best = h
+	return best
 
 
 ## Nombre de héros vivants de l'équipe `team` autour de `p`, sans nous compter ; les ennemis

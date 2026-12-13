@@ -16,7 +16,7 @@ func _ready() -> void:
 	if _file == null:
 		push_error("[bot-trace] impossible d'écrire " + path)
 		return
-	_file.store_line("t,hero,team,lane,x,z,moving,gx,gz,why,mode,target,tx,tz,hp,busy,dead,recall,retreat")
+	_file.store_line("t,hero,team,lane,x,z,moving,gx,gz,why,mode,target,tx,tz,hp,busy,dead,recall,retreat,hit,hero_hit")
 	print("[bot-trace] enregistrement dans ", path)
 
 
@@ -31,10 +31,11 @@ func _physics_process(_delta: float) -> void:
 		var p := h.global_position
 		var tgt: String = "" if not is_instance_valid(h.target) else Unit.Kind.keys()[h.target.kind]
 		var tp: Vector3 = h.target.global_position if tgt != "" else Vector3.ZERO
-		_file.store_line("%.2f,%s,%d,%s,%.2f,%.2f,%d,%.2f,%.2f,%s,%s,%s,%.2f,%.2f,%.2f,%d,%d,%d,%d" % [
+		_file.store_line("%.2f,%s,%d,%s,%.2f,%.2f,%d,%.2f,%.2f,%s,%s,%s,%.2f,%.2f,%.2f,%d,%d,%d,%d,%.2f,%.2f" % [
 			Game.time, h.hero_id + str(h.team), h.team, h.lane, p.x, p.z, int(h.moving), h.move_goal.x, h.move_goal.z,
 			bot.why, BotController.Mode.keys()[bot.mode], tgt, tp.x, tp.z, h.hp / h.max_hp, int(h.busy_time > 0.0),
-			int(h.dead), int(h.recall_left > 0.0), int(bot.retreating)])
+			int(h.dead), int(h.recall_left > 0.0), int(bot.retreating),
+			minf(Game.time - h.last_damage_time, 99.0), minf(Game.time - h.last_hero_damage_time, 99.0)])
 
 
 func _exit_tree() -> void:
