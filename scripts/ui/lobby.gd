@@ -8,7 +8,9 @@ extends CanvasLayer
 ## de chaque joueur (v4).
 ## Tout l'état vient de Net.lobby (NetLobby), que l'hôte tient à jour chez tous.
 
-const CARD_SCALE := 0.66
+const CARD_SCALE := 0.56
+const GRID_COLS := 3
+const GRID_SEP := 14.0
 const CARD_SIZE := Vector2(350, 208) * CARD_SCALE
 
 var _cols: Array[TeamColumn] = []
@@ -117,12 +119,19 @@ func _draw_header(h: Control) -> void:
 func _build_grid() -> Control:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 6)
-	box.add_child(MenuKit.rubric("Choisissez votre héros", CARD_SIZE.x * 2 + 14))
+	var grid_w := CARD_SIZE.x * GRID_COLS + GRID_SEP * (GRID_COLS - 1)
+	box.add_child(MenuKit.rubric("Choisissez votre héros", grid_w))
 	var grid := GridContainer.new()
-	grid.columns = 2
-	grid.add_theme_constant_override("h_separation", 14)
+	grid.columns = GRID_COLS
+	grid.add_theme_constant_override("h_separation", int(GRID_SEP))
 	grid.add_theme_constant_override("v_separation", 12)
-	box.add_child(grid)
+	# La grille défile : tous les héros ne tiennent pas entre l'en-tête et la discussion.
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.custom_minimum_size = Vector2(grid_w + 16.0, CARD_SIZE.y)
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.add_child(grid)
+	box.add_child(scroll)
 	for info in Game.HEROES:
 		var holder := Control.new()
 		holder.custom_minimum_size = CARD_SIZE
@@ -365,20 +374,32 @@ class TeamColumn extends Control:
 		else:
 			_draw_blank_medallion(c, 27.0, "?")
 		var x := r.position.x + 80
-		UiStyle.draw_text(self, Vector2(x, r.position.y + 29), String(p.name), 19, UiStyle.GOLD_LIGHT if mine else UiStyle.CREAM, 190, HORIZONTAL_ALIGNMENT_LEFT, 3)
+		# Colonne de droite (ping, Expulser) : elle commence à `side`, les deux lignes de texte s'arrêtent avant.
+		var side := r.end.x - 130.0
+		var text_w := side - 10.0 - x
+		var font := UiStyle.display()
+		# VOUS et HÔTE suivent le nom sur sa ligne, pour ne jamais le chevaucher.
+		var tags: Array[String] = []
+		if mine:
+			tags.append("VOUS")
+		if int(p.peer) == 1:
+			tags.append("HÔTE")
+		var tag := "  ·  ".join(tags)
+		var tag_w := font.get_string_size(tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x + 12.0 if tag != "" else 0.0
+		var shown := _fit(String(p.name), font, 19, text_w - tag_w)
+		UiStyle.draw_text(self, Vector2(x, r.position.y + 29), shown, 19, UiStyle.GOLD_LIGHT if mine else UiStyle.CREAM, -1, HORIZONTAL_ALIGNMENT_LEFT, 3)
+		if tag != "":
+			var name_end := x + font.get_string_size(shown, HORIZONTAL_ALIGNMENT_LEFT, -1, 19).x
+			UiStyle.draw_text(self, Vector2(name_end + 12.0, r.position.y + 27), tag, 10, UiStyle.GOLD, -1, HORIZONTAL_ALIGNMENT_LEFT, 2)
 		var hero_name := String(Game.hero_info(id).name) if id != "" else "Héros à choisir"
 		var lane := "voie du " + String(NetLobby.LANE_NAMES.get(String(p.lane), "?"))
-		UiStyle.draw_text(self, Vector2(x, r.position.y + 52), "%s  ·  %s" % [hero_name, lane], 15,
-			UiStyle.MUTED if id != "" else Color(UiStyle.MUTED, 0.6), 220, HORIZONTAL_ALIGNMENT_LEFT, 2, UiStyle.italic())
-		if mine:
-			UiStyle.draw_text(self, Vector2(r.end.x - 160, r.position.y + 17), "VOUS", 10, UiStyle.GOLD, 60, HORIZONTAL_ALIGNMENT_LEFT, 2)
-		if int(p.peer) == 1:
-			UiStyle.draw_text(self, Vector2(r.end.x - 160, r.end.y - 14), "HÔTE", 11, UiStyle.GOLD, -1, HORIZONTAL_ALIGNMENT_LEFT, 2)
-		else:
-			MenuKit.draw_ping(self, Vector2(r.end.x - 160, r.end.y - 14), int(Net.lobby.pings.get(int(p.peer), -1)), 12)
+		UiStyle.draw_text(self, Vector2(x, r.position.y + 52), _fit("%s  ·  %s" % [hero_name, lane], UiStyle.italic(), 15, text_w), 15,
+			UiStyle.MUTED if id != "" else Color(UiStyle.MUTED, 0.6), -1, HORIZONTAL_ALIGNMENT_LEFT, 2, UiStyle.italic())
+		if int(p.peer) != 1:
+			MenuKit.draw_ping(self, Vector2(side, r.end.y - 14), int(Net.lobby.pings.get(int(p.peer), -1)), 12)
 			if Net.mode == Net.Mode.HOST:
 				# Expulser (hôte) : petite plaque sang-de-bœuf en haut de la case
-				var kr := Rect2(r.end.x - 160, r.position.y + 5, 74, 18)
+				var kr := Rect2(side, r.position.y + 5, 74, 18)
 				_kick_rects[int(p.peer)] = kr
 				var hot := kr.has_point(_hover)
 				UiStyle.draw_plate(self, kr, UiStyle.OXBLOOD.lightened(0.15 if hot else 0.0), UiStyle.OXBLOOD.darkened(0.5), 3.0,
@@ -386,6 +407,12 @@ class TeamColumn extends Control:
 				UiStyle.draw_text(self, Vector2(kr.position.x, kr.end.y - 5), "EXPULSER", 9, UiStyle.GOLD_LIGHT, kr.size.x, HORIZONTAL_ALIGNMENT_CENTER, 2)
 		MenuKit.draw_seal(self, Vector2(r.end.x - 34, r.get_center().y), 16.0, bool(p.ready))
 		UiStyle.draw_text(self, Vector2(r.end.x - 70, r.end.y - 2), "PRÊT" if bool(p.ready) else "", 9, UiStyle.GOLD_LIGHT, 72, HORIZONTAL_ALIGNMENT_CENTER, 2)
+
+	## Raccourcit un texte avec « … » pour qu'il tienne dans `w` pixels.
+	func _fit(text: String, font: Font, font_size: int, w: float) -> String:
+		while text.length() > 1 and font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x > w:
+			text = text.left(text.length() - 2).strip_edges() + "…"
+		return text
 
 	func _draw_empty(r: Rect2, lane: String, bots: bool) -> void:
 		UiStyle.draw_plate(self, r, Color("1f1a17"), Color("161210"), 6.0, Color(UiStyle.BRONZE, 0.8), 1.0, false, 0.85)

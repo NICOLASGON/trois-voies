@@ -150,7 +150,7 @@ func spawn_point(team: int) -> Vector3:
 ## Parvis de l'église (devant le bâtiment, dans la zone de soin).
 func church_front(team: int) -> Vector3:
 	var toward_map := Vector3(1, 0, -1) if team == BLUE else Vector3(-1, 0, 1)
-	return FOUNTAIN_POS[team] + toward_map.normalized() * 7.5
+	return FOUNTAIN_POS[team] + toward_map.normalized() * 9.5
 
 
 ## Crée le héros d'identifiant `id` (voir HEROES).

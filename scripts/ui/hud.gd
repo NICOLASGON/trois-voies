@@ -39,6 +39,10 @@ var _vote_buttons: HBoxContainer
 
 var _game_over_won := false
 
+const TeamRosterScript := preload("res://scripts/ui/team_roster.gd")
+var roster_blue: Control
+var roster_red: Control
+
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -89,6 +93,7 @@ func _ready() -> void:
 
 	var help := Label.new()
 	help.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	help.visible = false
 	help.label_settings = UiStyle.label_settings(15, Color(0.86, 0.8, 0.66), 4, UiStyle.body())
 	help.label_settings.line_spacing = 0.0
 	help.text = "Clic droit : se déplacer / attaquer   ·   Clic gauche : attaquer la cible\n%s %s %s %s : viser un sort, clic gauche pour lancer (clic droit / Échap : annuler)\nCtrl + %s %s %s %s : apprendre un sort   ·   Ctrl + %s : bonus d'attributs (ou clic sur le +)\n%s : attaque-déplacement   ·   %s : stop   ·   %s : rappel   ·   %s : boutique   ·   1 à 6 : objets\nEspace : recentrer   ·   %s : verrouiller la caméra   ·   Molette : zoom\nCmd + clic gauche : signal à l'équipe   ·   Entrée : message à l'équipe (Maj + Entrée : à tous)\nF11 : plein écran   ·   Échap : menu" % [
@@ -99,6 +104,17 @@ func _ready() -> void:
 		HeroPanel.key_label(KEY_Y)]
 	_place_rect(help, 0.0, 0.0, 0.0, 0.0, 16, 10, 560, 130)
 	root.add_child(help)
+
+	# Héros de chaque équipe, en colonne : bleue en haut à gauche, rouge en haut à droite
+	roster_blue = TeamRosterScript.new()
+	roster_blue.team = Game.BLUE
+	_place_rect(roster_blue, 0.0, 0.0, 0.0, 0.0, 14, 12, 14 + TeamRosterScript.WIDTH, 300)
+	root.add_child(roster_blue)
+	roster_red = TeamRosterScript.new()
+	roster_red.team = Game.RED
+	roster_red.mirrored = true
+	_place_rect(roster_red, 1.0, 0.0, 1.0, 0.0, -14 - TeamRosterScript.WIDTH, 12, -14, 300)
+	root.add_child(roster_red)
 
 	shop = ShopPanel.new()
 	shop.visible = false
@@ -357,6 +373,9 @@ func _process(_delta: float) -> void:
 		_update_vote_label()
 		if Game.ended:
 			vote_panel.visible = false
+	# le fil des annonces se range sous la liste de l'équipe rouge
+	feed.offset_top = 12.0 + roster_red.content_height() + 10.0
+	feed.offset_bottom = feed.offset_top + 288.0
 	var p := Game.local_hero
 	if p != null:
 		death_label.visible = p.dead and not Game.ended

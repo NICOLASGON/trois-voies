@@ -14,7 +14,7 @@ const WALL_SCALE := 3.0 ## un tronçon de mur KayKit fait 2 × 0,8 × 1,1 unité
 const WALL_THICKNESS := 0.8 * WALL_SCALE
 const WALL_HEIGHT := 1.1 * WALL_SCALE
 const GATE_TOWER_OFFSET := 5.0 ## distance entre le centre d'une porte et ses tours (passage de 7 unités)
-const CHURCH_SCALE := 5.0
+const CHURCH_SCALE := 6.5
 const RAMPART := 58.0 ## coordonnée des remparts (x = -58 et z = 58 pour la base bleue)
 
 ## Centre des portes de la base bleue, par voie.
