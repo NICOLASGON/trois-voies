@@ -667,6 +667,12 @@ const EDGE_GUARD_PX := 4
 func _input(event: InputEvent) -> void:
 	if event is InputEventMouse:
 		Game.mouse_pos = event.position
+	if event is InputEventMouseButton and event.button_index <= MOUSE_BUTTON_MIDDLE and started:
+		var over := get_viewport().gui_get_hovered_control()
+		InputTrace.log("souris %s bouton %d à %s | sur %s | moteur %d système %d" % [
+			"appui" if event.pressed else "relâche", event.button_index, InputTrace.v(event.position),
+			str(over.get_path()) if over != null else "le terrain",
+			Input.get_mouse_button_mask(), DisplayServer.mouse_get_button_state()])
 	if event is InputEventMouseMotion and _edge_guard_active():
 		# Tout se calcule d'après la position portée par l'événement (repère de la fenêtre de jeu).
 		# DisplayServer.mouse_get_position() renvoie (0, 0) quand le curseur touche le bord extrême
@@ -678,6 +684,40 @@ func _input(event: InputEvent) -> void:
 		if c != m:
 			vp.warp_mouse(c)
 			Game.mouse_pos = c
+
+
+## Boutons de souris restés « enfoncés » pour le moteur alors que le système n'en voit plus aucun :
+## le relâchement s'est perdu (lâché sur le Dock, la barre des menus, une notification, pendant un
+## saut du curseur). L'interface garde alors la capture de la souris sur le dernier contrôle cliqué
+## (la mini-carte, souvent) : tous les clics suivants lui parviennent, le héros file vers un point
+## hors carte et le clic droit au sol ne répond plus. On rejoue donc le relâchement manquant.
+var _stuck_frames := 0
+
+
+func _release_stuck_buttons() -> void:
+	if Game.autotest or DisplayServer.get_name() == "headless":
+		return # entrées simulées : le système ne voit aucun bouton
+	var held := Input.get_mouse_button_mask()
+	if held == 0 or DisplayServer.mouse_get_button_state() != 0:
+		_stuck_frames = 0
+		return
+	# Quelques images de marge : un relâchement réel peut encore être en file d'attente.
+	_stuck_frames += 1
+	if _stuck_frames < 4:
+		return
+	_stuck_frames = 0
+	InputTrace.log("RELÂCHEMENT PERDU : masque moteur %d, système 0 ; relâchement rejoué" % held)
+	var vp := get_viewport()
+	var at := vp.get_final_transform() * Game.mouse_position() # repère de la fenêtre
+	for button in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT, MOUSE_BUTTON_MIDDLE, MOUSE_BUTTON_XBUTTON1, MOUSE_BUTTON_XBUTTON2]:
+		if held & (1 << (button - 1)) == 0:
+			continue
+		var ev := InputEventMouseButton.new()
+		ev.button_index = button
+		ev.pressed = false
+		ev.position = at
+		ev.global_position = at
+		Input.parse_input_event(ev)
 
 
 func _edge_guard_active() -> bool:
@@ -885,6 +925,7 @@ func _spawn_minion(d: Dictionary) -> void:
 
 
 func _process(_delta: float) -> void:
+	_release_stuck_buttons()
 	if not started:
 		return
 	if Net.is_client():

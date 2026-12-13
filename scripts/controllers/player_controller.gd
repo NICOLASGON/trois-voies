@@ -40,13 +40,15 @@ func _process(delta: float) -> void:
 	if _rmb_held:
 		if hero.dead or Game.ended or not _mouse_button_really_down():
 			_rmb_held = false
+			InputTrace.log("suivi du clic droit arrêté sans relâchement vu (moteur %d, système %d)" % [
+				Input.get_mouse_button_mask(), DisplayServer.mouse_get_button_state()])
 		else:
 			_rmb_timer -= delta
 			if _rmb_timer <= 0.0:
 				_rmb_timer = 0.15
 				var g = Game.screen_to_ground(mouse)
 				if g != null and hero.target == null:
-					_send(HeroCommands.move(g))
+					_send(HeroCommands.move(g), "suivi")
 
 
 ## Vrai si un bouton de la souris est réellement enfoncé. L'état suivi par Input reste « enfoncé »
@@ -183,7 +185,15 @@ func _use_item(slot: int) -> void:
 
 
 ## Envoie un ordre pour le héros du joueur (appliqué aussitôt hors ligne, transmis à l'hôte en réseau).
-func _send(cmd: Dictionary) -> void:
+func _send(cmd: Dictionary, source := "") -> void:
+	var t := String(cmd.get("t", ""))
+	if t in ["move", "attack", "attack_move", "stop", "cast", "use_item", "recall"]:
+		var line := "ordre %s %s | source %s | curseur %s" % [t, InputTrace.v(cmd.get("pos", cmd.get("point", cmd.get("unit_id", "")))),
+			source if source != "" else "touche/clic", InputTrace.v(Game.mouse_position())]
+		if source == "suivi":
+			InputTrace.log_every("suivi", 1000, line)
+		else:
+			InputTrace.log(line)
 	Net.send_command(hero, cmd)
 
 

@@ -48,6 +48,7 @@ var hero_damage_dealt := 0.0
 var spell_damage_dealt := 0.0
 var recall_left := 0.0
 var attack_moving := false
+var _traced_target: Unit = null ## dernière cible notée au journal de diagnostic
 var attack_move_goal := Vector3.ZERO
 ## Besace : une copie de la fiche de chaque objet (voir Items), avec son état propre :
 ## `cd` / `cd_max` (recharge de l'actif) et `mode` (attribut choisi des Bottes de l'errant).
@@ -169,6 +170,10 @@ func is_human() -> bool:
 
 
 ## Change de commandant : pair humain, ou 0 pour un bot (le cache de is_bot est invalidé).
+func _obeys_orders_only() -> bool:
+	return is_human()
+
+
 func set_controller(peer: int) -> void:
 	controller_peer = peer
 	_is_bot = -1
@@ -200,6 +205,12 @@ func _physics_process(delta: float) -> void:
 	if recall_left > 0.0:
 		_process_recall(delta)
 	super._physics_process(delta)
+	if self == Game.local_hero and target != _traced_target:
+		# Diagnostic : toute prise ou perte de cible du héros du joueur (la poursuite le déplace).
+		_traced_target = target
+		InputTrace.log("cible du héros : %s | héros en %s, en marche %s vers %s" % [
+			("%s à %.1f m" % [target.display_name, flat_distance(target)]) if target != null else "aucune",
+			InputTrace.v(global_position), moving, InputTrace.v(move_goal)])
 
 
 # --- Invisibilité ------------------------------------------------------------

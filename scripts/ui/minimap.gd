@@ -126,12 +126,18 @@ func _draw() -> void:
 func _gui_input(event: InputEvent) -> void:
 	var rig := Game.camera.get_parent() as CameraRig if Game.camera != null else null
 	if event is InputEventMouseButton and event.pressed:
+		# Clic reçu hors de la mini-carte (capture de la souris restée sur elle) : on l'ignore
+		# plutôt que d'envoyer le héros ou la caméra vers un point extrapolé hors carte.
+		if not Rect2(Vector2.ZERO, size).has_point(event.position):
+			InputTrace.log("MINI-CARTE : clic %d reçu hors cadre à %s (capture de la souris), ignoré" % [event.button_index, InputTrace.v(event.position)])
+			return
 		if event.button_index == MOUSE_BUTTON_LEFT and (event.meta_pressed or event.alt_pressed) and Game.local_hero != null:
 			Net.send_command(Game.local_hero, HeroCommands.ping(to_world(event.position)))
 		elif event.button_index == MOUSE_BUTTON_LEFT and rig != null:
 			rig.locked = false
 			rig.focus(to_world(event.position))
 		elif event.button_index == MOUSE_BUTTON_RIGHT and Game.local_hero != null:
+			InputTrace.log("ordre move %s | source mini-carte" % InputTrace.v(to_world(event.position)))
 			Net.send_command(Game.local_hero, HeroCommands.move(to_world(event.position)))
 		accept_event()
 	elif event is InputEventMouseMotion and event.button_mask & MOUSE_BUTTON_MASK_LEFT and rig != null:

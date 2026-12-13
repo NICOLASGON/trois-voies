@@ -290,13 +290,15 @@ func _update_action(h: Hero) -> void:
 		var lack := int(ceil(plan.price - h.gold))
 		_action.text = "Acquérir" if Items.is_component(_sel) else "Assembler"
 		_action.amount = int(plan.price)
-		_action.disabled = true
+		# Un seul changement d'état par passe : désactiver puis réactiver le bouton à chaque
+		# rafraîchissement annulait le clic en cours (il fallait cliquer entre deux passes).
+		var locked := true
 		if not _can_shop:
 			_action.note = "En vente à l'église de votre base"
 		elif plan.slots > Hero.MAX_ITEMS:
 			_action.note = "Besace pleine : revendez un objet"
 		elif lack <= 0:
-			_action.disabled = false
+			locked = false
 			if not Items.is_component(_sel) and not (plan.missing as Array).is_empty():
 				_action.note = "Recette et %d composant(s) manquant(s)" % (plan.missing as Array).size()
 		else:
@@ -304,12 +306,13 @@ func _update_action(h: Hero) -> void:
 			if not piece.is_empty():
 				_action.text = "Acheter : %s" % piece.name
 				_action.amount = int(piece.cost)
-				_action.disabled = false
+				locked = false
 				_action.note = "Il manque %d pièces pour tout assembler" % lack
 			elif h.items.size() >= Hero.MAX_ITEMS and not Items.is_component(_sel):
 				_action.note = "Besace pleine, il manque %d pièces" % lack
 			else:
 				_action.note = "Il vous manque %d pièces d'or" % lack
+		_action.disabled = locked
 	_action.queue_redraw()
 
 

@@ -556,6 +556,11 @@ func _process_movement(_delta: float) -> void:
 		_on_velocity_computed(desired)
 
 
+## Vrai si l'évitement ne doit jamais dévier l'unité (voir Hero : héros tenu par un joueur).
+func _obeys_orders_only() -> bool:
+	return false
+
+
 func _on_velocity_computed(safe: Vector3) -> void:
 	if dead or busy_time > 0.0 or _moved_frame == Engine.get_physics_frames():
 		return
@@ -571,6 +576,16 @@ func _on_velocity_computed(safe: Vector3) -> void:
 			agent.avoidance_enabled = true
 		safe = wanted
 	safe.y = 0.0
+	# L'évitement peut renvoyer n'importe quelle vitesse jusqu'à agent.max_speed quand des unités
+	# se chevauchent (elles ne se bloquent pas physiquement) : une unité à l'arrêt se faisait
+	# projeter à plusieurs fois sa vitesse dans une direction arbitraire. On borne donc à sa vitesse.
+	safe = safe.limit_length(get_move_speed())
+	if _obeys_orders_only():
+		safe = wanted # héros d'un joueur : il ne va que là où on l'envoie
+	if self == Game.local_hero and (safe - wanted).length() > 2.0:
+		# Diagnostic : l'évitement impose au héros du joueur un déplacement qu'il n'a pas demandé.
+		InputTrace.log_every("evitement", 250, "ÉVITEMENT : voulu %s réel %s | en marche %s cible %s | héros en %s" % [
+			InputTrace.v(wanted), InputTrace.v(safe), moving, target.display_name if target != null else "aucune", InputTrace.v(global_position)])
 	var before := global_position
 	velocity = safe
 	move_and_slide()
