@@ -23,6 +23,7 @@ var on_hit: Callable = Callable() ## appelé avec l'unité touchée (en plus des
 var on_end: Callable = Callable() ## appelé avec la position finale (impact ou portée atteinte)
 var can_hit_structures := false
 var heroes_only := false ## traverse tout sauf les héros (Tir du traqueur)
+var hits_allies := false ## touche aussi les unités alliées, jamais le lanceur (Grappin du Clanker)
 var is_attack := false ## attaque de base : déclenche les effets à l'impact du tireur
 ## Copie purement visuelle chez un client (ni dégâts ni effets ; l'hôte annonce la fin).
 var visual_only := false
@@ -243,4 +244,6 @@ func _can_hit(u: Unit) -> bool:
 		return false
 	if not can_hit_structures and (u.kind == Unit.Kind.TOWER or u.kind == Unit.Kind.NEXUS):
 		return false
-	return u.team != source_team and not hit_registry.has(u) and u.targetable and not u.invulnerable
+	if u == source or (u.team == source_team and (not hits_allies or u.kind == Unit.Kind.WARD)):
+		return false
+	return not hit_registry.has(u) and u.targetable and not u.invulnerable

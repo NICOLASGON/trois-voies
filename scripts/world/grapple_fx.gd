@@ -228,7 +228,7 @@ func _on_projectile_gone() -> void:
 	if proj.travelled < proj.max_distance - 0.05:
 		var best_d := INF
 		for u in Game.find_units(_head_pos, 1.6):
-			if u == caster or (is_instance_valid(caster) and u.team == caster.team):
+			if u == caster:
 				continue
 			var d := u.flat_dist_to(_head_pos)
 			if d < best_d:

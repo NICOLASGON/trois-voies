@@ -1,7 +1,7 @@
 class_name Clanker
 extends Hero
 ## Le Clanker : automate à vapeur massif, qui arrache ses cibles à leur camp et encaisse pour les siens.
-##  Q  Grappin à vapeur : poing lancé en ligne ; attire le premier ennemi touché.
+##  Q  Grappin à vapeur : poing lancé en ligne (11 à 14 m selon le rang) ; attire le première unité touchée, alliée comprise (sans dégâts).
 ##  W  Surchauffe : armure renforcée ; brûle les ennemis proches pendant 5 s.
 ##  E  Propulsion : ruée propulsée par ses échappements ; dégâts et ralentissement à l'arrivée.
 ##  R  Décharge de vapeur : après 0,6 s, souffle les ennemis autour, les repousse et les ralentit (niveaux 6, 11 et 16).
@@ -45,15 +45,17 @@ func _init() -> void:
 	mana_per_level = 13.0
 	bot_build = ["boots", "brassard", "haubert", "errant", "heart", "reliquaire", "maillet", "scapulaire"]
 	abilities = [
-		{"id": "q", "name": "Grappin à vapeur", "desc": "Lance son poing en ligne droite : dégâts, et le premier ennemi touché est attiré jusqu'au Clanker.",
-			"cd": 0.0, "range": 10.0, "aim": "line", "width": 1.0, "icon": "hook",
-			"ranks": {"damage": [80, 140, 200, 260], "cooldown": [16.0, 15.0, 14.0, 13.0], "mana": [70, 75, 80, 85]},
+		{"id": "q", "name": "Grappin à vapeur", "desc": "Lance son poing en ligne droite : dégâts, et la première unité touchée, ennemie ou alliée, est attirée jusqu'au Clanker (un allié ne subit pas de dégâts).",
+			"cd": 0.0, "range": 14.0, "aim": "line", "width": 1.0, "icon": "hook",
+			"ranks": {"damage": [80, 140, 200, 260], "range": [11.0, 12.0, 13.0, 14.0], "cooldown": [16.0, 15.0, 14.0, 13.0], "mana": [70, 75, 80, 85]},
 			"scale": {"damage": {"lvl": 12.0, "ad": 0.6}},
-			"tip": [["Dégâts", "damage", ""]]},
+			"tip": [["Dégâts", "damage", ""], ["Portée", "range", "m"]]},
 		{"id": "w", "name": "Surchauffe", "desc": "Pendant 5 s, gagne de l'armure et brûle les ennemis proches toutes les 0,5 s.",
 			"cd": 0.0, "range": OVERHEAT_RADIUS, "aim": "self", "icon": "gear",
-			"ranks": {"armor": [10, 15, 20, 25], "burn": [18, 28, 38, 48], "cooldown": [16.0, 15.0, 14.0, 13.0], "mana": [55, 60, 65, 70]},
-			"scale": {"burn": {"lvl": 2.0, "ad": 0.1}},
+			"ranks": {"armor": [10, 15, 20, 25], "burn": [15, 30, 45, 60], "cooldown": [16.0, 15.0, 14.0, 13.0], "mana": [55, 60, 65, 70]},
+			# Calé sur le Rot de Pudge (30/60/90/120 par seconde) rapporté aux PV effectifs : les héros d'ici
+			# encaissent environ 2,5 % de plus par niveau que ceux de Dota, d'où +1,5 par impulsion et par niveau.
+			"scale": {"burn": {"lvl": 1.5}},
 			"tip": [["Armure", "armor", "+"], ["Brûlure par impulsion", "burn", ""]]},
 		{"id": "e", "name": "Propulsion", "desc": "Se propulse vers le curseur : dégâts et ralentissement de 40 % autour du point d'arrivée.",
 			"cd": 0.0, "range": 7.0, "aim": "dash", "mobility": true, "icon": "thrust",
@@ -76,11 +78,13 @@ func _cast_ability(id: String, dir: Vector3, dist: float, _point: Vector3) -> bo
 		"q":
 			anim("hook", 0.4)
 			var origin := global_position + Vector3(0, 1.3, 0) + dir * 0.9
-			var p := Projectile.spawn_skillshot(self, origin, dir, 10.0, 30.0, 1.0, 0.0, BRASS)
+			var p := Projectile.spawn_skillshot(self, origin, dir, spell_value("q", "range"), 30.0, 1.0, 0.0, BRASS)
 			p.look = "hook"
+			p.hits_allies = true
 			var dmg := spell_value("q", "damage")
 			p.on_hit = func(u: Unit) -> void:
-				u.take_damage(dmg, self)
+				if u.team != team:
+					u.take_damage(dmg, self)
 				Effects.burst(u.global_position + Vector3(0, u.height * 0.6, 0), BRASS, 1.2)
 				SpellFx.steam(u.global_position, 0.8, STEAM, 0.2, false)
 				var to_me := global_position - u.global_position
