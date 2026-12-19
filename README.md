@@ -313,7 +313,7 @@ Découverte : seuls les hôtes écoutent (UDP 7351) ; un client diffuse sa deman
 de diffusion de chaque interface, 255.255.255.255 et 127.0.0.1 ; l'hôte répond en direct (nom du salon, places,
 version, phase, port), le ping est mesuré sur l'aller-retour. En ligne, la même demande part vers le seul annuaire, sans
 diffusion locale. Jeu : UDP 7350. macOS peut demander d'autoriser les connexions entrantes de Godot sur l'hôte.
-Protocole actuel : `moba-net-6` (affiché au pied du menu ; un client d'une autre version est refusé).
+Protocole actuel : `moba-net-6` (un client d'une autre version est refusé).
 
 ### Salon
 

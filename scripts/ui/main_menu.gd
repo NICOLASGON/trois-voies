@@ -148,12 +148,7 @@ func _show(page: Control) -> void:
 		p.visible = p == page
 	_foot.visible = page != _settings
 	_update.allowed = page != _settings
-	var where := ""
-	if page in [_lan, _host, _join]:
-		where = "réseau local  ·  "
-	elif page == _online_page:
-		where = "en ligne  ·  "
-	_foot.text = "Version %s  ·  %sprotocole %s" % [ProjectSettings.get_setting("application/config/version", "dev"), where, Net.PROTOCOL]
+	_foot.text = "Version %s" % ProjectSettings.get_setting("application/config/version", "dev")
 
 
 # --- Accueil ---------------------------------------------------------------------------
