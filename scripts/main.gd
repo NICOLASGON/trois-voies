@@ -1159,6 +1159,7 @@ func _autotest_step(delta: float) -> void:
 		_report()
 	if Game.time >= autotest_end:
 		_report()
+		_report_stats()
 		print("[autotest] fin")
 		get_tree().quit()
 
@@ -1179,7 +1180,22 @@ func _report() -> void:
 			h.items.size(), "mort" if h.dead else ("vu par l'adversaire" if h.visible_to[1 - h.team] else "caché")])
 
 
+## Bilan chiffré de fin de partie, une ligne par héros, facile à relire par un script (équilibrage) :
+## identifiant, équipe, niveau, éliminations/morts/assistances, sbires, dégâts infligés (tous, aux
+## héros, par les sorts) et valeur des objets portés.
+func _report_stats() -> void:
+	for h in Game.heroes:
+		var worth := 0.0
+		for it: Dictionary in h.items:
+			worth += float(it.get("cost", 0.0))
+		print("[autotest-stat] t=%d id=%s team=%d lane=%s level=%d k=%d d=%d a=%d cs=%d dmg=%d hero_dmg=%d spell_dmg=%d items=%d worth=%d gold=%d" % [
+			int(Game.time), h.hero_id, h.team, h.lane, h.level, h.kills, h.deaths, h.assists, h.cs, int(h.damage_dealt),
+			int(h.hero_damage_dealt), int(h.spell_damage_dealt), h.items.size(), int(worth), int(h.gold)])
+
+
 func _on_game_over(winning_team: int) -> void:
 	if Game.autotest:
+		_report()
+		_report_stats()
 		print("[autotest] partie terminée, vainqueur : équipe %s" % Game.TEAM_NAMES[winning_team])
 		get_tree().quit()

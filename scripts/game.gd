@@ -56,7 +56,7 @@ const HEROES := [
 	{"id": "tiefling", "name": "Tieffeline", "enemy_name": "Tieffeline ennemie", "role": "Assassin", "desc": "Marque sa proie, bondit dans les flammes, l'exécute."},
 	{"id": "caveman", "name": "Troglodyte", "enemy_name": "Troglodyte ennemi", "role": "Colosse", "desc": "Massue, jet de pierre, feu de camp et séisme."},
 	{"id": "clanker", "name": "Clanker", "enemy_name": "Clanker ennemi", "role": "Tank", "desc": "Automate à vapeur : grappin, surchauffe, décharge."},
-	{"id": "golem", "name": "Golem de pierre", "enemy_name": "Golem de pierre ennemi", "role": "Tank", "desc": "Colosse de roche : pics, peau de granit, roulade, éboulement."},
+	{"id": "golem", "name": "Golem", "enemy_name": "Golem ennemi", "role": "Tank", "desc": "Colosse de roche : pics, peau de granit, roulade, éboulement."},
 	{"id": "demon", "name": "Démon de feu", "enemy_name": "Démon de feu ennemi", "role": "Lanceur de sorts", "desc": "Boule de feu, embrasement, souffle infernal, éruption."},
 	{"id": "mech", "name": "Mécha", "enemy_name": "Mécha ennemi", "role": "Tireur", "desc": "Rafales, missiles, réacteurs et barrage de feu."},
 	{"id": "elf", "name": "Lutin", "enemy_name": "Lutin ennemi", "role": "Contrôleur", "desc": "Sucre d'orge, pot de colle et petit train."},

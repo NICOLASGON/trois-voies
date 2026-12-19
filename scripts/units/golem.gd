@@ -1,10 +1,10 @@
 class_name Golem
 extends Hero
-## Le Golem de pierre : colosse de roche moussue qui roule dans la mêlée, la cloue sur place et encaisse.
+## Le Golem : colosse de roche moussue qui roule dans la mêlée, la cloue sur place et encaisse.
 ##  Q  Pointes de roche : frappe le sol ; une rangée de pics jaillit en ligne, blesse et étourdit.
 ##  W  Peau de granit : bouclier et armure pendant 4 s.
 ##  E  Roulade : se met en boule et roule vers le curseur ; dégâts et recul des ennemis percutés.
-##  R  Éboulement : des rochers pleuvent 3 s sur une zone (dégâts, ralentissement), puis un dernier bloc
+##  R  Éboulement : des rochers pleuvent 2 s sur une zone (dégâts, ralentissement), puis un dernier bloc
 ##     étourdit tout ce qui s'y trouve encore (niveaux 6, 11 et 16).
 ## À sa mort il s'écroule en tas de pierres, qui se rassemblent quand il réapparaît.
 
@@ -13,12 +13,12 @@ const AMBER := Color(1.0, 0.68, 0.2)
 const SPIKES_WIDTH := 1.8
 const SPIKES_DELAY := 0.25 ## du lancer au poing qui touche le sol
 const GRANITE_TIME := 4.0
-const ROLL_TIME := 0.4
+const ROLL_TIME := 0.5
 const ROLL_WIDTH := 1.6
 const ROLL_LANDING := 2.2
 const AVALANCHE_RADIUS := 5.0
 const AVALANCHE_DELAY := 0.5
-const AVALANCHE_TIME := 3.0
+const AVALANCHE_TIME := 2.0
 const SPAWN_TIME := 0.9 ## durée du rassemblement des pierres à la réapparition
 
 var _left_fist := false ## poing de la prochaine attaque de base
@@ -26,14 +26,14 @@ var _left_fist := false ## poing de la prochaine attaque de base
 
 func _init() -> void:
 	super._init()
-	display_name = "Golem de pierre"
+	display_name = "Golem"
 	color = Color(0.66, 0.62, 0.55)
 	ranged = false
 	attack_range = 1.9
 	radius = 0.9
 	height = 2.8
 	base_hp = 760.0
-	base_ad = 60.0
+	base_ad = 72.0 ## la frappe la plus lourde du jeu, pour la cadence la plus lente au corps à corps
 	base_armor = 34.0
 	base_as = 0.62
 	base_mana = 260.0
@@ -53,7 +53,7 @@ func _init() -> void:
 	abilities = [
 		{"id": "q", "name": "Pointes de roche", "desc": "Frappe le sol du poing : une rangée de pics jaillit en ligne droite, blesse et étourdit tous les ennemis sur son passage.",
 			"cd": 0.0, "range": 9.0, "aim": "line", "width": SPIKES_WIDTH, "icon": "spikes",
-			"ranks": {"damage": [70, 125, 180, 235], "stun": [0.6, 0.75, 0.9, 1.05], "range": [8.0, 8.5, 9.0, 9.5], "cooldown": [12.0, 11.5, 11.0, 10.5], "mana": [60, 65, 70, 75]},
+			"ranks": {"damage": [85, 145, 205, 265], "stun": [0.6, 0.75, 0.9, 1.05], "range": [8.0, 8.5, 9.0, 9.5], "cooldown": [12.0, 11.5, 11.0, 10.5], "mana": [60, 65, 70, 75]},
 			"scale": {"damage": {"lvl": 11.0, "ad": 0.5}},
 			"tip": [["Dégâts", "damage", ""], ["Étourdissement", "stun", "s"], ["Portée", "range", "m"]]},
 		{"id": "w", "name": "Peau de granit", "desc": "Entrechoque ses poings et se durcit : bouclier et armure pendant 4 s.",
@@ -62,13 +62,13 @@ func _init() -> void:
 			"scale": {"shield": {"lvl": 10.0}},
 			"tip": [["Bouclier", "shield", ""], ["Armure", "armor", "+"]]},
 		{"id": "e", "name": "Roulade", "desc": "Se met en boule et roule vers le curseur : dégâts et recul des ennemis percutés en chemin et à l'arrivée.",
-			"cd": 0.0, "range": 7.5, "aim": "dash", "mobility": true, "icon": "boulder",
-			"ranks": {"damage": [60, 105, 150, 195], "range": [6.0, 6.5, 7.0, 7.5], "cooldown": [15.0, 14.0, 13.0, 12.0], "mana": [50, 50, 50, 50]},
+			"cd": 0.0, "range": 10.5, "aim": "dash", "mobility": true, "icon": "boulder",
+			"ranks": {"damage": [75, 125, 175, 225], "range": [7.5, 8.5, 9.5, 10.5], "cooldown": [15.0, 14.0, 13.0, 12.0], "mana": [50, 50, 50, 50]},
 			"scale": {"damage": {"lvl": 9.0, "ad": 0.4}},
 			"tip": [["Dégâts", "damage", ""], ["Distance", "range", "m"]]},
-		{"id": "r", "name": "Éboulement", "desc": "Des rochers pleuvent 3 s sur la zone : dégâts toutes les 0,5 s et ralentissement de 35 %. Un dernier bloc s'écrase ensuite au centre : dégâts et étourdissement de 1 s dans toute la zone.", "ult": true,
+		{"id": "r", "name": "Éboulement", "desc": "Des rochers pleuvent 2 s sur la zone : dégâts toutes les 0,5 s et ralentissement de 35 %. Un dernier bloc s'écrase ensuite au centre : dégâts et étourdissement de 1 s dans toute la zone.", "ult": true,
 			"cd": 0.0, "range": 10.0, "aim": "area", "radius": AVALANCHE_RADIUS, "icon": "rockfall",
-			"ranks": {"tick": [22, 34, 46], "damage": [90, 140, 190], "cooldown": [90.0, 80.0, 70.0], "mana": [110, 135, 160]},
+			"ranks": {"tick": [38, 56, 74], "damage": [120, 180, 240], "cooldown": [90.0, 80.0, 70.0], "mana": [110, 135, 160]},
 			"scale": {"tick": {"lvl": 1.5}, "damage": {"lvl": 8.0, "ad": 0.5}},
 			"tip": [["Dégâts par impulsion", "tick", ""], ["Dégâts du dernier bloc", "damage", ""]]},
 	]
@@ -171,7 +171,7 @@ func _avalanche(center: Vector3, tick: float, final_dmg: float) -> void:
 
 
 func bot_fight(enemy: Hero, d: float, aim: Vector3) -> void:
-	if can_cast_id("e") and d > 3.5 and d < 7.0:
+	if can_cast_id("e") and d > 3.5 and d < spell_value("e", "range") - 0.5:
 		cast_id("e", aim)
 	if can_cast_id("q") and d < 7.5:
 		cast_id("q", aim)
@@ -185,7 +185,7 @@ func bot_escape(threat: Hero, home: Vector3) -> void:
 	if can_cast_id("w") and flat_distance(threat) < 5.0:
 		cast_id("w", global_position)
 	if can_cast_id("e"):
-		cast_id("e", global_position + (home - global_position).normalized() * 7.5)
+		cast_id("e", global_position + (home - global_position).normalized() * spell_value("e", "range"))
 	elif can_cast_id("q") and flat_distance(threat) < 6.0:
 		cast_id("q", threat.global_position)
 

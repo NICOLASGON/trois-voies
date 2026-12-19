@@ -6,7 +6,7 @@ extends Hero
 ##  Q  Claymore : pose une grosse mine invisible pour l'adversaire, dont le laser regarde dans le
 ##                sens de la visée ; elle explose dès qu'un héros ou un monstre ennemi coupe le
 ##                laser ou s'approche : dégâts de zone et ralentissement.
-##  W  À plat ventre : s'allonge pour tirer plus loin, sans pouvoir se déplacer ; relancer le sort
+##  W  À plat ventre : s'allonge pour tirer bien plus loin, sans pouvoir se déplacer ; relancer le sort
 ##                     ou ordonner un déplacement le relève.
 ##  E  Tir ajusté (passif) : chaque tir a une chance de frapper bien plus fort et de ralentir ;
 ##                           la chance grandit à chaque tir ordinaire, puis retombe.
@@ -85,9 +85,9 @@ func _init() -> void:
 			"ranks": {"damage": [90, 150, 210, 270], "slow": [0.3, 0.35, 0.4, 0.45], "count": [2, 3, 3, 4], "cooldown": [13.0, 12.0, 11.0, 10.0], "mana": [50, 55, 60, 65]},
 			"scale": {"damage": {"lvl": 12.0, "ad": 0.4}},
 			"tip": [["Dégâts", "damage", ""], ["Ralentissement", "slow", "%"], ["Mines au plus", "count", ""]]},
-		{"id": "w", "name": "À plat ventre", "desc": "S'allonge derrière son fusil : la portée de ses attaques grandit, mais il ne se déplace plus et ne poursuit pas une cible qui sort de portée. Relancer le sort ou ordonner un déplacement le relève. S'allonger ne rompt pas le camouflage.",
+		{"id": "w", "name": "À plat ventre", "desc": "S'allonge derrière son fusil : la portée de ses attaques grandit énormément, jusqu'à dépasser sa propre vue (il lui faut alors les yeux d'un allié), mais il ne se déplace plus et ne poursuit pas une cible qui sort de portée. Relancer le sort ou ordonner un déplacement le relève. S'allonger ne rompt pas le camouflage.",
 			"cd": 0.0, "range": 0.0, "aim": "self", "icon": "prone", "stealth": true,
-			"ranks": {"reach": [2.5, 3.5, 4.5, 5.5], "cooldown": [6.0, 6.0, 6.0, 6.0], "mana": [0, 0, 0, 0]},
+			"ranks": {"reach": [5.0, 7.0, 9.0, 11.0], "cooldown": [6.0, 6.0, 6.0, 6.0], "mana": [0, 0, 0, 0]},
 			"tip": [["Portée en plus", "reach", "m"]]},
 		{"id": "e", "name": "Tir ajusté", "desc": "Chaque tir a une chance d'être un tir ajusté : dégâts en plus et ralentissement de 1,5 s. La chance grandit à chaque tir ordinaire et retombe à sa base après un tir ajusté. Sans effet sur les bâtiments.",
 			"cd": 0.0, "range": 0.0, "aim": "self", "icon": "crosshair", "passive": true,
@@ -96,7 +96,7 @@ func _init() -> void:
 			"tip": [["Chance de base", "chance", "%"], ["Gain par tir", "growth", "+%"], ["Dégâts en plus", "bonus", ""], ["Ralentissement", "slow", "%"]]},
 		{"id": "r", "name": "Ligne de mire", "desc": "Verrouille au laser le héros ennemi en vue le plus proche du curseur, puis tire une balle à très longue portée. Le premier héros ennemi qui se tient sur le laser prend la balle à sa place. Une fois verrouillée, la cible reste visée même si elle disparaît dans le brouillard ; le verrou ne saute que si elle s'éloigne trop.", "ult": true,
 			"cd": 0.0, "range": 28.0, "aim": "area", "radius": LOCK_SNAP, "icon": "laser",
-			"ranks": {"damage": [300, 430, 560], "range": [28.0, 34.0, 40.0], "lock": [1.8, 1.6, 1.4], "cooldown": [90.0, 80.0, 70.0], "mana": [100, 125, 150]},
+			"ranks": {"damage": [340, 480, 620], "range": [28.0, 34.0, 40.0], "lock": [1.8, 1.6, 1.4], "cooldown": [90.0, 80.0, 70.0], "mana": [100, 125, 150]},
 			"scale": {"damage": {"lvl": 22.0, "ad": 1.3}},
 			"tip": [["Dégâts", "damage", ""], ["Portée", "range", "m"], ["Visée", "lock", "s"]]},
 	]
