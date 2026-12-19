@@ -26,6 +26,7 @@ func _ready() -> void:
 	Net.command_result.connect(_on_command_result)
 	indicator = AimIndicator.new()
 	indicator.name = "AimIndicator"
+	FogOfWar.always_show(indicator)
 	Game.fx_root.add_child(indicator)
 
 

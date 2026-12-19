@@ -720,7 +720,10 @@ func is_valid_target(u) -> bool:
 func owner_text(at: Vector3, text: String, color: Color) -> void:
 	if self == Game.local_hero:
 		NetEvents.mute() # retour local au joueur, pas un effet de jeu
+		var actor := NetEvents.actor_team
+		NetEvents.actor_team = FogOfWar.FX_ALWAYS # montré même si l'endroit est dans le brouillard
 		Effects.floating_text(at, text, color)
+		NetEvents.actor_team = actor
 		NetEvents.unmute()
 	elif controller_peer > 1:
 		NetEvents.fx_to_peer(controller_peer, "floating_text", [at, text, color])

@@ -537,7 +537,7 @@ func _describe_projectiles() -> void:
 			if p.skillshot:
 				left -= Vector2(from.x - p.global_position.x, from.z - p.global_position.z).length()
 			push_event([NetEvents.Ev.PROJ, pid, p.skillshot, tgt, p.look, p.color, p.scale_factor, from,
-				p.direction, p.speed, left, p.width], t)
+				p.direction, p.speed, left, p.width, p.source_team], t)
 			if audit and p.source_team != t:
 				audit_events += 1
 			sent = true
@@ -908,7 +908,7 @@ func apply_events(events: Array) -> void:
 					h.display_name = String(ev[3]) if h.is_human() and String(ev[3]) != "" \
 						else Game.bot_hero_name(h.hero_id, h.team, Game.local_team)
 			NetEvents.Ev.FX:
-				NetEvents.replay_fx(String(ev[1]), ev[2], int(ev[3]) if ev.size() > 3 else 0)
+				NetEvents.replay_fx(String(ev[1]), ev[2], int(ev[3]) if ev.size() > 3 else 0, int(ev[4]) if ev.size() > 4 else -1)
 			NetEvents.Ev.ANIM:
 				var u := Game.unit_by_id(int(ev[1]))
 				if u != null and not u.dead:
@@ -1128,10 +1128,12 @@ func _apply_items(h: Hero, items: Array) -> void:
 			h.passives[it.passive.id] = it.passive
 
 
-## [PROJ, pid, skillshot, cible, look, couleur, échelle, départ, direction, vitesse, distance, largeur]
+## [PROJ, pid, skillshot, cible, look, couleur, échelle, départ, direction, vitesse, distance, largeur,
+## équipe du tireur]
 func _spawn_visual_projectile(ev: Array) -> void:
 	var p := Projectile.new()
 	p.visual_only = true
+	p.source_team = int(ev[12]) if ev.size() > 12 else -1
 	p.skillshot = bool(ev[2])
 	if not p.skillshot:
 		p.target = Game.unit_by_id(int(ev[3]))

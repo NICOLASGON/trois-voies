@@ -168,6 +168,7 @@ static func burst(pos: Vector3, color: Color, size := 1.0) -> void:
 ## Repère du clic de déplacement (retour local au joueur : jamais diffusé).
 static func click_marker(pos: Vector3, color: Color) -> void:
 	var mi := _spawn(_torus(), color, Vector3(pos.x, 0.2, pos.z))
+	FogOfWar.always_show(mi)
 	mi.scale = Vector3(0.8, 0.2, 0.8)
 	var tw := mi.create_tween().set_parallel(true)
 	tw.tween_property(mi, "scale", Vector3(0.15, 0.2, 0.15), 0.3)
@@ -424,6 +425,7 @@ static func ping(pos: Vector3, color: Color, who: String) -> void:
 	if Game.fx_root == null:
 		return
 	var n := _holder(Vector3(pos.x, 0.0, pos.z), PING_TIME + 0.4)
+	FogOfWar.always_show(n)
 	var shaft := TeleportFx.beam(0.22, 9.0, TeleportFx.glow_color(tint, 0.4), 1.6)
 	n.add_child(shaft)
 	var st := shaft.create_tween()
@@ -497,6 +499,7 @@ static func ping_unit(u: Unit, team: int, who: String) -> void:
 		pings.pop_front()
 	var n := UnitMarker.new()
 	n.unit = u
+	FogOfWar.always_show(n) # se masque lui-même avec son unité ; un bâtiment reste signalé dans le brouillard
 	Game.fx_root.add_child(n)
 	n.global_position = Vector3(u.global_position.x, 0.0, u.global_position.z)
 	var life := n.create_tween()

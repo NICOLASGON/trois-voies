@@ -11,6 +11,8 @@ extends Node
 ##   de vie).
 ## - Produit la carte de vision utilisée par le shader plein écran et la mini-carte : chaque
 ##   source de vision y dessine son polygone de visibilité (rayons arrêtés par les obstacles).
+## - Masque les effets (sorts, projectiles, zones, téléportations) posés hors de la vue du joueur :
+##   voir « Effets » plus bas. Ceux de son équipe et ses retours d'interface restent montrés.
 ## Les bâtiments (tours, donjons) restent toujours visibles.
 
 const RES := 256 ## taille de la carte de vision (1 pixel ≈ 0,8 unité)
@@ -18,6 +20,9 @@ const UPDATE_INTERVAL := 0.1
 const FOUNTAIN_VISION := 16.0
 const RAYS_HERO := 96 ## rayons du polygone de vision d'un héros
 const RAYS_OTHER := 40 ## … et des autres sources (sbires, tours, tourelles)
+const FX_TEAM := &"fx_team" ## méta d'un effet : équipe de son auteur (-1 inconnue, FX_ALWAYS toujours montré)
+const FX_ALWAYS := -2
+const FX_HIDDEN := &"fx_hidden" ## méta d'un visuel d'effet masqué par le brouillard
 
 var texture: Texture2D
 var _viewport: SubViewport
@@ -29,6 +34,7 @@ var _polys := {} ## identifiant de source -> polygone de vision (pixels de la ca
 var _dirs := {} ## nombre de rayons -> directions unitaires
 var _headless := false
 var _sources: Array = [[], []] ## sources de vision de chaque équipe au dernier calcul
+var _fx_cells := {} ## case de la carte -> vue par le joueur (mémoire de _cell_seen, vidée à chaque calcul)
 
 
 ## Dessine les polygones de vision dans la carte (éventails de triangles autour de chaque source).
@@ -74,6 +80,10 @@ func _ready() -> void:
 		_dirs[n] = dirs
 	_update()
 	_refresh_vision_map()
+	if Game.fx_root != null and not _headless:
+		Game.fx_root.child_entered_tree.connect(_on_fx_added)
+		# juste avant le rendu : un effet né pendant l'image est masqué avant d'avoir été dessiné
+		RenderingServer.frame_pre_draw.connect(_cull_effects)
 
 
 ## Crée le quad de post-traitement, enfant de la caméra.
@@ -131,6 +141,7 @@ func _update() -> void:
 			reveal[u.team].append([u.global_position.x, u.global_position.z, u.true_sight])
 
 	_sources = sources
+	_fx_cells.clear()
 	# Chez un client, l'hôte fait foi pour ce que voit l'équipe du joueur (il ne transmet pas la
 	# position des unités cachées : leur marionnette garde une position périmée).
 	var client := Net.is_client()
@@ -234,3 +245,91 @@ func _vision_polygon(x: float, z: float, radius: float, rays: int) -> PackedVect
 		var reach := radius if open else JungleLayout.ray_reach(x, z, d.x, d.y, radius)
 		pts[i + 1] = Vector2((x + d.x * reach + h) * k, (z + d.y * reach + h) * k)
 	return pts
+
+
+# --- Effets ---------------------------------------------------------------------
+
+## Les effets vivent sous Game.fx_root, hors des unités : rien ne les masque avec elles. Avant
+## chaque image, tout visuel d'un effet posé hors de la vue du joueur est masqué, et il reparaît
+## quand l'endroit est vu. Le masquage se fait visuel par visuel (maillage, particules, texte,
+## lumière), pas par effet : un effet à deux bouts (téléportation, projectile en vol) ne montre que
+## ce qui est en vue. Il passe par `visible` : retirer le visuel de ses couches de rendu laisse des
+## liaisons périmées avec les lumières dans le moteur (« indexing did not unpair geometries »).
+## Restent toujours montrés : les effets de l'équipe du joueur (un sort lancé dans le brouillard se
+## voit tomber, comme en réseau où l'hôte l'envoie toujours à l'équipe de l'auteur) et les retours
+## d'interface (always_show : visée, repère de clic, signaux, textes réservés au joueur).
+
+## Effet toujours montré, même dans le brouillard.
+static func always_show(n: Node) -> void:
+	n.set_meta(FX_TEAM, FX_ALWAYS)
+
+
+## Nouvel effet : retient l'équipe de son auteur (sort ou objet en cours, tireur, poseur).
+func _on_fx_added(n: Node) -> void:
+	if n.has_meta(FX_TEAM):
+		return
+	var team := NetEvents.actor_team
+	if n is Projectile:
+		team = (n as Projectile).source_team
+	elif n is GroundZone:
+		team = (n as GroundZone).team
+	elif n is Trap:
+		team = (n as Trap).team
+	n.set_meta(FX_TEAM, team)
+
+
+func _cull_effects() -> void:
+	if _quad == null or not _quad.visible or Game.fx_root == null or not is_instance_valid(Game.fx_root):
+		return # sans voile (--no-fog, démo des effets), tout se voit
+	var pt := Game.local_team
+	for n in Game.fx_root.get_children():
+		var team: int = n.get_meta(FX_TEAM, -1)
+		if team != FX_ALWAYS and team != pt:
+			_cull_fx(n, pt)
+
+
+## Un visuel que l'effet tient lui-même caché (apparition différée) n'est pas touché : seul celui
+## que le brouillard a masqué (FX_HIDDEN) est remontré.
+func _cull_fx(n: Node, team: int) -> void:
+	if n is VisualInstance3D:
+		var v := n as VisualInstance3D
+		if v.has_meta(FX_HIDDEN):
+			if _fx_seen(v, team):
+				v.remove_meta(FX_HIDDEN)
+				v.visible = true
+		elif v.visible and not _fx_seen(v, team):
+			v.set_meta(FX_HIDDEN, true)
+			v.visible = false
+	for c in n.get_children():
+		_cull_fx(c, team)
+
+
+## Vrai si l'équipe voit le visuel : son centre, ou pour un maillage étendu (disque de zone, anneau,
+## rayon) l'un des bouts de sa boîte englobante. Une zone à cheval sur la lisière se voit donc entière.
+func _fx_seen(v: VisualInstance3D, team: int) -> bool:
+	var xf := v.global_transform
+	if not v is MeshInstance3D:
+		return _cell_seen(team, xf.origin)
+	var box := v.get_aabb()
+	var c := box.get_center()
+	if _cell_seen(team, xf * c):
+		return true
+	var e := box.size * 0.45
+	for axis in 3:
+		var o := Vector3.ZERO
+		o[axis] = e[axis]
+		if _cell_seen(team, xf * (c + o)) or _cell_seen(team, xf * (c - o)):
+			return true
+	return false
+
+
+## point_visible par case d'une unité de côté, gardé jusqu'au prochain calcul de la vision.
+func _cell_seen(team: int, p: Vector3) -> bool:
+	var cx := floori(p.x)
+	var cz := floori(p.z)
+	var key := (cx + 4096) * 8192 + cz + 4096
+	var seen: Variant = _fx_cells.get(key)
+	if seen == null:
+		seen = point_visible(team, Vector3(cx + 0.5, 0.0, cz + 0.5))
+		_fx_cells[key] = seen
+	return seen

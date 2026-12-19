@@ -16,7 +16,9 @@ extends RefCounted
 ##
 ## Brouillard (v4) : un effet porte un lieu (l'unité porteuse, sinon le premier point de ses
 ## arguments, sinon la première unité citée) ; l'hôte ne l'envoie qu'aux équipes qui voient ce lieu,
-## et toujours à l'équipe de l'auteur (`actor_team`, posé pendant un sort ou un objet).
+## et toujours à l'équipe de l'auteur (`actor_team`, posé pendant un sort ou un objet). Cette équipe
+## voyage avec l'effet : le client qui le rejoue sait ainsi s'il doit le montrer dans son brouillard
+## (voir FogOfWar, « Effets »).
 
 enum Ev { FX, ANIM, PROJ, PROJ_END, SIGNAL, ZONE, ZONE_END, TRAP, TRAP_SPRING, TRAP_END }
 
@@ -45,7 +47,7 @@ static func fx(fx_name: String, args: Array) -> void:
 	Sfx.on_fx(fx_name, args) # le son de l'effet, ici comme chez le client qui le rejoue
 	if not recording():
 		return
-	Net.world.push_event([Ev.FX, fx_name, encode_args(args), _gate], -1, 0, _where(args))
+	Net.world.push_event([Ev.FX, fx_name, encode_args(args), _gate, actor_team], -1, 0, _where(args))
 
 
 ## Lieu d'un effet (voir NetWorld._events) : l'unité porteuse, le premier point, la première unité.
@@ -88,13 +90,13 @@ static func _first_unit(args: Array) -> Unit:
 static func fx_team(fx_name: String, args: Array, team: int) -> void:
 	if not recording():
 		return
-	Net.world.push_event([Ev.FX, fx_name, encode_args(args), 0], team)
+	Net.world.push_event([Ev.FX, fx_name, encode_args(args), 0, FogOfWar.FX_ALWAYS], team)
 
 
 static func fx_to_peer(peer: int, fx_name: String, args: Array) -> void:
 	if not recording():
 		return
-	Net.world.push_event([Ev.FX, fx_name, encode_args(args), 0], -1, peer)
+	Net.world.push_event([Ev.FX, fx_name, encode_args(args), 0, FogOfWar.FX_ALWAYS], -1, peer)
 
 
 ## Dessine les effets de `draw` seulement si cette instance voit `u` ; sur l'hôte en réseau, ils sont
@@ -199,8 +201,15 @@ static func decode_args(args: Array) -> Variant:
 	return out
 
 
-## Rejoue chez le client un effet reçu de l'hôte (`gate` : unité qu'il faut voir, 0 sinon).
-static func replay_fx(fx_name: String, args: Array, gate := 0) -> void:
+## Rejoue chez le client un effet reçu de l'hôte (`gate` : unité qu'il faut voir, 0 sinon ; `team` :
+## équipe de son auteur, -1 si elle est inconnue).
+static func replay_fx(fx_name: String, args: Array, gate := 0, team := -1) -> void:
+	actor_team = team
+	_replay_fx(fx_name, args, gate)
+	actor_team = -1
+
+
+static func _replay_fx(fx_name: String, args: Array, gate: int) -> void:
 	if gate != 0:
 		var g := Game.unit_by_id(gate)
 		if g == null or g.fog_hidden:
