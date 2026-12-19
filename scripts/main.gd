@@ -682,6 +682,11 @@ const EDGE_GUARD_PX := 4
 
 
 func _input(event: InputEvent) -> void:
+	# Mouvement fictif que le moteur injecte quand la forme du curseur change (Cursors.set_mode) : il
+	# porte la dernière position connue du moteur, pas un déplacement réel. On ne le suit pas, sauf
+	# si le moteur y a fondu un vrai mouvement arrivé ensuite (son déplacement n'est alors plus nul).
+	if event is InputEventMouseMotion and event.device == Cursors.ENGINE_DEVICE and event.relative == Vector2.ZERO:
+		return
 	if event is InputEventMouse:
 		Game.mouse_pos = event.position
 	if event is InputEventMouseButton and event.button_index <= MOUSE_BUTTON_MIDDLE and started:
@@ -718,13 +723,19 @@ func _input(event: InputEvent) -> void:
 ## Un vrai geste rapide monte en vitesse sur plusieurs images ; ici le pas est énorme d'emblée.
 ## On remet donc le curseur où il était. Le passage par le mode normal fait oublier au moteur ses
 ## propres déplacements en attente (mode confiné), sans quoi il rejouerait le saut à l'envers.
-const GLITCH_PX := 400.0 ## pas minimal (px de l'image) pour parler de saut, à 30 ms par image
+## Le pas se juge sur le temps où il a pu s'accumuler : en mode confiné, un mouvement sur quatre
+## arrive avec une image de retard et porte alors un pas double. Jugé à l'image, un coup de souris
+## ordinaire vers un bord (7 000 à 11 000 px/s) passait pour un saut et le curseur revenait en arrière.
+const GLITCH_PX := 400.0 ## pas minimal (px de l'image) pour parler de saut
+const GLITCH_SPEED := 16000.0 ## et vitesse minimale (px de l'image par seconde) sur le temps écoulé
 const GLITCH_RATIO := 8.0 ## et au moins tant de fois le pas précédent
+const GLITCH_REST_FRAMES := 3.0 ## au-delà de tant d'images sans mouvement, le curseur était au repos
 const GLITCH_QUIET_MS := 400 ## pas de filtre juste après un retour de focus (le curseur revient d'ailleurs)
 var _glitch_last := Vector2.INF
 var _glitch_ms := 0
 var _glitch_step := 0.0
 var _glitch_quiet_until := 0
+var _frame_ms := 0 ## instant de la dernière image (_process) : donne la durée réelle d'une image, à-coups compris
 
 
 func _cursor_glitch(ev: InputEventMouseMotion) -> bool:
@@ -736,10 +747,15 @@ func _cursor_glitch(ev: InputEventMouseMotion) -> bool:
 	var prev := _glitch_last
 	var step := (ev.position - prev).length() if prev != Vector2.INF else 0.0
 	var before := _glitch_step if now - _glitch_ms <= 120 else 0.0
-	var frames := maxf(1.0, get_process_delta_time() * 1000.0 / 30.0)
-	if prev != Vector2.INF and now >= _glitch_quiet_until and step > maxf(GLITCH_PX * frames, GLITCH_RATIO * before):
-		InputTrace.log("SAUT ANNULÉ : curseur remis de %s à %s (pas %d px, précédent %d px)" % [
-			InputTrace.v(ev.position), InputTrace.v(prev), int(step), int(before)])
+	# Temps sur lequel ce pas a pu s'accumuler : celui écoulé depuis le mouvement précédent, ou une
+	# seule image si le curseur était au repos (le mouvement n'a alors commencé que dans cette image).
+	var frame_ms := clampf(float(now - _frame_ms), 8.0, 250.0)
+	var elapsed := float(now - _glitch_ms)
+	var span := frame_ms if elapsed > GLITCH_REST_FRAMES * frame_ms else maxf(elapsed, 8.0)
+	var limit := maxf(maxf(GLITCH_PX, GLITCH_SPEED * span / 1000.0), GLITCH_RATIO * before)
+	if prev != Vector2.INF and now >= _glitch_quiet_until and step > limit:
+		InputTrace.log("SAUT ANNULÉ : curseur remis de %s à %s (pas %d px en %d ms, précédent %d px)" % [
+			InputTrace.v(ev.position), InputTrace.v(prev), int(step), int(span), int(before)])
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		get_viewport().warp_mouse(prev)
 		Input.mouse_mode = Input.MOUSE_MODE_CONFINED
@@ -895,6 +911,10 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_IN:
 		_glitch_last = Vector2.INF
 		_glitch_quiet_until = Time.get_ticks_msec() + GLITCH_QUIET_MS
+	# Fin de pause : ce script n'a reçu aucun mouvement pendant le menu, sa position de référence est
+	# périmée. Sans cela, le premier mouvement serait mesuré depuis l'endroit d'avant la pause.
+	if what == NOTIFICATION_UNPAUSED:
+		_glitch_last = Vector2.INF
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	elif what == NOTIFICATION_APPLICATION_FOCUS_IN and not Game.autotest and screenshot_path == "" and not Net.windowed:
@@ -1057,6 +1077,7 @@ func _spawn_minion(d: Dictionary) -> void:
 
 
 func _process(_delta: float) -> void:
+	_frame_ms = Time.get_ticks_msec()
 	_release_stuck_buttons()
 	if not started:
 		return

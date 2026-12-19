@@ -3,42 +3,53 @@ extends RefCounted
 ## Curseurs de souris dessinés dans le code : une pointe d'ivoire bordée d'or par défaut, une épée
 ## d'armes effilée au survol d'une cible. La pointe, en haut à gauche, est le point actif.
 
-const SIZE := 40
+## Chaque dessin est confié une seule fois au système, sur sa propre forme de curseur ; passer de
+## l'un à l'autre ne change ensuite que la forme en cours. Remplacer l'image d'une même forme à
+## chaque survol faisait reconstruire le curseur, et relire la texture depuis la carte graphique
+## dans un jeu exporté (le rendu attend alors la fin des images en cours : un à-coup).
 
-static var _normal: ImageTexture
-static var _attack: ImageTexture
+const SIZE := 40
+const HOTSPOT := Vector2(3, 3)
+const ATTACK_SHAPE := Input.CURSOR_CROSS ## forme qu'aucun contrôle de l'interface ne demande
+## Périphérique des mouvements de souris fictifs que le moteur injecte à chaque changement de forme
+## (InputEvent::DEVICE_ID_INTERNAL, non exposé aux scripts).
+const ENGINE_DEVICE := -2
+
+static var _registered := false
 static var _current := ""
 
 
 static func apply_default() -> void:
-	_ensure()
 	set_mode("normal")
 
 
-## "normal" ou "attack".
+## "normal" ou "attack". Au-dessus de l'interface, les contrôles gardent leur propre forme.
 static func set_mode(mode: String) -> void:
 	if mode == _current or DisplayServer.get_name() == "headless":
 		return
 	_ensure()
 	_current = mode
-	Input.set_custom_mouse_cursor(_attack if mode == "attack" else _normal, Input.CURSOR_ARROW, Vector2(3, 3))
+	Input.set_default_cursor_shape(ATTACK_SHAPE if mode == "attack" else Input.CURSOR_ARROW)
 
 
-## Libère les textures (à la fermeture, avant l'arrêt du moteur de rendu).
+## Rend les curseurs du système (à la fermeture).
 static func release() -> void:
-	if DisplayServer.get_name() != "headless":
-		Input.set_custom_mouse_cursor(null)
-	_normal = null
-	_attack = null
+	if _registered and DisplayServer.get_name() != "headless":
+		Input.set_default_cursor_shape(Input.CURSOR_ARROW)
+		Input.set_custom_mouse_cursor(null, Input.CURSOR_ARROW)
+		Input.set_custom_mouse_cursor(null, ATTACK_SHAPE)
+	_registered = false
 	_current = ""
 
 
 static func _ensure() -> void:
-	if _normal != null:
+	if _registered:
 		return
+	_registered = true
 	# Palette de l'interface : ivoire et or par défaut, acier et or au survol d'une cible.
-	_normal = ImageTexture.create_from_image(_draw_pointer())
-	_attack = ImageTexture.create_from_image(_draw_sword(Color(0.9, 0.93, 0.97), Color(0.6, 0.66, 0.75)))
+	# Des images et non des textures : le système les copie sans passer par la carte graphique.
+	Input.set_custom_mouse_cursor(_draw_pointer(), Input.CURSOR_ARROW, HOTSPOT)
+	Input.set_custom_mouse_cursor(_draw_sword(Color(0.9, 0.93, 0.97), Color(0.6, 0.66, 0.75)), ATTACK_SHAPE, HOTSPOT)
 
 
 ## Pointeur générique : flèche effilée, ivoire côté lumière et or côté ombre, contour encre et ombre.
