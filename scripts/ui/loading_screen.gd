@@ -5,8 +5,10 @@ extends CanvasLayer
 ## l'hôte donne le départ (Net.game_go).
 
 var _setup := {}
-var _ready_n := 0
-var _total := 1
+const SWEEP_PERIOD := 1.6 ## s pour un passage de la lueur d'attente
+const SWEEP_WIDTH := 0.22 ## largeur de cette lueur, en part de la jauge
+
+var _frac := 0.0 ## part de la jauge remplie : ne recule jamais
 var _step := "Construction de la carte…"
 var _canvas: Control
 var _t := 0.0
@@ -36,8 +38,7 @@ func _ready() -> void:
 
 
 func _on_progress(n: int, total: int) -> void:
-	_ready_n = n
-	_total = maxi(total, 1)
+	_frac = maxf(_frac, float(n) / float(maxi(total, 1)))
 	_step = "En attente des autres joueurs (%d / %d)" % [n, total] if n < total else "Tous prêts"
 
 
@@ -92,8 +93,11 @@ func _paint() -> void:
 	# jauge
 	var gw := 520.0
 	var gr := Rect2(w * 0.5 - gw * 0.5, h * 0.78, gw, 14)
-	var frac := float(_ready_n) / float(_total) if _total > 0 else 0.0
-	if _ready_n == 0:
-		frac = 0.08 + 0.04 * sin(_t * 3.0)
-	UiStyle.draw_gauge(ci, gr, frac, UiStyle.GOLD_DARK.lightened(0.2), UiStyle.GOLD_DARK, true)
+	var fill := UiStyle.GOLD_DARK.lightened(0.2)
+	if _frac > 0.0:
+		UiStyle.draw_gauge(ci, gr, _frac, fill, UiStyle.GOLD_DARK, true)
+	else:
+		# pas encore de décompte reçu de l'hôte : une lueur traverse la jauge, toujours de gauche à droite
+		var head := fmod(_t / SWEEP_PERIOD, 1.0) * (1.0 + SWEEP_WIDTH)
+		UiStyle.draw_gauge(ci, gr, minf(head, 1.0), fill, UiStyle.GOLD_DARK, true, maxf(head - SWEEP_WIDTH, 0.0))
 	UiStyle.draw_text(ci, Vector2(0, gr.end.y + 34), _step, 19, UiStyle.CREAM, w, HORIZONTAL_ALIGNMENT_CENTER, 3, UiStyle.body_bold())

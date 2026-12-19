@@ -443,7 +443,7 @@ static func draw_vdivider(ci: CanvasItem, c: Vector2, half_h: float, color: Colo
 
 
 ## Jauge émaillée (vie, mana…) : gorge de fer, émail en dégradé avec reflet, liseré de bronze.
-static func draw_gauge(ci: CanvasItem, r: Rect2, frac: float, color: Color, rim := GOLD_DARK, caps := true) -> void:
+static func draw_gauge(ci: CanvasItem, r: Rect2, frac: float, color: Color, rim := GOLD_DARK, caps := true, from := 0.0) -> void:
 	ci.draw_rect(r.grow(1.0), INK)
 	ci.draw_rect(r, rim)
 	var inner := r.grow(-1.0)
@@ -452,8 +452,10 @@ static func draw_gauge(ci: CanvasItem, r: Rect2, frac: float, color: Color, rim 
 	ci.draw_polygon(PackedVector2Array([inner.position, Vector2(inner.end.x, inner.position.y), inner.end, Vector2(inner.position.x, inner.end.y)]),
 		PackedColorArray([Color("0d0a09"), Color("0d0a09"), Color("26201c"), Color("26201c")]))
 	frac = clampf(frac, 0.0, 1.0)
+	from = clampf(from, 0.0, frac)
 	if frac > 0.0:
-		var f := Rect2(inner.position, Vector2(maxf(inner.size.x * frac, 1.0), inner.size.y))
+		var fw := maxf(inner.size.x * (frac - from), 1.0)
+		var f := Rect2(Vector2(minf(inner.position.x + inner.size.x * from, inner.end.x - fw), inner.position.y), Vector2(fw, inner.size.y))
 		var mid := f.position.y + f.size.y * 0.45
 		var light := color.lightened(0.28)
 		var dark := color.darkened(0.42)
