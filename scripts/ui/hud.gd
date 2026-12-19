@@ -8,7 +8,6 @@ var hero_panel: HeroPanel
 var minimap: Minimap
 var shop: ShopPanel
 var top_banner: TopBanner
-var feed: VBoxContainer
 var announce_label: Label
 var death_screen: DeathScreen
 var game_over_panel: Control
@@ -62,13 +61,6 @@ func _ready() -> void:
 	top_banner = TopBanner.new()
 	_place(top_banner, 0.5, 0.0, -TopBanner.BANNER_SIZE.x / 2.0, 0, TopBanner.BANNER_SIZE.x / 2.0, TopBanner.BANNER_SIZE.y)
 	root.add_child(top_banner)
-
-	feed = VBoxContainer.new()
-	feed.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	feed.alignment = BoxContainer.ALIGNMENT_BEGIN
-	feed.add_theme_constant_override("separation", 1)
-	_place_rect(feed, 1.0, 0.0, 1.0, 0.0, -620, 12, -18, 300)
-	root.add_child(feed)
 
 	announce_label = _label(27)
 	announce_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -128,9 +120,11 @@ func _ready() -> void:
 	kill_feedback.hero_panel = hero_panel
 	root.add_child(kill_feedback)
 
-	# discussion, en bas à gauche (en solo aussi : messages des bots, signaux)
+	# discussion, en bas à gauche (en solo aussi : messages des bots, signaux) ; au-dessus du pupitre du
+	# héros, pour que le champ de saisie ne le recouvre pas
 	chat = ChatBox.new(true)
-	_place_rect(chat, 0.0, 1.0, 0.0, 1.0, 16, -330, 520, -60)
+	var chat_bottom := -HeroPanel.PANEL_SIZE.y - 18.0
+	_place_rect(chat, 0.0, 1.0, 0.0, 1.0, 16, chat_bottom - 270.0, 520, chat_bottom)
 	root.add_child(chat)
 	if Net.is_online():
 		_build_online(root)
@@ -224,7 +218,6 @@ func _build_pause_menu(root: Control) -> void:
 		# Pause pour tous (hôte) ou demande de pause (client) : décision 5 du plan.
 		_pause_btn = _button("Pause pour tous" if Net.is_host_online() else "Demander une pause", _toggle_global_pause)
 		box.add_child(_pause_btn)
-	box.add_child(_button("Plein écran / fenêtre", Game.toggle_fullscreen))
 	box.add_child(_button("Paramètres", open_settings))
 	box.add_child(_button("Proposer l'abandon" if Net.is_online() else "Abandonner la partie", _surrender))
 	box.add_child(_button("Menu principal", _to_menu))
@@ -407,9 +400,6 @@ func _process(_delta: float) -> void:
 		_update_vote_label()
 		if Game.ended:
 			vote_panel.visible = false
-	# le fil des annonces se range sous la liste de l'équipe rouge
-	feed.offset_top = 12.0 + roster_red.content_height() + 10.0
-	feed.offset_bottom = feed.offset_top + 288.0
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -444,33 +434,11 @@ func announce(text: String, color: Color) -> void:
 	announce_label.modulate.a = 1.0
 	tw.tween_interval(2.5)
 	tw.tween_property(announce_label, "modulate:a", 0.0, 0.8)
-	_add_feed(text, color)
-
-
-func _add_feed(text: String, color: Color) -> void:
-	var l := Label.new()
-	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	l.label_settings = UiStyle.label_settings(16, color.lightened(0.3), 4, UiStyle.body_bold())
-	l.text = text
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	feed.add_child(l)
-	while feed.get_child_count() > 6:
-		var old := feed.get_child(0)
-		feed.remove_child(old)
-		old.queue_free()
-	# Minuteur porté par le message lui-même : il disparaît avec lui s'il est retiré avant.
-	var tw := l.create_tween()
-	tw.tween_interval(8.0)
-	tw.tween_callback(l.queue_free)
 
 
 func _on_hero_killed(victim: Hero, killer: Node) -> void:
 	# Bannière animée, pièces d'or et éclat à l'écran (voir KillFeedback).
 	kill_feedback.on_kill(victim, killer as Hero)
-	var text := "%s a été tué·e" % victim.display_name
-	if killer is Hero:
-		text = "%s a tué %s" % [(killer as Hero).display_name, victim.display_name]
-	_add_feed(text, UiStyle.RED if victim == Game.local_hero else UiStyle.CREAM)
 
 
 func _on_game_over(winning_team: int) -> void:

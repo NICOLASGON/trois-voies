@@ -1109,6 +1109,9 @@ func _open_ui() -> void:
 		"shop":
 			hud.shop.visible = true
 			return
+		"chat":
+			hud.chat.open_input()
+			return
 		"pause":
 			hud.open_pause_menu()
 		"pause_settings":

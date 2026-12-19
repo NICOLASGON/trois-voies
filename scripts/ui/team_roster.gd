@@ -23,15 +23,6 @@ func _process(_delta: float) -> void:
 	queue_redraw()
 
 
-## Hauteur occupée par la liste (pour placer ce qui vient dessous).
-func content_height() -> float:
-	var n := 0
-	for h in Game.heroes:
-		if is_instance_valid(h) and h.team == team:
-			n += 1
-	return maxf(n * (ROW_H + ROW_GAP) - ROW_GAP, 0.0)
-
-
 func _draw() -> void:
 	var tc: Color = UiStyle.BLUE if team == Game.BLUE else UiStyle.RED
 	var enamel: Color = UiStyle.LAPIS if team == Game.BLUE else UiStyle.OXBLOOD
