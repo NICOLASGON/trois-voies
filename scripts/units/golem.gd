@@ -1,0 +1,246 @@
+class_name Golem
+extends Hero
+## Le Golem de pierre : colosse de roche moussue qui roule dans la mêlée, la cloue sur place et encaisse.
+##  Q  Pointes de roche : frappe le sol ; une rangée de pics jaillit en ligne, blesse et étourdit.
+##  W  Peau de granit : bouclier et armure pendant 4 s.
+##  E  Roulade : se met en boule et roule vers le curseur ; dégâts et recul des ennemis percutés.
+##  R  Éboulement : des rochers pleuvent 3 s sur une zone (dégâts, ralentissement), puis un dernier bloc
+##     étourdit tout ce qui s'y trouve encore (niveaux 6, 11 et 16).
+## À sa mort il s'écroule en tas de pierres, qui se rassemblent quand il réapparaît.
+
+const STONE := Color(0.62, 0.58, 0.52)
+const AMBER := Color(1.0, 0.68, 0.2)
+const SPIKES_WIDTH := 1.8
+const SPIKES_DELAY := 0.25 ## du lancer au poing qui touche le sol
+const GRANITE_TIME := 4.0
+const ROLL_TIME := 0.4
+const ROLL_WIDTH := 1.6
+const ROLL_LANDING := 2.2
+const AVALANCHE_RADIUS := 5.0
+const AVALANCHE_DELAY := 0.5
+const AVALANCHE_TIME := 3.0
+const SPAWN_TIME := 0.9 ## durée du rassemblement des pierres à la réapparition
+
+var _left_fist := false ## poing de la prochaine attaque de base
+
+
+func _init() -> void:
+	super._init()
+	display_name = "Golem de pierre"
+	color = Color(0.66, 0.62, 0.55)
+	ranged = false
+	attack_range = 1.9
+	radius = 0.9
+	height = 2.8
+	base_hp = 760.0
+	base_ad = 60.0
+	base_armor = 34.0
+	base_as = 0.62
+	base_mana = 260.0
+	base_ms = 6.2
+	primary = "str"
+	base_str = 27.0
+	str_per_level = 3.6
+	base_agi = 11.0
+	agi_per_level = 1.3
+	base_int = 14.0
+	int_per_level = 1.5
+	hp_per_level = 56.0
+	armor_per_level = 3.9
+	as_growth = 0.011
+	mana_per_level = 12.5
+	bot_build = ["boots", "brassard", "haubert", "errant", "heart", "reliquaire", "maillet", "scapulaire"]
+	abilities = [
+		{"id": "q", "name": "Pointes de roche", "desc": "Frappe le sol du poing : une rangée de pics jaillit en ligne droite, blesse et étourdit tous les ennemis sur son passage.",
+			"cd": 0.0, "range": 9.0, "aim": "line", "width": SPIKES_WIDTH, "icon": "spikes",
+			"ranks": {"damage": [70, 125, 180, 235], "stun": [0.6, 0.75, 0.9, 1.05], "range": [8.0, 8.5, 9.0, 9.5], "cooldown": [12.0, 11.5, 11.0, 10.5], "mana": [60, 65, 70, 75]},
+			"scale": {"damage": {"lvl": 11.0, "ad": 0.5}},
+			"tip": [["Dégâts", "damage", ""], ["Étourdissement", "stun", "s"], ["Portée", "range", "m"]]},
+		{"id": "w", "name": "Peau de granit", "desc": "Entrechoque ses poings et se durcit : bouclier et armure pendant 4 s.",
+			"cd": 0.0, "range": 0.0, "aim": "self", "icon": "granite",
+			"ranks": {"shield": [90, 150, 210, 270], "armor": [12, 18, 24, 30], "cooldown": [18.0, 17.0, 16.0, 15.0], "mana": [60, 65, 70, 75]},
+			"scale": {"shield": {"lvl": 10.0}},
+			"tip": [["Bouclier", "shield", ""], ["Armure", "armor", "+"]]},
+		{"id": "e", "name": "Roulade", "desc": "Se met en boule et roule vers le curseur : dégâts et recul des ennemis percutés en chemin et à l'arrivée.",
+			"cd": 0.0, "range": 7.5, "aim": "dash", "mobility": true, "icon": "boulder",
+			"ranks": {"damage": [60, 105, 150, 195], "range": [6.0, 6.5, 7.0, 7.5], "cooldown": [15.0, 14.0, 13.0, 12.0], "mana": [50, 50, 50, 50]},
+			"scale": {"damage": {"lvl": 9.0, "ad": 0.4}},
+			"tip": [["Dégâts", "damage", ""], ["Distance", "range", "m"]]},
+		{"id": "r", "name": "Éboulement", "desc": "Des rochers pleuvent 3 s sur la zone : dégâts toutes les 0,5 s et ralentissement de 35 %. Un dernier bloc s'écrase ensuite au centre : dégâts et étourdissement de 1 s dans toute la zone.", "ult": true,
+			"cd": 0.0, "range": 10.0, "aim": "area", "radius": AVALANCHE_RADIUS, "icon": "rockfall",
+			"ranks": {"tick": [22, 34, 46], "damage": [90, 140, 190], "cooldown": [90.0, 80.0, 70.0], "mana": [110, 135, 160]},
+			"scale": {"tick": {"lvl": 1.5}, "damage": {"lvl": 8.0, "ad": 0.5}},
+			"tip": [["Dégâts par impulsion", "tick", ""], ["Dégâts du dernier bloc", "damage", ""]]},
+	]
+	# Pointes d'abord (contrôle), Roulade ensuite pour engager, Peau de granit en dernier.
+	bot_skill_order = ["q", "e", "q", "w", "q", "r", "q", "e", "e", "e", "r", "w", "w", "w", "s",
+		"r", "s", "s", "s", "s", "s", "s", "s", "s", "s"]
+
+
+func _cast_ability(id: String, dir: Vector3, dist: float, _point: Vector3) -> bool:
+	match id:
+		"q":
+			anim("spikes", 0.6)
+			busy_time = SPIKES_DELAY + 0.1
+			stop_moving()
+			get_tree().create_timer(SPIKES_DELAY, false).timeout.connect(
+				_spikes.bind(global_position, dir, spell_value("q", "range"), spell_value("q", "damage"), spell_value("q", "stun")))
+		"w":
+			anim("harden", 0.5)
+			add_shield(spell_value("w", "shield"), GRANITE_TIME)
+			add_buff("armor", spell_value("w", "armor"), GRANITE_TIME)
+			SpellFx.shield_dome(self, AMBER, GRANITE_TIME)
+			Effects.ring(global_position, 2.2, STONE, 0.4)
+		"e":
+			var length := clampf(dist, 2.0, spell_value("e", "range"))
+			var start := global_position
+			var end := Game.snap_to_nav(start + dir * length)
+			# Ennemis sur le trajet : percutés à l'arrivée, avec ceux qui se trouvent autour.
+			var hits: Array[Unit] = []
+			for u in Game.find_units(start + dir * length * 0.5, length * 0.5 + ROLL_WIDTH, ability_can_hit):
+				var rel := u.global_position - start
+				rel.y = 0.0
+				var along := clampf(rel.dot(dir), 0.0, length)
+				if (rel - dir * along).length() <= ROLL_WIDTH + u.radius:
+					hits.append(u)
+			anim("roll", ROLL_TIME + 0.15)
+			dash_to(end, ROLL_TIME)
+			get_tree().create_timer(ROLL_TIME, false).timeout.connect(_roll_end.bind(hits, dir, spell_value("e", "damage")))
+		"r":
+			anim("avalanche", 0.75)
+			busy_time = AVALANCHE_DELAY
+			stop_moving()
+			var center := Game.snap_to_nav(global_position + dir * minf(dist, 10.0))
+			Effects.telegraph(center, AVALANCHE_RADIUS, STONE, AVALANCHE_DELAY)
+			get_tree().create_timer(AVALANCHE_DELAY, false).timeout.connect(
+				_avalanche.bind(center, spell_value("r", "tick"), spell_value("r", "damage")))
+		_:
+			return false
+	return true
+
+
+## Les pics jaillissent : tout ennemi dans la bande, de `from` sur `length` mètres, est blessé et étourdi.
+func _spikes(from: Vector3, dir: Vector3, length: float, dmg: float, stun: float) -> void:
+	if dead:
+		return
+	SpellFx.rock_spikes(from + dir * 1.0, dir, length - 1.0, STONE)
+	for u in Game.find_units(from + dir * length * 0.5, length * 0.5 + SPIKES_WIDTH, ability_can_hit):
+		var rel := u.global_position - from
+		rel.y = 0.0
+		var along := rel.dot(dir)
+		if along < -u.radius or along > length + u.radius:
+			continue
+		if absf(rel.dot(Vector3(-dir.z, 0.0, dir.x))) <= SPIKES_WIDTH * 0.5 + u.radius:
+			u.take_damage(dmg, self)
+			u.apply_stun(stun)
+
+
+## Fin de la Roulade : dégâts aux ennemis percutés, repoussés dans le sens de la course.
+func _roll_end(hits: Array[Unit], dir: Vector3, dmg: float) -> void:
+	if dead:
+		return
+	SpellFx.ground_slam(global_position, ROLL_LANDING, STONE)
+	for u in Game.find_units(global_position, ROLL_LANDING, ability_can_hit):
+		if not hits.has(u):
+			hits.append(u)
+	for u in hits:
+		if not is_instance_valid(u) or u.dead:
+			continue
+		u.take_damage(dmg, self)
+		var away := u.global_position - global_position
+		away.y = 0.0
+		u.knockback(away.normalized() + dir if away.length() > 0.1 else dir, 2.2, 0.25)
+
+
+## Les rochers tombent sur `center` pendant AVALANCHE_TIME, puis le dernier bloc s'y écrase.
+func _avalanche(center: Vector3, tick: float, final_dmg: float) -> void:
+	SpellFx.rockfall(center, AVALANCHE_RADIUS, AVALANCHE_TIME, STONE)
+	GroundZone.spawn(center, team, AVALANCHE_RADIUS, AVALANCHE_TIME, STONE, func(z: GroundZone) -> void:
+		for u in z.units_inside(ability_can_hit):
+			u.take_damage(tick, self)
+			u.apply_slow(0.35, 0.7))
+	var fall := 0.6
+	var tree := get_tree()
+	tree.create_timer(AVALANCHE_TIME - fall, false).timeout.connect(func() -> void:
+		Effects.telegraph(center, AVALANCHE_RADIUS, AMBER, fall)
+		SpellFx.boulder(center, AVALANCHE_RADIUS, fall, STONE))
+	tree.create_timer(AVALANCHE_TIME, false).timeout.connect(func() -> void:
+		for u in Game.find_units(center, AVALANCHE_RADIUS, ability_can_hit):
+			u.take_damage(final_dmg, self)
+			u.apply_stun(1.0))
+
+
+func bot_fight(enemy: Hero, d: float, aim: Vector3) -> void:
+	if can_cast_id("e") and d > 3.5 and d < 7.0:
+		cast_id("e", aim)
+	if can_cast_id("q") and d < 7.5:
+		cast_id("q", aim)
+	if can_cast_id("r") and d < 9.0 and (enemy.is_stunned() or enemy.hp / enemy.max_hp < 0.7):
+		cast_id("r", aim)
+	if can_cast_id("w") and d < 4.5:
+		cast_id("w", global_position)
+
+
+func bot_escape(threat: Hero, home: Vector3) -> void:
+	if can_cast_id("w") and flat_distance(threat) < 5.0:
+		cast_id("w", global_position)
+	if can_cast_id("e"):
+		cast_id("e", global_position + (home - global_position).normalized() * 7.5)
+	elif can_cast_id("q") and flat_distance(threat) < 6.0:
+		cast_id("q", threat.global_position)
+
+
+func bot_farm(minion: Unit) -> void:
+	if mana > max_mana * 0.7 and can_cast_id("q") and flat_distance(minion) < 6.0 and randf() < 0.1:
+		cast_id("q", minion.global_position)
+
+
+func bot_engage_range() -> float:
+	return 12.0
+
+
+## Réapparition : le temps que les pierres se rassemblent, il ne bouge pas.
+func respawn() -> void:
+	super.respawn()
+	busy_time = SPAWN_TIME
+
+
+func _respawn_visual() -> void:
+	super._respawn_visual()
+	if model != null:
+		model.play_action("spawn", SPAWN_TIME, 0.0)
+
+
+## Attaques de base : un poing puis l'autre.
+func _attack_anim() -> void:
+	super._attack_anim()
+	_swap_fist()
+
+
+func puppet_anim(role: String, duration: float) -> void:
+	super.puppet_anim(role, duration)
+	if role == "attack":
+		_swap_fist()
+
+
+func _swap_fist() -> void:
+	_left_fist = not _left_fist
+	if model != null:
+		model.roles["attack"] = "Attack_L" if _left_fist else "Attack_R"
+
+
+func _build_visual() -> void:
+	# Modèle maison (Blender, voir assets/characters/golem), au gabarit du rig Large de KayKit,
+	# avec ses propres animations : un os par pierre, pour qu'il s'écroule vraiment en tas.
+	setup_model("golem/StoneGolem", 0.8, [], {
+		"idle": "Idle",
+		"move": "Run",
+		"attack": "Attack_R",
+		"death": "Death",
+		"spawn": "Spawn",
+		"spikes": "Spell_Spikes",
+		"harden": "Spell_Harden",
+		"roll": "Spell_Roll",
+		"avalanche": "Spell_Avalanche",
+		"channel": "Channel",
+	})

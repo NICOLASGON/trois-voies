@@ -80,7 +80,8 @@ func set_moving(moving: bool, speed_ratio := 1.0) -> void:
 
 
 ## Joue une action une fois. Si `duration` > 0, l'animation est accélérée pour tenir dans ce délai.
-func play_action(role: String, duration := -1.0) -> void:
+## `blend` : durée du fondu depuis l'animation en cours (0 : coupe franche).
+func play_action(role: String, duration := -1.0, blend := 0.08) -> void:
 	if _locked or player == null:
 		return
 	var anim_name: String = roles.get(role, "")
@@ -90,7 +91,7 @@ func play_action(role: String, duration := -1.0) -> void:
 	var speed := 1.0
 	if duration > 0.0 and length > duration:
 		speed = length / duration
-	_play(anim_name, 0.08, speed)
+	_play(anim_name, blend, speed)
 	_action_left = length / speed
 
 

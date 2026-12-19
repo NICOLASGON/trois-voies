@@ -525,6 +525,118 @@ static func ground_slam(pos: Vector3, radius: float, color: Color) -> void:
 	plume.emitting = true
 
 
+## Rangée de pics de roche qui jaillissent l'un après l'autre de `from` vers `dir` sur `length` mètres
+## (Pointes de roche du Golem), tiennent un instant puis s'enfoncent.
+static func rock_spikes(from: Vector3, dir: Vector3, length: float, color: Color) -> void:
+	NetEvents.fx("sp.rock_spikes", [from, dir, length, color])
+	dir.y = 0.0
+	if dir.length() < 0.01:
+		return
+	dir = dir.normalized()
+	var n := _holder(Vector3(from.x, 0.0, from.z), 4.2)
+	n.rotation.y = atan2(dir.x, dir.z) # l'axe z du support suit la ligne
+	var dark := _stone(color.darkened(0.4))
+	var mid := _stone(color.darkened(0.18))
+	var travel := 0.22 # durée de la vague, du premier au dernier pic
+	var count := clampi(int(length * 2.4), 8, 28)
+	for k in count:
+		var t := (k + 0.5) / count
+		var big := k % 2 == 0
+		# Grands éclats dans l'axe, penchés vers l'avant ; petits pics de part et d'autre.
+		var h := (randf_range(1.5, 2.1) if big else randf_range(0.8, 1.25)) * (0.75 + 0.45 * sin(t * PI))
+		var off := randf_range(-0.18, 0.18) if big else randf_range(0.4, 0.75) * (1.0 if k % 4 == 1 else -1.0)
+		var spike := _mesh(n, _rock_mesh(k % ROCK_VARIANTS, true), dark if big else mid, Vector3(off, -h, length * t))
+		spike.scale = Vector3(h * randf_range(0.3, 0.42), h, h * randf_range(0.3, 0.42))
+		spike.rotation = Vector3(randf_range(0.2, 0.5), 0.0, -off * randf_range(0.5, 0.8))
+		spike.rotate_object_local(Vector3.UP, randf() * TAU)
+		var tw := spike.create_tween()
+		tw.tween_interval(t * travel)
+		tw.tween_property(spike, "position:y", h * 0.32, 0.1).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		tw.tween_interval(randf_range(1.0, 1.3))
+		tw.tween_property(spike, "position:y", -h * 1.1, randf_range(0.6, 0.9)).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		tw.tween_callback(spike.queue_free)
+	# Le sol se fend sous la rangée, des pierres sautent et la poussière suit la vague.
+	_crack(n, Effects._mat(Color(0.035, 0.025, 0.02, 0.9)), 0.0, length, 0.3, 0.0)
+	var dust_col := Color(color.r * 0.6 + 0.3, color.g * 0.6 + 0.28, color.b * 0.6 + 0.24, 1.0)
+	var puffs := clampi(int(length / 2.0), 2, 6)
+	for k in puffs:
+		var t := (k + 0.5) / puffs
+		var spot := Node3D.new()
+		spot.position = Vector3(0, 0, length * t)
+		n.add_child(spot)
+		var tw := spot.create_tween()
+		tw.tween_interval(t * travel)
+		tw.tween_callback(func() -> void:
+			_chunks(spot, 4, color.darkened(0.3), 1.5, 0.26)
+			var dust := _smoke(spot, 0.7, dust_col, 9, 2.0, 1.2, 1.3)
+			dust.position.y = 0.4
+			dust.one_shot = true
+			dust.explosiveness = 0.85
+			dust.emitting = true)
+
+
+## Bloc de roche qui tombe du ciel sur `pos` en `fall_time` secondes et s'y fracasse.
+## `size` : rayon du bloc. Sans diffusion : appelé par rockfall, ou encadré par l'appelant.
+static func _boulder(n: Node3D, at: Vector3, size: float, fall_time: float, color: Color) -> void:
+	var rock := _mesh(n, _rock_mesh(randi() % ROCK_VARIANTS, false), _stone(color.darkened(randf_range(0.15, 0.4))), at + Vector3(randf_range(-1.5, 1.5), 15.0, randf_range(-1.5, 1.5)))
+	rock.scale = Vector3(size * randf_range(0.85, 1.2), size * randf_range(0.75, 1.0), size * randf_range(0.85, 1.2))
+	rock.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	# Ombre qui grossit là où le bloc va tomber.
+	var shadow := _mesh(n, Unit.cyl_mesh(1.0, 1.0, 0.02, 16), Effects._mat(Color(0.0, 0.0, 0.0, 0.0)), at + Vector3(0, 0.1, 0))
+	shadow.scale = Vector3(size * 0.4, 1.0, size * 0.4)
+	var sh := shadow.create_tween().set_parallel(true)
+	sh.tween_property(shadow, "scale", Vector3(size * 1.1, 1.0, size * 1.1), fall_time)
+	sh.tween_property(shadow.material_override, "albedo_color:a", 0.4, fall_time)
+	sh.chain().tween_callback(shadow.queue_free)
+	var spin := Vector3(randf_range(-5, 5), randf_range(-5, 5), randf_range(-5, 5))
+	var tw := rock.create_tween().set_parallel(true)
+	tw.tween_property(rock, "position", at + Vector3(0, size * 0.5, 0), fall_time).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.tween_property(rock, "rotation", spin, fall_time)
+	tw.chain().tween_callback(func() -> void:
+		rock.queue_free()
+		var spot := Node3D.new()
+		spot.position = at
+		n.add_child(spot)
+		_chunks(spot, clampi(int(size * 9.0), 4, 14), color.darkened(0.3), size * 2.6, size * 0.55)
+		var dust := _smoke(spot, size * 0.8, Color(color.r * 0.6 + 0.3, color.g * 0.6 + 0.28, color.b * 0.6 + 0.24, 1.0), clampi(int(size * 12.0), 6, 22), 2.2, 0.9 + size * 0.7, 1.3)
+		dust.position.y = 0.4
+		dust.one_shot = true
+		dust.explosiveness = 0.9
+		dust.emitting = true)
+
+
+## Éboulement : pendant `duration` secondes, des blocs de roche tombent du ciel un peu partout
+## dans le disque de rayon `radius` (Éboulement du Golem).
+static func rockfall(pos: Vector3, radius: float, duration: float, color: Color) -> void:
+	NetEvents.fx("sp.rockfall", [pos, radius, duration, color])
+	var n := _holder(Vector3(pos.x, 0.0, pos.z), duration + 4.5)
+	var fall := 0.45
+	var count := clampi(int(radius * radius * duration * 0.16), 6, 36)
+	var tw := n.create_tween()
+	tw.tween_interval(0.01)
+	for k in count:
+		# Répartition en spirale (angle d'or) : le disque est couvert sans amas.
+		var a := k * 2.39996 + randf_range(-0.3, 0.3)
+		var d := radius * 0.92 * sqrt(fposmod(k * 0.618034, 1.0))
+		var at := Vector3(cos(a) * d, 0.0, sin(a) * d)
+		tw.tween_callback(func() -> void: _boulder(n, at, randf_range(0.4, 0.75), fall, color))
+		tw.tween_interval(maxf(duration - fall, 0.1) / count)
+
+
+## Gros bloc qui s'écrase sur `pos` après `fall_time` secondes : le sol se soulève sur `radius`.
+static func boulder(pos: Vector3, radius: float, fall_time: float, color: Color) -> void:
+	NetEvents.fx("sp.boulder", [pos, radius, fall_time, color])
+	var ground := Vector3(pos.x, 0.0, pos.z)
+	var n := _holder(ground, fall_time + 4.5)
+	_boulder(n, Vector3.ZERO, radius * 0.42, fall_time, color)
+	var tw := n.create_tween()
+	tw.tween_interval(fall_time)
+	tw.tween_callback(func() -> void:
+		NetEvents.mute()
+		ground_slam(ground, radius, color)
+		NetEvents.unmute())
+
+
 # --- Vapeur et fumée ---------------------------------------------------------
 
 ## Jets de vapeur sous pression qui fusent en couronne (ou vers le haut si `radial` est faux).

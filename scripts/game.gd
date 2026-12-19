@@ -55,6 +55,7 @@ const HEROES := [
 	{"id": "tiefling", "name": "Tieffeline", "enemy_name": "Tieffeline ennemie", "role": "Assassin", "desc": "Marque sa proie, bondit dans les flammes, l'exécute."},
 	{"id": "caveman", "name": "Troglodyte", "enemy_name": "Troglodyte ennemi", "role": "Colosse", "desc": "Massue, jet de pierre, feu de camp et séisme."},
 	{"id": "clanker", "name": "Clanker", "enemy_name": "Clanker ennemi", "role": "Tank", "desc": "Automate à vapeur : grappin, surchauffe, décharge."},
+	{"id": "golem", "name": "Golem de pierre", "enemy_name": "Golem de pierre ennemi", "role": "Tank", "desc": "Colosse de roche : pics, peau de granit, roulade, éboulement."},
 	{"id": "mech", "name": "Mécha", "enemy_name": "Mécha ennemi", "role": "Tireur", "desc": "Rafales, missiles, réacteurs et barrage de feu."},
 	{"id": "elf", "name": "Lutin", "enemy_name": "Lutin ennemi", "role": "Contrôleur", "desc": "Sucre d'orge, pot de colle et petit train."},
 	{"id": "hiker", "name": "Randonneur", "enemy_name": "Randonneur ennemi", "role": "Forestier", "desc": "Farme la forêt : hachette, gourde et tente."},
@@ -177,6 +178,8 @@ func create_hero(id: String) -> Hero:
 			h = Caveman.new()
 		"clanker":
 			h = Clanker.new()
+		"golem":
+			h = Golem.new()
 		"mech":
 			h = Mech.new()
 		"blackknight":

@@ -10,7 +10,7 @@ const SOLO_LANE := "top"
 const DUO_LANE := "bot"
 ## Goût pour la forêt (soins sur les coups, dégâts aux monstres…) : le plus haut devient jungler.
 const JUNGLE_AFFINITY := {"hiker": 5.0, "vampire": 3.0, "barbarian": 2.5, "blackknight": 2.0, "tiefling": 2.0,
-	"caveman": 1.5, "clanker": 1.0, "soldier": 1.0}
+	"caveman": 1.5, "clanker": 1.0, "golem": 1.0, "soldier": 1.0}
 
 
 ## Rôles à pourvoir pour une équipe de `size` héros : [voie, rôle].

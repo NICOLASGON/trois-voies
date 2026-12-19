@@ -3,14 +3,14 @@
 # et un client piloté par NetSpellTest qui lance Q W E R puis les actifs des objets, sur 127.0.0.1.
 # Pour chaque essai, l'hôte vérifie les effets de jeu et le client les effets rejoués.
 #
-# Usage : tools/net_spell_test.sh [héros…]   (tous par défaut : archer mage barbarian hunter soldier engineer vampire witch tiefling caveman clanker mech blackknight elf hiker)
+# Usage : tools/net_spell_test.sh [héros…]   (tous par défaut : archer mage barbarian hunter soldier engineer vampire witch tiefling caveman clanker golem mech blackknight elf hiker)
 # Variables : GODOT, PORT (7350), LOG_DIR (journaux), SHOTS (dossier de captures : client avec fenêtre).
 
 cd "$(dirname "$0")/.." || exit 2
 GODOT="${GODOT:-/Applications/Godot.app/Contents/MacOS/Godot}"
 PORT="${PORT:-7350}"
 LOG_DIR="${LOG_DIR:-${TMPDIR:-/tmp}}"
-HEROES="${*:-archer mage barbarian hunter soldier engineer vampire witch tiefling caveman clanker mech blackknight elf hiker}"
+HEROES="${*:-archer mage barbarian hunter soldier engineer vampire witch tiefling caveman clanker golem mech blackknight elf hiker}"
 
 run_limited() {
 	limit="$1"; shift

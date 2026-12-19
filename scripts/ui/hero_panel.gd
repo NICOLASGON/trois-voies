@@ -207,7 +207,8 @@ func _draw_identity(h: Hero) -> void:
 		_draw_points_badge(Vector2(lr.end.x + 9.0, lr.position.y + 4.0), h.skill_points)
 
 	var x := 136.0
-	var name_size := 17 if h.display_name.length() <= 7 else (15 if h.display_name.length() <= 9 else 13)
+	var name_len := h.display_name.length()
+	var name_size := 17 if name_len <= 7 else (15 if name_len <= 9 else (13 if name_len <= 14 else 11))
 	UiStyle.draw_text(self, Vector2(x, 67), h.display_name.to_upper(), name_size, UiStyle.GOLD, -1, HORIZONTAL_ALIGNMENT_LEFT, 3)
 	draw_polygon(PackedVector2Array([Vector2(x, 73), Vector2(x + 84, 73.4), Vector2(x + 84, 73.6), Vector2(x, 75)]),
 		PackedColorArray([UiStyle.GOLD_DARK, Color(UiStyle.GOLD_DARK, 0.0), Color(UiStyle.GOLD_DARK, 0.0), UiStyle.GOLD_DARK]))
@@ -843,6 +844,26 @@ func _draw_icon(icon: String, r: Rect2, c: Color) -> void:
 			draw_polyline(PackedVector2Array([cx + Vector2(0, 10), cx + Vector2(-5, 0), cx + Vector2(4, -8), cx + Vector2(-2, -20)]), c, 3.0)
 			draw_line(cx + Vector2(-16, 4), cx + Vector2(-20, -6), c, 2.0)
 			draw_line(cx + Vector2(16, 4), cx + Vector2(20, -6), c, 2.0)
+		"spikes": # rangée de pics qui grandit le long d'une ligne de sol
+			draw_line(cx + Vector2(-22, 16), cx + Vector2(22, 16), c, 3.0)
+			for k in 3:
+				var x := -16.0 + k * 15.0
+				var h := 14.0 + k * 9.0
+				draw_colored_polygon(PackedVector2Array([cx + Vector2(x - 6, 16), cx + Vector2(x + 3, 16 - h), cx + Vector2(x + 8, 16)]), c)
+		"granite": # bloc taillé, fendu d'une veine
+			draw_colored_polygon(PackedVector2Array([cx + Vector2(-12, -20), cx + Vector2(10, -20), cx + Vector2(20, -6), cx + Vector2(16, 16), cx + Vector2(-8, 20), cx + Vector2(-20, 4)]), c)
+			draw_polyline(PackedVector2Array([cx + Vector2(-2, -18), cx + Vector2(4, -6), cx + Vector2(-4, 2), cx + Vector2(2, 16)]), Color(UiStyle.INK, 0.7 * c.a), 2.5)
+		"boulder": # rocher qui roule : traits de vitesse et sol
+			draw_circle(cx + Vector2(6, -2), 14.0, c)
+			draw_arc(cx + Vector2(6, -2), 7.0, PI * 0.9, PI * 1.9, 10, Color(UiStyle.INK, 0.6 * c.a), 2.5)
+			for k in 3:
+				draw_line(cx + Vector2(-24, -10 + k * 8), cx + Vector2(-13, -10 + k * 8), c, 2.0)
+			draw_line(cx + Vector2(-20, 16), cx + Vector2(22, 16), c, 2.0)
+		"rockfall": # trois blocs qui tombent
+			for p in [Vector2(-12, -12), Vector2(10, -4), Vector2(-4, 10)]:
+				var o: Vector2 = cx + p
+				draw_colored_polygon(PackedVector2Array([o + Vector2(-7, -5), o + Vector2(3, -8), o + Vector2(9, 0), o + Vector2(4, 8), o + Vector2(-6, 6)]), c)
+				draw_line(o + Vector2(0, -12), o + Vector2(0, -20), c, 2.0)
 		"hook": # poing au bout d'une chaîne
 			draw_dashed_line(cx + Vector2(-22, 18), cx + Vector2(4, -4), c, 2.0, 4.0)
 			draw_rect(Rect2(cx + Vector2(2, -18), Vector2(18, 16)), c)

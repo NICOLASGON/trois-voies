@@ -29,6 +29,7 @@ const FRAMING := {
 	"engineer": {"yaw": 30.0, "pose": 0.3, "anim": "1H_Ranged_Aiming", "lift": 0.34, "span": 1.9, "face": Vector2(0.47, 0.44)},
 	"mech": {"yaw": 24.0, "pose": 0.3, "anim": "1H_Ranged_Aiming", "lift": 0.36, "span": 2.0, "face": Vector2(0.48, 0.45)},
 	"clanker": {"yaw": -20.0, "pose": 0.3, "lift": -0.2, "span": 2.0, "face": Vector2(0.5, 0.45)},
+	"golem": {"yaw": -22.0, "pose": 0.3, "lift": -0.25, "span": 2.3, "face": Vector2(0.5, 0.45)},
 	"hiker": {"yaw": -20.0, "pose": 0.3, "lift": 0.0, "span": 2.0, "face": Vector2(0.5, 0.45)},
 	"elf": {"yaw": -18.0, "pose": 0.3, "lift": 0.0, "span": 2.0, "face": Vector2(0.5, 0.45)},
 	"blackknight": {"yaw": -20.0, "pose": 0.3, "lift": -0.1, "span": 2.6, "face": Vector2(0.5, 0.42)},

@@ -92,6 +92,9 @@ const FX_SOUNDS := {
 	"sp.bubbles": "drink",
 	"sp.flames": "fire",
 	"sp.ground_slam": "slam",
+	"sp.rock_spikes": "stones",
+	"sp.rockfall": "stones",
+	"sp.boulder": "whoosh",
 	"sp.ice_spikes": "ice",
 	"sp.leaves": "whoosh",
 	"sp.lightning": "thunder",
@@ -124,6 +127,7 @@ const ANIM_SOUNDS := {
 	"block": "metal", "oath": "metal", "banner": "metal",
 	"hook": "chain", "bite": "monster", "shout": "roar",
 	"overheat": "fire", "vent": "fire",
+	"spikes": "slam", "harden": "stones", "roll": "whoosh", "avalanche": "roar",
 	"ward": "gem",
 }
 
@@ -455,6 +459,8 @@ func on_death(u: Unit) -> void:
 	match u.kind:
 		Unit.Kind.HERO:
 			play("death", pos)
+			if u is Golem: # il s'écroule en tas de pierres
+				play_later(0.3, "stones", pos, 1.5)
 		Unit.Kind.MINION:
 			play("bones", pos)
 		Unit.Kind.MONSTER:

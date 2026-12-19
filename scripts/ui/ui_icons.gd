@@ -941,6 +941,8 @@ static func hero_id(h: Hero) -> String:
 		return "caveman"
 	if h is Clanker:
 		return "clanker"
+	if h is Golem:
+		return "golem"
 	if h is Mech:
 		return "mech"
 	if h is BlackKnight:
@@ -1039,6 +1041,15 @@ static func draw_emblem(ci: CanvasItem, id: String, r: Rect2, c: Color) -> void:
 			for k in 4:
 				ci.draw_line(Vector2(34 + k * 10, 56), Vector2(34 + k * 10, 66), ink, 3.0)
 			ci.draw_line(Vector2(50, 72), Vector2(50, 92), c, 8.0)
+		"golem": # tête de pierre taillée, yeux en fente, coiffée d'un menhir
+			ci.draw_colored_polygon(PackedVector2Array([Vector2(22, 34), Vector2(34, 22), Vector2(68, 20), Vector2(82, 36), Vector2(84, 62), Vector2(70, 82), Vector2(32, 84), Vector2(16, 64)]), c)
+			ci.draw_colored_polygon(PackedVector2Array([Vector2(40, 20), Vector2(44, 6), Vector2(54, 4), Vector2(58, 20)]), c)
+			ci.draw_colored_polygon(PackedVector2Array([Vector2(26, 90), Vector2(40, 88), Vector2(42, 96), Vector2(28, 97)]), c)
+			ci.draw_colored_polygon(PackedVector2Array([Vector2(60, 88), Vector2(74, 90), Vector2(72, 97), Vector2(58, 96)]), c)
+			var dark := Color(UiStyle.INK, 0.75 * c.a)
+			ci.draw_colored_polygon(PackedVector2Array([Vector2(28, 42), Vector2(46, 46), Vector2(44, 54), Vector2(30, 51)]), dark)
+			ci.draw_colored_polygon(PackedVector2Array([Vector2(72, 42), Vector2(54, 46), Vector2(56, 54), Vector2(70, 51)]), dark)
+			ci.draw_polyline(PackedVector2Array([Vector2(36, 68), Vector2(44, 72), Vector2(56, 72), Vector2(64, 68)]), dark, 3.0)
 		"mech": # canon rotatif : six fûts en couronne
 			ci.draw_rect(Rect2(14, 38, 30, 24), c)
 			for k in 3:

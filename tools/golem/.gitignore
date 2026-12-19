@@ -1,0 +1,5 @@
+__pycache__/
+renders/
+*.blend1
+StoneGolem.glb
+stonegolem_texture.png
