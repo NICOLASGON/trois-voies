@@ -1,7 +1,8 @@
 class_name Monster
 extends Unit
-## Monstre neutre de la jungle. Passif tant qu'on ne l'attaque pas ;
-## retourne à son camp (et se soigne) si on l'entraîne trop loin.
+## Monstre neutre de la jungle. Passif tant qu'on ne l'attaque pas ; rentre à son camp si sa cible
+## s'éloigne trop, sans se soigner : les PV perdus le restent. Frappé sur le chemin du retour par un
+## assaillant resté à portée du camp, il reprend le combat.
 
 var camp: JungleCamp = null
 var home := Vector3.ZERO
@@ -41,18 +42,18 @@ func setup(type: String) -> void:
 
 func _think() -> void:
 	if returning:
-		hp = minf(max_hp, hp + max_hp * 0.25 * think_interval)
 		if flat_dist_to(home) < 1.5:
 			returning = false
-			hp = max_hp
 			stop_moving()
 			face(global_position + Vector3(0, 0, 1))
 		elif not moving:
 			_set_move(home)
 		return
 	if target != null:
-		if not is_valid_target(target) or Vector2(target.global_position.x - home.x, target.global_position.z - home.z).length() > leash:
+		if not is_valid_target(target) or _beyond_leash(target):
 			go_home()
+	elif flat_dist_to(home) > 3.0:
+		go_home() # cible morte ou perdue de vue loin du camp
 
 
 func net_desc() -> Dictionary:
@@ -65,8 +66,13 @@ func go_home() -> void:
 	_set_move(home)
 
 
+## Vrai si `u` est trop loin du camp pour être poursuivi.
+func _beyond_leash(u: Unit) -> bool:
+	return Vector2(u.global_position.x - home.x, u.global_position.z - home.z).length() > leash
+
+
 func _on_damaged(_amount: float, source: Node) -> void:
-	if returning or not (source is Unit):
+	if not (source is Unit):
 		return
 	if camp != null:
 		camp.aggro(source as Unit)
@@ -75,7 +81,8 @@ func _on_damaged(_amount: float, source: Node) -> void:
 
 
 func aggro(src: Unit) -> void:
-	if not returning and target == null and is_valid_target(src):
+	if target == null and is_valid_target(src) and not _beyond_leash(src):
+		returning = false
 		target = src
 
 
