@@ -58,6 +58,11 @@ func _ready() -> void:
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 14)
 	box.add_child(row)
+	if can_go_back:
+		row.add_child(MenuKit.button("Retour", _back, false, 200.0, 42.0))
+		var spacer := Control.new()
+		spacer.custom_minimum_size = Vector2(24, 0)
+		row.add_child(spacer)
 	var lbl := Label.new()
 	lbl.text = "Champion adverse"
 	lbl.label_settings = UiStyle.label_settings(20, UiStyle.MUTED, 4, UiStyle.italic())
@@ -69,11 +74,6 @@ func _ready() -> void:
 	_enemy_pick.custom_minimum_size = Vector2(230, 42)
 	_enemy_pick.focus_mode = Control.FOCUS_NONE
 	row.add_child(_enemy_pick)
-	if can_go_back:
-		var spacer := Control.new()
-		spacer.custom_minimum_size = Vector2(24, 0)
-		row.add_child(spacer)
-		row.add_child(MenuKit.button("Retour", _back, false, 200.0, 42.0))
 
 
 func _unhandled_input(event: InputEvent) -> void:
