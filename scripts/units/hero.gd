@@ -615,6 +615,43 @@ func bot_farm(_minion: Unit) -> void:
 	pass
 
 
+## Siège : sorts utiles contre un bâtiment ennemi que l'IA attaque.
+func bot_siege(_structure: Unit) -> void:
+	pass
+
+
+## Occasion à saisir hors du combat rapproché, examinée à chaque décision (tir à très longue
+## portée…). Renvoie true quand le héros s'en charge : l'IA ne décide alors rien d'autre.
+func bot_opportunity() -> bool:
+	return false
+
+
+## Part de PV sous laquelle l'IA bat en retraite. Les héros les plus fragiles partent plus tôt.
+func bot_retreat_hp() -> float:
+	return 0.2
+
+
+## En retraite, distance en deçà de laquelle un héros ennemi en vue est un poursuivant : tant
+## qu'il y en a un, l'IA ne se rappelle pas.
+func bot_threat_range() -> float:
+	return 14.0
+
+
+## L'IA pousse-t-elle jusqu'à la dernière position connue d'un adversaire perdu de vue ?
+func bot_pursues() -> bool:
+	return true
+
+
+## Distance d'un adversaire plus fort que soi en deçà de laquelle l'IA se replie.
+func bot_backoff_near() -> float:
+	return BotController.BACKOFF_NEAR
+
+
+## Distance du même adversaire en deçà de laquelle l'IA ne revient pas farmer ni tenir le front.
+func bot_backoff_safe() -> float:
+	return BotController.BACKOFF_SAFE
+
+
 ## Portée à laquelle l'IA engage un combat avec ce héros.
 func bot_engage_range() -> float:
 	return maxf(attack_range + 6.0, 14.0)
@@ -1142,7 +1179,8 @@ func _bot_use_items() -> void:
 		var a: Dictionary = items[k].active
 		match String(a.id):
 			"frenzy":
-				if target is Hero and hp > max_hp * 0.4 and flat_distance(target) <= attack_range + radius + target.radius + 1.0:
+				# (cible libérée entre-temps : un sbire ou un piège disparu)
+				if is_instance_valid(target) and target is Hero and hp > max_hp * 0.4 and flat_distance(target) <= attack_range + radius + target.radius + 1.0:
 					use_item(k, global_position)
 			"snare":
 				var foe := Game.closest_unit(global_position, float(a.range), func(u: Unit) -> bool:

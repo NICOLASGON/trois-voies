@@ -33,6 +33,13 @@ const CAMO_DELAY := 2.0 ## temps près des arbres, sans tirer, avant de dispara�
 
 const PLANT_DELAY := 0.3
 const PRONE_IN_TIME := 0.5
+# Réglages de l'IA (voir bot_fight)
+const BOT_KEEP_MARGIN := 1.5 ## marge au-delà de la portée d'attaque de l'adversaire (m)
+const BOT_KEEP_MIN := 5.5 ## distance à tenir face à un héros de mêlée (m)
+const BOT_KITE_RETURN := 0.3 ## temps avant le prochain tir en deçà duquel on s'arrête pour viser (s)
+const BOT_LOCK_SAFE := 6.0 ## pas de visée de la Ligne de mire avec un héros ennemi plus près (m)
+const BOT_MINE_CALM := 14.0 ## pas de mine de garde avec un héros ennemi plus près (m)
+const BOT_MINE_SPACING := 12.0 ## une seule mine de garde dans ce rayon (m)
 const PRONE_OUT_TIME := 0.45
 const PRECISE_SLOW_TIME := 1.5
 
@@ -85,7 +92,7 @@ func _init() -> void:
 			"ranks": {"damage": [90, 150, 210, 270], "slow": [0.3, 0.35, 0.4, 0.45], "count": [2, 3, 3, 4], "cooldown": [13.0, 12.0, 11.0, 10.0], "mana": [50, 55, 60, 65]},
 			"scale": {"damage": {"lvl": 12.0, "ad": 0.4}},
 			"tip": [["Dégâts", "damage", ""], ["Ralentissement", "slow", "%"], ["Mines au plus", "count", ""]]},
-		{"id": "w", "name": "À plat ventre", "desc": "S'allonge derrière son fusil : la portée de ses attaques grandit énormément, jusqu'à dépasser sa propre vue (il lui faut alors les yeux d'un allié), mais il ne se déplace plus et ne poursuit pas une cible qui sort de portée. Relancer le sort ou ordonner un déplacement le relève. S'allonger ne rompt pas le camouflage.",
+		{"id": "w", "name": "À plat ventre", "desc": "S'allonge derrière son fusil : la portée de ses attaques grandit énormément, jusqu'à dépasser sa propre vue (il lui faut alors les yeux d'un allié), mais il ne se déplace plus et ne poursuit pas une cible qui sort de portée. Relancer le sort ou ordonner un déplacement le relève. Contre un bâtiment, la portée reste celle d'un tir debout : il ne le frappe que de là où une tour peut riposter. S'allonger ne rompt pas le camouflage.",
 			"cd": 0.0, "range": 0.0, "aim": "self", "icon": "prone", "stealth": true,
 			"ranks": {"reach": [5.0, 7.0, 9.0, 11.0], "cooldown": [6.0, 6.0, 6.0, 6.0], "mana": [0, 0, 0, 0]},
 			"tip": [["Portée en plus", "reach", "m"]]},
@@ -109,7 +116,7 @@ func _physics_process(delta: float) -> void:
 	super._physics_process(delta)
 	if not simulated:
 		return
-	attack_range = BASE_RANGE + (spell_value("w", "reach") if prone else 0.0)
+	attack_range = _reach_on(target)
 	_tick_camouflage(delta)
 	_tick_lock(delta)
 	_note_chance()
@@ -268,14 +275,33 @@ func _show_prone(on: bool) -> void:
 ## allongé, prêt à tirer sur le prochain ennemi à portée. Seuls un ordre de déplacement ou le sort
 ## le relèvent. L'IA, elle, se relève pour suivre sa cible : c'est sa façon de donner l'ordre.
 func _process_combat(delta: float) -> void:
+	attack_range = _reach_on(target) # avant tout tir : la cible a pu changer dans cette image
 	if prone and is_human() and target != null and is_valid_target(target) \
 			and flat_distance(target) > attack_range + radius + target.radius:
 		if not _auto_acquired:
-			owner_text(global_position + Vector3(0, 1.0, 0), "Hors de portée", Color(1.0, 0.8, 0.5))
+			owner_text(global_position + Vector3(0, 1.0, 0), "Bâtiment hors de portée" if _is_building(target) else "Hors de portée",
+				Color(1.0, 0.8, 0.5))
 		target = null
 		_auto_acquired = false
 		return
 	super._process_combat(delta)
+
+
+static func _is_building(u: Variant) -> bool:
+	return is_instance_valid(u) and u is Unit and (u.kind == Kind.TOWER or u.kind == Kind.NEXUS)
+
+
+## Portée d'attaque contre `u`. Un bâtiment ne se frappe que de là où il peut riposter : contre lui
+## la portée reste celle d'un tir debout, sous celle des tours, même couché.
+func _reach_on(u: Variant) -> float:
+	if _is_building(u):
+		return minf(BASE_RANGE, u.attack_range) if u.attack_range > 0.0 else BASE_RANGE
+	return BASE_RANGE + (spell_value("w", "reach") if prone else 0.0)
+
+
+## À l'arrêt, il ne prend pas d'office un bâtiment qu'il n'a pas le droit de frapper de là où il est.
+func _auto_target_filter(u: Unit) -> bool:
+	return super._auto_target_filter(u) and (not _is_building(u) or flat_distance(u) <= _reach_on(u) + radius + u.radius)
 
 
 ## Tout ordre de déplacement (le joueur, l'IA) le relève d'abord ; pendant la visée de la Ligne de
@@ -494,18 +520,86 @@ func _on_death() -> void:
 
 # --- IA ------------------------------------------------------------------------------
 
+## L'IA joue le Sniper sur sa portée : elle garde l'adversaire à distance en reculant entre deux
+## tirs, ne se couche que hors d'atteinte, mine le chemin de qui la charge et garde sa balle à
+## longue portée pour une cible blessée.
 func bot_fight(enemy: Hero, d: float, aim: Vector3) -> void:
-	if can_cast_id("r") and d > 6.0 and d < spell_value("r", "range") - 2.0 \
-			and (enemy.hp / enemy.max_hp < 0.5 or enemy.is_rooted()):
+	if _lock_target != null:
+		return
+	var contact := radius + enemy.radius
+	var stand_reach := BASE_RANGE + contact
+	# Distance à tenir : hors de la portée d'attaque de l'adversaire, sans sortir de la nôtre.
+	var keep := clampf(enemy.attack_range + contact + BOT_KEEP_MARGIN, BOT_KEEP_MIN, stand_reach - 1.0)
+	var hp_ratio := enemy.hp / enemy.max_hp
+	if can_cast_id("r") and d > maxf(keep, 6.0) and d < spell_value("r", "range") - 2.0 \
+			and (hp_ratio < 0.5 or enemy.is_rooted() or _bot_lock_kills(enemy)):
 		cast_id("r", enemy.global_position)
 		return
-	# Une mine sur la route de celui qui approche.
-	if can_cast_id("q") and d < 6.5:
-		cast_id("q", global_position.lerp(aim, 0.6))
-	# Couché quand la cible se tient entre la portée debout et la portée allongée.
-	var reach := BASE_RANGE + spell_value("w", "reach")
-	if not prone and can_cast_id("w") and d > 5.0 and d < reach + radius + enemy.radius - 0.5:
+	var away := global_position - enemy.global_position
+	away.y = 0.0
+	var approach := -enemy.velocity.dot(away.normalized()) if away.length() > 0.1 else 0.0
+	var flee := _bot_flee_dir(away)
+	if can_cast_id("q"):
+		if d < 7.0 and (not enemy.ranged or approach > 2.0):
+			# Il nous charge : une mine sur notre route de repli, laser dans le sens de la fuite.
+			# Elle explose quand il la dépasse.
+			cast_id("q", global_position + flee * 1.5)
+		elif enemy.ranged and d < 9.5 and approach < 2.0:
+			# Il tire à distance sans bouger : une mine à nos pieds, laser pointé sur lui.
+			cast_id("q", global_position.lerp(aim, 0.25))
+	# Entre deux tirs, on recule dès qu'il entre dans la distance à tenir (le coup parti d'abord).
+	if d < keep and busy_time <= 0.0 and attack_cooldown > BOT_KITE_RETURN:
+		var since := 1.0 / get_attack_speed() - attack_cooldown
+		var fire_delay := PRONE_FIRE_DELAY if prone else minf(0.75, 0.9 / get_attack_speed()) * STAND_FIRE_POINT
+		var dest := Game.snap_to_nav(global_position + flee * 3.5)
+		if since > fire_delay + 0.05 and flat_dist_to(dest) > 1.5:
+			target = null
+			move_to(dest) # un ordre de déplacement le relève s'il était couché
+			return
+	# Couché seulement quand la cible est hors de la portée debout et que personne n'est sur nous.
+	var prone_reach := stand_reach + spell_value("w", "reach")
+	if not prone and can_cast_id("w") and d > stand_reach + 0.3 and d < prone_reach - 0.5 and approach < 3.0 \
+			and _bot_foe_within(keep + 2.0) == null:
 		cast_id("w", global_position)
+
+
+## Sens de la fuite : à l'opposé de l'adversaire, infléchi vers notre base (jamais vers la sienne).
+func _bot_flee_dir(away: Vector3) -> Vector3:
+	var home := Game.church_front(team) - global_position
+	home.y = 0.0
+	var dir := away.normalized() + home.normalized() * 0.6
+	return dir.normalized() if dir.length() > 0.1 else home.normalized()
+
+
+## Héros ennemi en vue le plus proche, à moins de `reach` mètres, ou null.
+func _bot_foe_within(reach: float) -> Hero:
+	return Game.closest_unit(global_position, reach, func(u: Unit) -> bool:
+		return u.kind == Kind.HERO and u.team != team and is_valid_target(u) and u.visible_to[team]) as Hero
+
+
+## La balle de la Ligne de mire achève-t-elle `h` ? (armure comptée, avec une marge)
+func _bot_lock_kills(h: Hero) -> bool:
+	var dealt := spell_value("r", "damage") * 100.0 / (100.0 + maxf(h.armor, 0.0))
+	return h.hp + h.shield <= dealt * 0.9
+
+
+## Hors du combat rapproché : la balle à très longue portée sur un héros ennemi en vue qu'elle achève.
+## Rien tant qu'un adversaire est assez près pour nous tomber dessus pendant la visée.
+func bot_opportunity() -> bool:
+	if _lock_target != null:
+		return true # en pleine visée : on ne bouge pas
+	if not can_cast_id("r") or _bot_foe_within(BOT_LOCK_SAFE) != null:
+		return false
+	var reach := spell_value("r", "range") - 2.0
+	var best: Hero = null
+	for h in Game.heroes:
+		if h.team == team or not is_valid_target(h) or not h.visible_to[team]:
+			continue
+		if flat_distance(h) > reach or not _bot_lock_kills(h):
+			continue
+		if best == null or h.hp < best.hp:
+			best = h
+	return best != null and cast_id("r", best.global_position)
 
 
 func bot_escape(threat: Hero, home: Vector3) -> void:
@@ -513,8 +607,42 @@ func bot_escape(threat: Hero, home: Vector3) -> void:
 		cast_id("q", global_position + (home - global_position).normalized() * 1.5)
 
 
-func bot_farm(_minion: Unit) -> void:
-	pass
+## Voie tranquille et mana en réserve : une mine en avant, laser vers la vague adverse, garde
+## l'approche. Une seule à la fois près de soi ; les autres restent pour le combat.
+func bot_farm(minion: Unit) -> void:
+	if mana < max_mana * 0.6 or not can_cast_id("q") or _bot_foe_within(BOT_MINE_CALM) != null:
+		return
+	for c in claymores:
+		if is_instance_valid(c) and not c.sprung and flat_distance(c) < BOT_MINE_SPACING:
+			return
+	var fwd := minion.global_position - global_position
+	fwd.y = 0.0
+	if fwd.length() > 1.0:
+		cast_id("q", global_position + fwd.normalized() * 2.5)
+
+
+## Fragile et sans échappatoire : il se replie plus tôt que les autres, et ne laisse pas un
+## adversaire plus fort entrer dans la distance d'une charge.
+func bot_retreat_hp() -> float:
+	return 0.35
+
+
+func bot_backoff_near() -> float:
+	return 8.0
+
+
+## Un tireur le touche de loin : il ne se rappelle pas en vue d'un héros ennemi à moins de 20 m.
+func bot_threat_range() -> float:
+	return 20.0
+
+
+## Couché, il ne quitte pas son poste pour suivre un adversaire perdu de vue.
+func bot_pursues() -> bool:
+	return not prone
+
+
+func bot_backoff_safe() -> float:
+	return 9.0
 
 
 func bot_engage_range() -> float:

@@ -71,6 +71,7 @@ var _order_id := 0 ## dernier signal examiné
 var _order_obey := false
 var _order_until := 0.0 ## on suit l'ordre jusqu'à cet instant
 var _said_at := -100.0
+# Valeurs par défaut ; chaque héros peut tenir ses propres distances (Hero.bot_backoff_near / _safe).
 const BACKOFF_NEAR := 5.0 ## plus près d'un adversaire plus fort que soi : on se replie
 const BACKOFF_SAFE := 7.5 ## après quoi on ne revient pas à moins de cette distance (pas d'allers-retours)
 var _backoff_dest := Vector3.INF ## repli en cours : on s'y tient un moment au lieu de recalculer sans cesse
@@ -117,7 +118,7 @@ func _physics_process(delta: float) -> void:
 func _decide() -> void:
 	BotJungle.begin(hero.team)
 	var hp_ratio := hero.hp / hero.max_hp
-	if hp_ratio < 0.2 or (hero.mana < 30.0 and hp_ratio < 0.35):
+	if hp_ratio < hero.bot_retreat_hp() or (hero.mana < 30.0 and hp_ratio < 0.35):
 		retreating = true
 	if retreating:
 		_leave_forest_plans()
@@ -135,6 +136,11 @@ func _decide() -> void:
 	_retreat_since = -1.0
 	_front = _lane_front()
 	_threatened = _lane_threatened()
+
+	# Occasion propre au héros (tir à très longue portée) : elle passe avant le reste.
+	if hero.bot_opportunity():
+		why = "tir"
+		return
 
 	# Signal d'un joueur de l'équipe : on en tient compte s'il est à notre portée.
 	if _follow_order(hp_ratio):
@@ -184,13 +190,13 @@ func _decide() -> void:
 			if mode == Mode.JUNGLE:
 				_leave_jungle(20.0)
 			danger = enemy
-			if hero.flat_distance(enemy) < BACKOFF_NEAR:
+			if hero.flat_distance(enemy) < hero.bot_backoff_near():
 				why = "repli"
 				_back_off(enemy)
 				return
 
 	# Frappé par un héros sans que rien de ce qui précède n'y réponde (hors de la laisse, tireur
-	# au-delà de BACKOFF_NEAR, caché dans le brouillard) : on ne reste jamais planté sous les coups.
+	# au-delà de la distance de repli, caché dans le brouillard) : on ne reste jamais planté sous les coups.
 	# On riposte si l'échange se tient, sinon on s'éloigne de lui.
 	var attacker := _recent_attacker(1.0)
 	if attacker != null:
@@ -220,7 +226,7 @@ func _decide() -> void:
 
 	# Adversaire perdu de vue en plein combat : on pousse jusqu'à sa dernière position connue,
 	# sans dépasser notre vague ni entrer sous une tour, puis on renonce.
-	if enemy == null and Game.time < _chase_until and _chase_pos != Vector3.INF:
+	if enemy == null and Game.time < _chase_until and _chase_pos != Vector3.INF and hero.bot_pursues():
 		var lead := Vector2(_chase_pos.x - _front.x, _chase_pos.z - _front.z).length()
 		if hero.flat_dist_to(_chase_pos) > 1.5 and _enemy_tower_covering(_chase_pos) == null and (mode != Mode.LANE or lead <= 12.0):
 			hero.target = null
@@ -238,7 +244,7 @@ func _decide() -> void:
 		return (u.kind == Unit.Kind.TOWER or u.kind == Unit.Kind.NEXUS) and u.team != hero.team and not u.invulnerable)
 	if structure != null and not (structure.kind == Unit.Kind.NEXUS or _allied_minions_near(structure.global_position, structure.attack_range + 1.0) >= 2):
 		structure = null
-	if structure != null and danger != null and _flat(_strike_spot(structure), danger.global_position) < BACKOFF_SAFE:
+	if structure != null and danger != null and _flat(_strike_spot(structure), danger.global_position) < hero.bot_backoff_safe():
 		structure = null
 
 	# Occasions à saisir en dehors d'un siège : embuscade, monstre épique.
@@ -261,6 +267,7 @@ func _decide() -> void:
 	if structure != null:
 		why = "siege"
 		hero.target = structure
+		hero.bot_siege(structure)
 		return
 
 	# Voie calme : un tour en forêt.
@@ -271,7 +278,7 @@ func _decide() -> void:
 	why = "front"
 	hero.target = null
 	# Le front est à portée d'un adversaire plus fort : on attend à distance qu'il s'en aille.
-	if danger != null and _flat(_front, danger.global_position) < BACKOFF_SAFE:
+	if danger != null and _flat(_front, danger.global_position) < hero.bot_backoff_safe():
 		why = "attente"
 		hero.stop_moving()
 		return
@@ -561,7 +568,7 @@ func _retreat() -> void:
 	if _retreat_since < 0.0:
 		_retreat_since = Game.time
 	var home := Game.church_front(hero.team)
-	var threat := _visible_enemy_hero(14.0)
+	var threat := _visible_enemy_hero(hero.bot_threat_range())
 	if threat != null:
 		_threat_time = Game.time
 	var calm := Game.time - _threat_time > 2.5
@@ -1056,7 +1063,7 @@ func _pick_minion(danger: Hero = null) -> Unit:
 		var tower := _enemy_tower_covering(u.global_position)
 		if tower != null and not _tower_busy(tower):
 			continue
-		if danger != null and _flat(_strike_spot(u), danger.global_position) < BACKOFF_SAFE:
+		if danger != null and _flat(_strike_spot(u), danger.global_position) < hero.bot_backoff_safe():
 			continue
 		var score := u.hp + hero.flat_distance(u) * 10.0
 		if u == hero.target:
@@ -1070,7 +1077,7 @@ func _pick_minion(danger: Hero = null) -> Unit:
 	if best_score > -500.0:
 		for u in Game.find_units(hero.global_position, hero.attack_range + 3.0, func(u: Unit) -> bool:
 				return u.kind == Unit.Kind.MINION and u.team == hero.team and hero.can_deny(u)):
-			if u.hp <= hero.get_attack_damage() * 1.05 and (danger == null or _flat(_strike_spot(u), danger.global_position) >= BACKOFF_SAFE):
+			if u.hp <= hero.get_attack_damage() * 1.05 and (danger == null or _flat(_strike_spot(u), danger.global_position) >= hero.bot_backoff_safe()):
 				return u
 	return best
 
