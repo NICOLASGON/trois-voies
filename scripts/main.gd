@@ -712,8 +712,19 @@ func _input(event: InputEvent) -> void:
 			if (c - m).length() > 12.0:
 				InputTrace.log("GARDE DES BORDS : curseur ramené de %s à %s" % [InputTrace.v(m), InputTrace.v(c)])
 			_guard_warps += 1
-			vp.warp_mouse(c)
+			_warp_confined(c)
 			Game.mouse_pos = c
+
+
+## Replace le curseur en mode confiné. Depuis Godot 4.8, le confinement est confié à macOS, mais
+## warp_mouse, appelé en mode confiné, détache toujours le curseur de la souris sans que plus rien
+## ne le rattache : il restait figé là où on l'avait posé (contre le bord, avec la garde des bords).
+## Le passage par le mode normal fait rattacher le curseur par le moteur ; il lui fait aussi oublier
+## ses déplacements en attente, sans quoi un saut annulé serait rejoué à l'envers.
+func _warp_confined(pos: Vector2) -> void:
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	get_viewport().warp_mouse(pos)
+	Input.mouse_mode = Input.MOUSE_MODE_CONFINED
 
 
 ## Saut parasite du curseur. Mesuré sous macOS avec un enregistreur extérieur au jeu : le système
@@ -721,8 +732,7 @@ func _input(event: InputEvent) -> void:
 ## en faisaient une dizaine (pavé tactile : un second doigt qui se pose, juste avant un clic droit).
 ## Le curseur filait alors contre un bord et le clic droit qui suivait envoyait le héros là-bas.
 ## Un vrai geste rapide monte en vitesse sur plusieurs images ; ici le pas est énorme d'emblée.
-## On remet donc le curseur où il était. Le passage par le mode normal fait oublier au moteur ses
-## propres déplacements en attente (mode confiné), sans quoi il rejouerait le saut à l'envers.
+## On remet donc le curseur où il était (voir _warp_confined).
 ## Le pas se juge sur le temps où il a pu s'accumuler : en mode confiné, un mouvement sur quatre
 ## arrive avec une image de retard et porte alors un pas double. Jugé à l'image, un coup de souris
 ## ordinaire vers un bord (7 000 à 11 000 px/s) passait pour un saut et le curseur revenait en arrière.
@@ -756,9 +766,7 @@ func _cursor_glitch(ev: InputEventMouseMotion) -> bool:
 	if prev != Vector2.INF and now >= _glitch_quiet_until and step > limit:
 		InputTrace.log("SAUT ANNULÉ : curseur remis de %s à %s (pas %d px en %d ms, précédent %d px)" % [
 			InputTrace.v(ev.position), InputTrace.v(prev), int(step), int(span), int(before)])
-		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-		get_viewport().warp_mouse(prev)
-		Input.mouse_mode = Input.MOUSE_MODE_CONFINED
+		_warp_confined(prev)
 		Game.mouse_pos = prev
 		_glitch_ms = now
 		_glitch_step = 0.0
