@@ -63,6 +63,8 @@ var passives := {}
 ##   aim : forme de l'indicateur de visée : "line" (avec width), "cone" (avec angle en degrés),
 ##         "dash", "area" (avec radius), "self" (lancé aussitôt, sans visée).
 ##   mobility : true pour un déplacement (impossible quand le héros est immobilisé).
+##   passive : true pour un sort passif (jamais lancé : ses rangs règlent un effet permanent).
+##   stealth : true pour un sort qui ne rompt pas l'invisibilité.
 ##   icon : pictogramme dessiné dans le panneau du héros (voir HeroPanel._draw_icon).
 ##   ult : true pour l'ultime (3 rangs, aux niveaux 6, 11 et 16) ; sinon 4 rangs (niveaux 1, 3, 5, 7 au plus tôt).
 ##   rank : rang appris (0 : pas encore appris, le sort ne se lance pas). Posé par _init_ranks.
@@ -73,6 +75,8 @@ var passives := {}
 ##   tip : lignes de l'infobulle : [libellé, clé, format] ; format "%" (fraction), "s" (secondes),
 ##         "x" (multiplicateur en %), "m" (mètres) ou "" (nombre entier).
 var abilities: Array[Dictionary] = []
+## Don inné du héros, hors des quatre sorts et sans rang : {name, desc, icon}. Vide : aucun.
+var innate := {}
 ## Bonus temporaires : stat -> [valeur, fin]. "ad" (plat), "as" et "ms" (fractions), "armor" (plat).
 ## Les bonus des objets ont leur propre clé ("as:item") et s'ajoutent à ceux des sorts.
 var buffs := {}
@@ -331,6 +335,8 @@ func can_cast(i: int) -> bool:
 	if i < 0 or i >= abilities.size() or dead or busy_time > 0.0 or stun_time > 0.0:
 		return false
 	var a := abilities[i]
+	if a.get("passive", false):
+		return false
 	if a.get("mobility", false) and root_time > 0.0:
 		return false
 	return int(a.rank) >= 1 and a.cd <= 0.0 and mana >= a.mana
@@ -358,6 +364,27 @@ func cast(i: int, point: Vector3) -> bool:
 	if not a.get("stealth", false):
 		break_stealth() # lancer un autre sort rompt l'invisibilité
 	return true
+
+
+## Vrai tant que le don inné agit (son insigne s'allume dans le panneau du héros).
+func innate_active() -> bool:
+	return false
+
+
+## Vrai tant que le sort `_slot` est une bascule engagée (position couchée du Sniper) : son
+## alvéole reste allumée dans le panneau du héros.
+func ability_engaged(_slot: int) -> bool:
+	return false
+
+
+## Court repère affiché sur l'alvéole du sort `_slot` (chance en cours d'un passif…), ou "".
+func ability_badge(_slot: int) -> String:
+	return ""
+
+
+## Démo des effets (--fx-demo) : montre sur `_dummy` le sort passif du héros, qui ne se lance pas.
+func demo_passive(_dummy: Hero) -> void:
+	pass
 
 
 ## Effet propre à chaque sort : surchargé par le personnage. Renvoie false si le sort n'a pas eu lieu.
@@ -596,7 +623,8 @@ func bot_engage_range() -> float:
 # --- Visuel ----------------------------------------------------------------
 
 ## Charge un modèle KayKit animé, garde les accessoires listés et teinte l'équipe rouge.
-func setup_model(file: String, scale_factor: float, keep_meshes: Array, anim_roles: Dictionary, red_tint := 0.0) -> void:
+## `anim_from` : modèle dont on emprunte les animations qui manquent à celui-ci (voir CharacterModel).
+func setup_model(file: String, scale_factor: float, keep_meshes: Array, anim_roles: Dictionary, red_tint := 0.0, anim_from := "") -> void:
 	var team_c: Color = Game.TEAM_COLORS[team]
 	# Fin anneau d'équipe au sol, discret
 	var ring := TorusMesh.new()
@@ -606,6 +634,7 @@ func setup_model(file: String, scale_factor: float, keep_meshes: Array, anim_rol
 	model = CharacterModel.new("res://assets/characters/%s.glb" % file, scale_factor)
 	model.keep.assign(keep_meshes)
 	model.roles = anim_roles
+	model.anim_source = anim_from
 	body.add_child(model)
 	if team == Game.RED and red_tint > 0.0:
 		model.tint(Color(1.0, 0.25, 0.2), red_tint)

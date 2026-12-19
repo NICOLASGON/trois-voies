@@ -48,6 +48,7 @@ const HEROES := [
 	{"id": "mage", "name": "Mage", "enemy_name": "Mage ennemi", "role": "Lanceur de sorts", "desc": "Sorts explosifs, gel et téléportation."},
 	{"id": "barbarian", "name": "Barbare", "enemy_name": "Barbare ennemi", "role": "Combattant", "desc": "Mêlée brute : bonds, frénésie, tourbillon."},
 	{"id": "hunter", "name": "Chasseur", "enemy_name": "Chasseur ennemi", "role": "Tireur", "desc": "Arbalète, filet et tir d'exécution à longue portée."},
+	{"id": "sniper", "name": "Sniper", "enemy_name": "Sniper ennemi", "role": "Tireur", "desc": "Camouflage, mines, tir couché et balle au laser."},
 	{"id": "soldier", "name": "Soldat", "enemy_name": "Soldat ennemi", "role": "Tank", "desc": "Étourdit, encaisse, et galvanise ses alliés."},
 	{"id": "engineer", "name": "Ingénieur", "enemy_name": "Ingénieur ennemi", "role": "Contrôleur", "desc": "Tourelles automatiques, pièges et grenades."},
 	{"id": "vampire", "name": "Vampire", "enemy_name": "Vampire ennemi", "role": "Combattant", "desc": "Draine la vie : morsure, nuée, festin de sang."},
@@ -56,6 +57,7 @@ const HEROES := [
 	{"id": "caveman", "name": "Troglodyte", "enemy_name": "Troglodyte ennemi", "role": "Colosse", "desc": "Massue, jet de pierre, feu de camp et séisme."},
 	{"id": "clanker", "name": "Clanker", "enemy_name": "Clanker ennemi", "role": "Tank", "desc": "Automate à vapeur : grappin, surchauffe, décharge."},
 	{"id": "golem", "name": "Golem de pierre", "enemy_name": "Golem de pierre ennemi", "role": "Tank", "desc": "Colosse de roche : pics, peau de granit, roulade, éboulement."},
+	{"id": "demon", "name": "Démon de feu", "enemy_name": "Démon de feu ennemi", "role": "Lanceur de sorts", "desc": "Boule de feu, embrasement, souffle infernal, éruption."},
 	{"id": "mech", "name": "Mécha", "enemy_name": "Mécha ennemi", "role": "Tireur", "desc": "Rafales, missiles, réacteurs et barrage de feu."},
 	{"id": "elf", "name": "Lutin", "enemy_name": "Lutin ennemi", "role": "Contrôleur", "desc": "Sucre d'orge, pot de colle et petit train."},
 	{"id": "hiker", "name": "Randonneur", "enemy_name": "Randonneur ennemi", "role": "Forestier", "desc": "Farme la forêt : hachette, gourde et tente."},
@@ -164,6 +166,8 @@ func create_hero(id: String) -> Hero:
 			h = Barbarian.new()
 		"hunter":
 			h = Hunter.new()
+		"sniper":
+			h = Sniper.new()
 		"soldier":
 			h = Soldier.new()
 		"engineer":
@@ -180,6 +184,8 @@ func create_hero(id: String) -> Hero:
 			h = Clanker.new()
 		"golem":
 			h = Golem.new()
+		"demon":
+			h = Demon.new()
 		"mech":
 			h = Mech.new()
 		"blackknight":

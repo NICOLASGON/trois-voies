@@ -1,0 +1,5 @@
+__pycache__/
+renders/
+*.blend1
+Sniper.glb
+sniper_texture.png

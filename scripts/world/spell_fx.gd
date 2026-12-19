@@ -305,6 +305,32 @@ static func flames(pos: Vector3, radius: float, color: Color, duration: float) -
 	_flash(n, color, radius * 3.0 + 2.0, 4.0, maxf(duration, 0.45))
 
 
+# Sorts du Démon de feu : scènes animées sorties de Blender, jouées par DemonFx.
+
+## Embrasement : l'unité `u` prend feu et se consume pendant `duration` secondes.
+static func ignite(u: Unit, duration: float) -> void:
+	NetEvents.fx("sp.ignite", [u, duration])
+	DemonFx.ignite(u, duration)
+
+
+## Souffle infernal : `u` crache un cône de flammes sur `reach` mètres pendant `duration` secondes.
+static func fire_breath(u: Unit, reach: float, duration: float) -> void:
+	NetEvents.fx("sp.fire_breath", [u, reach, duration])
+	DemonFx.breath(u, reach, duration)
+
+
+## Éruption : le sol s'ouvre en `pos` et une colonne de lave jaillit sur un disque de rayon `radius`.
+static func eruption(pos: Vector3, radius: float) -> void:
+	NetEvents.fx("sp.eruption", [pos, radius])
+	DemonFx.eruption(pos, radius)
+
+
+## Explosion de la boule de feu du Démon en `pos`, sur un rayon `radius`.
+static func fire_blast(pos: Vector3, radius: float) -> void:
+	NetEvents.fx("sp.fire_blast", [pos, radius])
+	DemonFx.blast(pos, radius)
+
+
 ## Météorite : rocher en fusion qui tombe en biais en laissant flammes et fumée, puis s'écrase
 ## au bout de `fall_time` (souffle de feu, éclats de roche incandescents, cratère fumant).
 static func meteor(pos: Vector3, radius: float, fall_time: float) -> void:
@@ -1138,6 +1164,27 @@ static func lightning(from: Vector3, to: Vector3, color: Color) -> void:
 	l.position = to
 	n.add_child(l)
 	l.create_tween().tween_property(l, "light_energy", 0.0, 0.25)
+
+
+# --- Laser de visée ----------------------------------------------------------
+
+## Laser de visée tendu du tireur `src` vers `target` pendant `duration` s (Ligne de mire du Sniper).
+## `from` : bouche du fusil au départ ; `muzzle` : la même dans le repère du corps du tireur, pour
+## suivre sa rotation là où il est vu. Montré aux deux équipes, où qu'elles regardent : le laser
+## prévient la cible et trahit le tireur (voir LaserSight).
+static func laser_sight(target: Unit, src: Unit, from: Vector3, muzzle: Vector3, color: Color, duration: float) -> void:
+	var args := [target, src, from, muzzle, color, duration]
+	Sfx.on_fx("sp.laser_sight", args)
+	for t in 2:
+		NetEvents.fx_team("sp.laser_sight", args, t)
+	LaserSight.start(target, src, from, muzzle, color, duration)
+
+
+## Éteint le laser pointé sur `target` (visée rompue, ou coup parti).
+static func laser_stop(target: Unit) -> void:
+	for t in 2:
+		NetEvents.fx_team("sp.laser_stop", [target], t)
+	LaserSight.stop(target)
 
 
 # --- Flèches -----------------------------------------------------------------

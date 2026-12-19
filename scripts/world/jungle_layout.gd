@@ -29,6 +29,7 @@ const WARP := 1.1 ## amplitude de l'ondulation des lisières
 const SIGHT_MARGIN := 1.5 ## marge entre la distance de cellule à cellule et la distance réelle
 const SIGHT_SKIP := 1.0 ## début et fin d'un rayon où l'on ignore les cellules opaques
 const SIGHT_DEPTH := 1.3 ## profondeur éclairée dans une lisière (on voit le premier rang d'arbres)
+const TREE_RIDGE_MAX := 0.8 ## au-delà de cette part de crête rocheuse, une cellule pleine n'est pas boisée
 
 ## Clairières du quadrant de référence : [centre, rayon]. Les deux premières sont celles des camps.
 const CLEARINGS := [
@@ -99,6 +100,9 @@ static var edge_dist := PackedFloat32Array() ## cellules pleines : distance à l
 ## Distance à la cellule opaque la plus proche (0 = opaque), selon le niveau de l'observateur :
 ## vu d'en bas, les hautes terres sont opaques elles aussi.
 static var opaque_dist: Array[PackedFloat32Array] = [PackedFloat32Array(), PackedFloat32Array()]
+## Distance au centre de la cellule boisée la plus proche (forêt ou bouquet d'arbres ; les crêtes
+## de roche nue et les chaos rocheux n'en sont pas) : voir tree_distance.
+static var tree_dist := PackedFloat32Array()
 static var plateau := PackedFloat32Array() ## hauteur du relief loin de la lisière
 static var ridge := PackedFloat32Array() ## 0..1 : crête rocheuse
 static var grove := PackedFloat32Array() ## 0..1 : bosquet de plaine (peu de relief, arbres serrés)
@@ -183,6 +187,11 @@ static func build() -> void:
 		opaque_seed[i] = 1 if cells[i] == TALL else 0
 		if cells[i] == TALL:
 			level[i] = 0
+	var tree_seed := PackedByteArray()
+	tree_seed.resize(total)
+	for i in total:
+		tree_seed[i] = 1 if cells[i] == TALL and ridge[i] < TREE_RIDGE_MAX else 0
+	tree_dist = _chamfer(tree_seed)
 	_add_ramparts(opaque_seed)
 	edge_dist = _chamfer(free_seed)
 	opaque_dist[1] = _chamfer(opaque_seed)
@@ -215,6 +224,12 @@ static func is_free(x: float, z: float) -> bool:
 ## Niveau du terrain en ce point : 0 = bas, 1 = hautes terres.
 static func level_at(x: float, z: float) -> int:
 	return level[cell_of(x, z)]
+
+
+## Distance (approchée, en unités de carte) du point au bord de la zone boisée la plus proche :
+## 0 dans la forêt, environ 0,5 au pied des premiers arbres. Sert au camouflage du Sniper.
+static func tree_distance(x: float, z: float) -> float:
+	return maxf(tree_dist[cell_of(x, z)] - 0.5, 0.0)
 
 
 ## Rayon dans lequel rien ne peut gêner la vue depuis ce point.

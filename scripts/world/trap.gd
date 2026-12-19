@@ -18,6 +18,7 @@ var lifetime := 60.0
 var sprung := false
 var net_tid := 0 ## identifiant réseau (hôte)
 var visual_only := false ## copie d'un client : ni armement ni déclenchement
+var trigger_radius := TRIGGER_RADIUS
 
 var _armed_in := ARM_TIME
 var _jaws: Array[MeshInstance3D] = []
@@ -46,8 +47,19 @@ static func spawn_visual(pos: Vector3, team_id: int) -> Trap:
 	return t
 
 
+## Sorte de piège annoncée aux clients (voir NetWorld) : "" pour le piège à ressort.
+func net_kind() -> String:
+	return ""
+
+
 func _ready() -> void:
 	add_to_group("traps")
+	_build()
+	_update_visibility()
+
+
+## Visuel du piège (surchargé par les autres sortes de pièges).
+func _build() -> void:
 	var metal := Unit.make_mat(Color(0.45, 0.45, 0.5))
 	var plate := MeshInstance3D.new()
 	plate.mesh = Unit.cyl_mesh(0.7, 0.75, 0.08, 20)
@@ -66,7 +78,6 @@ func _ready() -> void:
 	light.material_override = Unit.make_mat(Game.TEAM_COLORS[team], 3.0)
 	light.position.y = 0.15
 	add_child(light)
-	_update_visibility()
 
 
 func _update_visibility() -> void:
@@ -83,9 +94,14 @@ func _physics_process(delta: float) -> void:
 	if _armed_in > 0.0:
 		_armed_in -= delta
 		return
-	var victim := Game.closest_unit(global_position, TRIGGER_RADIUS, _triggers)
+	var victim := _find_victim()
 	if victim != null:
 		_spring(victim)
+
+
+## Unité qui déclenche le piège à cet instant, ou null (surchargé par les autres sortes de pièges).
+func _find_victim() -> Unit:
+	return Game.closest_unit(global_position, trigger_radius, _triggers)
 
 
 func _triggers(u: Unit) -> bool:

@@ -927,6 +927,8 @@ static func hero_id(h: Hero) -> String:
 		return "barbarian"
 	if h is Hunter:
 		return "hunter"
+	if h is Sniper:
+		return "sniper"
 	if h is Soldier:
 		return "soldier"
 	if h is Engineer:
@@ -943,6 +945,8 @@ static func hero_id(h: Hero) -> String:
 		return "clanker"
 	if h is Golem:
 		return "golem"
+	if h is Demon:
+		return "demon"
 	if h is Mech:
 		return "mech"
 	if h is BlackKnight:
@@ -994,6 +998,13 @@ static func draw_emblem(ci: CanvasItem, id: String, r: Rect2, c: Color) -> void:
 			ci.draw_polyline(PackedVector2Array([prod[0], Vector2(50, 58), prod[16]]), c, 2.0, true)
 			ci.draw_colored_polygon(PackedVector2Array([Vector2(50, 0), Vector2(58, 14), Vector2(42, 14)]), c)
 			ci.draw_line(Vector2(38, 78), Vector2(62, 78), c, 5.0, true)
+		"sniper": # réticule de lunette sur un fusil couché
+			ci.draw_arc(Vector2(50, 40), 26.0, 0, TAU, 40, c, 6.0, true)
+			for k in 4:
+				var d := Vector2.from_angle(k * PI * 0.5)
+				ci.draw_line(Vector2(50, 40) + d * 12.0, Vector2(50, 40) + d * 36.0, c, 5.0, true)
+			ci.draw_circle(Vector2(50, 40), 5.0, c)
+			ci.draw_colored_polygon(PackedVector2Array([Vector2(6, 82), Vector2(30, 80), Vector2(34, 84), Vector2(94, 84), Vector2(94, 89), Vector2(34, 90), Vector2(22, 96), Vector2(6, 94)]), c)
 		"soldier": # tour crénelée
 			ci.draw_colored_polygon(PackedVector2Array([
 				Vector2(22, 12), Vector2(34, 12), Vector2(34, 22), Vector2(44, 22), Vector2(44, 12), Vector2(56, 12), Vector2(56, 22), Vector2(66, 22), Vector2(66, 12), Vector2(78, 12),
@@ -1050,6 +1061,17 @@ static func draw_emblem(ci: CanvasItem, id: String, r: Rect2, c: Color) -> void:
 			ci.draw_colored_polygon(PackedVector2Array([Vector2(28, 42), Vector2(46, 46), Vector2(44, 54), Vector2(30, 51)]), dark)
 			ci.draw_colored_polygon(PackedVector2Array([Vector2(72, 42), Vector2(54, 46), Vector2(56, 54), Vector2(70, 51)]), dark)
 			ci.draw_polyline(PackedVector2Array([Vector2(36, 68), Vector2(44, 72), Vector2(56, 72), Vector2(64, 68)]), dark, 3.0)
+		"demon": # crâne cornu couronné d'une flamme
+			ci.draw_colored_polygon(_v([30, 46, 38, 36, 62, 36, 70, 46, 70, 64, 62, 74, 60, 90, 40, 90, 38, 74, 30, 64]), c)
+			ci.draw_colored_polygon(_v([31, 50, 14, 42, 8, 20, 16, 6, 19, 26, 33, 40]), c)
+			ci.draw_colored_polygon(_v([69, 50, 86, 42, 92, 20, 84, 6, 81, 26, 67, 40]), c)
+			ci.draw_colored_polygon(_v([40, 34, 36, 22, 43, 26, 44, 12, 50, 20, 55, 4, 60, 18, 64, 24, 60, 34]), c)
+			var soot := Color(UiStyle.INK, 0.75 * c.a)
+			ci.draw_colored_polygon(_v([36, 52, 47, 56, 45, 64, 37, 60]), soot)
+			ci.draw_colored_polygon(_v([64, 52, 53, 56, 55, 64, 63, 60]), soot)
+			ci.draw_colored_polygon(_v([50, 66, 53, 72, 47, 72]), soot)
+			for k in 3:
+				ci.draw_line(Vector2(44 + k * 6, 78), Vector2(44 + k * 6, 90), soot, 2.5)
 		"mech": # canon rotatif : six fûts en couronne
 			ci.draw_rect(Rect2(14, 38, 30, 24), c)
 			for k in 3:

@@ -25,11 +25,15 @@ const RIGHT_X := 602.0
 const ITEM_Y := 97.0
 const ITEM_SIZE := 31.0
 const GOLD_RECT := Rect2(602, 130, 224, 26)
+## Insigne du don inné (Hero.innate), accroché en bas à gauche du médaillon.
+const INNATE_C := Vector2(33, 119)
+const INNATE_R := 14.0
 
 var _hovered_ability := -1 ## 0 à 3 : sorts, Hero.STAT_SLOT : bonus d'attributs
 var _hovered_plus := -1
 var _hovered_item := -1
 var _hover_gold := false
+var _hover_innate := false
 var _gold_pulse := 0.0
 var _level_flash := 0.0 ## éclat doré des « + » au passage d'un niveau
 var _seen_level := -1
@@ -53,6 +57,7 @@ func _notification(what: int) -> void:
 		_hovered_plus = -1
 		_hovered_item = -1
 		_hover_gold = false
+		_hover_innate = false
 
 
 func _gui_input(event: InputEvent) -> void:
@@ -70,6 +75,7 @@ func _gui_input(event: InputEvent) -> void:
 			if _item_rect(k).has_point(event.position):
 				_hovered_item = k
 		_hover_gold = GOLD_RECT.has_point(event.position)
+		_hover_innate = INNATE_C.distance_to(event.position) <= INNATE_R + 2.0
 	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		for i in Hero.STAT_SLOT + 1:
 			if _plus_visible(i) and _plus_center(i).distance_to(event.position) <= PLUS_R + 3.0:
@@ -108,9 +114,10 @@ static func key_label(physical: Key) -> String:
 	return s if s != "" else OS.get_keycode_string(physical)
 
 
-## Montre l'infobulle de la ligne `i` (captures de test, voir --open=spell:N).
+## Montre l'infobulle de la ligne `i` (captures de test, voir --open=spell:N ; 5 : don inné).
 func show_tip(i: int) -> void:
-	_hovered_ability = i
+	_hover_innate = i == Hero.STAT_SLOT + 1
+	_hovered_ability = -1 if _hover_innate else i
 
 
 ## Fait « pulser » le compteur d'or (arrivée des pièces d'une élimination).
@@ -146,6 +153,8 @@ func _draw() -> void:
 	UiStyle.draw_vdivider(self, Vector2(RIGHT_X - 13.0, mid_y), 46.0, Color(UiStyle.GOLD_DARK, 0.95))
 
 	_draw_identity(h)
+	if not h.innate.is_empty():
+		_draw_innate(h)
 	for i in 4:
 		_draw_ability(h, i)
 	_draw_attr_socket(h)
@@ -159,7 +168,9 @@ func _draw() -> void:
 	_draw_items(h)
 	_draw_purse(h)
 
-	if _hovered_ability == Hero.STAT_SLOT:
+	if _hover_innate and not h.innate.is_empty():
+		_draw_innate_tip(h)
+	elif _hovered_ability == Hero.STAT_SLOT:
 		_draw_attr_tip(h)
 	elif _hovered_ability >= 0:
 		_draw_ability_tip(h, _hovered_ability)
@@ -224,6 +235,40 @@ func _draw_identity(h: Hero) -> void:
 	UiStyle.draw_text(self, Vector2(x, 136), xp_text, 13, xp_col, -1, HORIZONTAL_ALIGNMENT_LEFT, 2, UiStyle.italic())
 
 
+## Insigne du don inné : petit médaillon de bronze, qui s'allume tant que le don agit.
+func _draw_innate(h: Hero) -> void:
+	var c := INNATE_C
+	var on := h.innate_active() and not h.dead
+	draw_circle(c + Vector2(0, 1.5), INNATE_R + 1.5, Color(0, 0, 0, 0.4), true, -1.0, true)
+	if on:
+		var pulse := 0.5 + 0.5 * sin(Time.get_ticks_msec() / 320.0)
+		draw_circle(c, INNATE_R + 3.0, Color(UiStyle.GOLD_LIGHT, 0.16 + 0.14 * pulse), true, -1.0, true)
+	draw_circle(c, INNATE_R, UiStyle.INK, true, -1.0, true)
+	draw_circle(c, INNATE_R - 1.2, UiStyle.GOLD_LIGHT if (on or _hover_innate) else UiStyle.BRONZE, true, -1.0, true)
+	draw_circle(c, INNATE_R - 2.8, h.color.darkened(0.45 if on else 0.75), true, -1.0, true)
+	var icon_col := UiStyle.CREAM if on else Color(0.6, 0.57, 0.53)
+	draw_set_transform(c, 0.0, Vector2(0.4, 0.4))
+	_draw_icon(String(h.innate.get("icon", "")), Rect2(-32, -32, 64, 64), icon_col)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+func _draw_innate_tip(h: Hero) -> void:
+	var w := 430.0
+	var inner_w := w - 36.0
+	var f := UiStyle.body()
+	var desc := String(h.innate.get("desc", ""))
+	var desc_h := f.get_multiline_string_size(desc, HORIZONTAL_ALIGNMENT_LEFT, inner_w, 15).y
+	var height := 50.0 + desc_h + 14.0
+	var tip := Rect2(8.0, BODY_TOP - height - 28.0, w, height)
+	UiStyle.draw_dark_panel(self, tip, 8.0)
+	var p := tip.position + Vector2(18, 0)
+	UiStyle.draw_text(self, p + Vector2(0, 30), String(h.innate.get("name", "")).to_upper(), 15, UiStyle.GOLD, -1, HORIZONTAL_ALIGNMENT_LEFT, 0)
+	var state := "Don inné   ·   actif" if h.innate_active() else "Don inné"
+	UiStyle.draw_text(self, p + Vector2(0, 30), state, 14, UiStyle.MUTED, inner_w, HORIZONTAL_ALIGNMENT_RIGHT, 0, UiStyle.italic())
+	draw_line(p + Vector2(0, 38), p + Vector2(inner_w, 38), Color(UiStyle.GOLD_DARK, 0.6), 1.0)
+	draw_multiline_string(f, p + Vector2(0, 42 + f.get_ascent(15)), desc, HORIZONTAL_ALIGNMENT_LEFT, inner_w, 15, -1, UiStyle.CREAM)
+
+
 # --- Sorts -----------------------------------------------------------------------------------
 
 func _draw_ability(h: Hero, i: int) -> void:
@@ -232,11 +277,17 @@ func _draw_ability(h: Hero, i: int) -> void:
 	var rank := h.rank_of(i)
 	var locked := rank == 0 ## pas encore appris : alvéole grisée
 	var ready := h.can_cast(i)
+	var passive := bool(a.get("passive", false))
+	var engaged := not locked and h.ability_engaged(i) ## bascule en cours (position couchée…)
 	var cd: float = a.cd
 	var hot := _hovered_ability == i
 	var top := h.color.darkened(0.5)
 	var bottom := h.color.darkened(0.78)
 	var rim := UiStyle.GOLD if ready else UiStyle.BRONZE
+	if engaged:
+		top = h.color.darkened(0.22)
+		bottom = h.color.darkened(0.6)
+		rim = UiStyle.GOLD_LIGHT
 	if locked:
 		top = Color("2a2623")
 		bottom = Color("171412")
@@ -283,7 +334,19 @@ func _draw_ability(h: Hero, i: int) -> void:
 			draw_rect(Rect2(inner.position.x, inner.end.y - 17, inner.size.x, 17), Color(0, 0, 0, 0.6))
 			UiStyle.draw_text(self, Vector2(r.position.x, r.end.y - 8), "NIV. %d" % need, 11, UiStyle.MUTED, r.size.x, HORIZONTAL_ALIGNMENT_CENTER, 2)
 	else:
-		UiStyle.draw_text(self, Vector2(r.end.x - 36, r.end.y - 6), "%d" % int(a.mana), 14, Color(0.62, 0.8, 1.0), 30, HORIZONTAL_ALIGNMENT_RIGHT, 3, UiStyle.numeric())
+		if float(a.mana) > 0.0:
+			UiStyle.draw_text(self, Vector2(r.end.x - 36, r.end.y - 6), "%d" % int(a.mana), 14, Color(0.62, 0.8, 1.0), 30, HORIZONTAL_ALIGNMENT_RIGHT, 3, UiStyle.numeric())
+		# repère propre au sort (chance en cours d'un passif…)
+		var badge := h.ability_badge(i)
+		if badge != "":
+			draw_rect(Rect2(inner.position.x, inner.end.y - 17, inner.size.x, 17), Color(0, 0, 0, 0.55))
+			UiStyle.draw_text(self, Vector2(r.position.x, r.end.y - 8), badge, 13, UiStyle.GOLD_LIGHT, r.size.x, HORIZONTAL_ALIGNMENT_CENTER, 3, UiStyle.numeric())
+	if passive:
+		# sort passif : pas de touche, un simple « P » sur le cartouche
+		var pr := Rect2(r.position + Vector2(-6, -8), Vector2(22, 21))
+		UiStyle.draw_plate(self, pr, UiStyle.IRON, UiStyle.IRON_DEEP, 5.0, UiStyle.BRONZE, 1.0, false)
+		UiStyle.draw_text(self, Vector2(pr.position.x, pr.end.y - 5.5), "P", 13, UiStyle.MUTED, pr.size.x, HORIZONTAL_ALIGNMENT_CENTER, 0, UiStyle.numeric())
+		return
 	# touche : petit cartouche de parchemin accroché au coin
 	var kr := Rect2(r.position + Vector2(-6, -8), Vector2(22, 21))
 	UiStyle.draw_plate(self, kr, UiStyle.PARCHMENT, UiStyle.PARCHMENT_DARK, 5.0, UiStyle.GOLD_DARK, 1.0, false)
@@ -513,14 +576,16 @@ func _draw_ability_tip(h: Hero, i: int) -> void:
 	var rows: Array = [] # [libellé, valeurs par rang, format]
 	for t in a.get("tip", []):
 		rows.append([String(t[0]), _rank_values(h, a, String(t[1]), n), String(t[2])])
-	rows.append(["Mana", _rank_values(h, a, "mana", n), ""])
-	rows.append(["Recharge", _rank_values(h, a, "cooldown", n), "s"])
+	var passive := bool(a.get("passive", false))
+	if not passive:
+		rows.append(["Mana", _rank_values(h, a, "mana", n), ""])
+		rows.append(["Recharge", _rank_values(h, a, "cooldown", n), "s"])
 	var height := 50.0 + desc_h + 8.0 + rows.size() * 19.0 + 38.0
 	var tip := Rect2(SPELL_POS.x - 12, BODY_TOP - height - 8.0, w, height)
 	UiStyle.draw_dark_panel(self, tip, 8.0)
 	var p := tip.position + Vector2(18, 0)
 	UiStyle.draw_text(self, p + Vector2(0, 30), String(a.name).to_upper(), 15, UiStyle.GOLD, -1, HORIZONTAL_ALIGNMENT_LEFT, 0)
-	var head := "Rang %d / %d   ·   Touche %s" % [rk, n, key_label(KEYS[i])]
+	var head := "Rang %d / %d   ·   %s" % [rk, n, "Passif" if passive else "Touche %s" % key_label(KEYS[i])]
 	UiStyle.draw_text(self, p + Vector2(0, 30), head, 14, UiStyle.MUTED, inner_w, HORIZONTAL_ALIGNMENT_RIGHT, 0, UiStyle.italic())
 	draw_line(p + Vector2(0, 38), p + Vector2(inner_w, 38), Color(UiStyle.GOLD_DARK, 0.6), 1.0)
 	draw_multiline_string(f, p + Vector2(0, 42 + f.get_ascent(15)), desc, HORIZONTAL_ALIGNMENT_LEFT, inner_w, 15, -1, UiStyle.CREAM)
@@ -864,6 +929,58 @@ func _draw_icon(icon: String, r: Rect2, c: Color) -> void:
 				var o: Vector2 = cx + p
 				draw_colored_polygon(PackedVector2Array([o + Vector2(-7, -5), o + Vector2(3, -8), o + Vector2(9, 0), o + Vector2(4, 8), o + Vector2(-6, 6)]), c)
 				draw_line(o + Vector2(0, -12), o + Vector2(0, -20), c, 2.0)
+		"ignite": # silhouette prise dans une flamme
+			draw_colored_polygon(PackedVector2Array([cx + Vector2(0, -24), cx + Vector2(8, -9), cx + Vector2(16, -13), cx + Vector2(18, 8),
+				cx + Vector2(9, 21), cx + Vector2(-9, 21), cx + Vector2(-18, 8), cx + Vector2(-15, -9), cx + Vector2(-8, -5)]), c)
+			var char_ink := Color(UiStyle.INK, 0.7 * c.a)
+			draw_circle(cx + Vector2(0, 1), 4.5, char_ink)
+			draw_colored_polygon(PackedVector2Array([cx + Vector2(-5, 8), cx + Vector2(5, 8), cx + Vector2(7, 20), cx + Vector2(-7, 20)]), char_ink)
+		"firebreath": # gueule ouverte à gauche, cône de flammes qui s'élargit
+			draw_arc(cx + Vector2(-17, 0), 7.0, PI * 0.35, PI * 1.65, 12, c, 3.5)
+			draw_colored_polygon(PackedVector2Array([cx + Vector2(-12, -3), cx + Vector2(23, -18), cx + Vector2(14, -6), cx + Vector2(25, 0),
+				cx + Vector2(14, 6), cx + Vector2(23, 18), cx + Vector2(-12, 3)]), c)
+		"eruption": # sol fendu d'où jaillit une colonne de lave
+			draw_line(cx + Vector2(-23, 18), cx + Vector2(-7, 18), c, 3.0)
+			draw_line(cx + Vector2(7, 18), cx + Vector2(23, 18), c, 3.0)
+			draw_colored_polygon(PackedVector2Array([cx + Vector2(-7, 18), cx + Vector2(-5, -6), cx + Vector2(-11, -12), cx + Vector2(-3, -14),
+				cx + Vector2(0, -24), cx + Vector2(3, -14), cx + Vector2(11, -12), cx + Vector2(5, -6), cx + Vector2(7, 18)]), c)
+			for sgn in [-1.0, 1.0]:
+				draw_circle(cx + Vector2(sgn * 15, -3), 2.5, c)
+				draw_circle(cx + Vector2(sgn * 19, 8), 2.0, c)
+		"claymore": # mine cintrée sur ses pattes, éclats vers l'avant
+			draw_colored_polygon(PackedVector2Array([cx + Vector2(-18, -2), cx + Vector2(-8, -8), cx + Vector2(8, -8), cx + Vector2(18, -2),
+				cx + Vector2(18, 8), cx + Vector2(-18, 8)]), c)
+			for sgn in [-1.0, 1.0]:
+				draw_line(cx + Vector2(sgn * 10, 8), cx + Vector2(sgn * 16, 20), c, 2.5)
+				draw_line(cx + Vector2(sgn * 10, 8), cx + Vector2(sgn * 4, 20), c, 2.5)
+			for k in 3:
+				var a := -PI * 0.5 + (k - 1) * 0.5
+				draw_line(cx + Vector2(0, -6) + Vector2.from_angle(a) * 8.0, cx + Vector2(0, -6) + Vector2.from_angle(a) * 16.0, c, 2.0)
+		"prone": # tireur couché derrière son fusil, sur une ligne de sol
+			draw_line(cx + Vector2(-24, 14), cx + Vector2(24, 14), c, 2.0)
+			draw_colored_polygon(PackedVector2Array([cx + Vector2(-22, 12), cx + Vector2(-20, 4), cx + Vector2(-2, 0), cx + Vector2(4, 12)]), c)
+			draw_circle(cx + Vector2(2, -4), 7.0, c)
+			draw_line(cx + Vector2(4, 4), cx + Vector2(24, 0), c, 3.0)
+			draw_line(cx + Vector2(14, 2), cx + Vector2(16, 12), c, 2.0)
+		"crosshair": # réticule de lunette
+			draw_arc(cx, 16.0, 0, TAU, 32, c, 2.5)
+			for k in 4:
+				var d := Vector2.from_angle(k * PI * 0.5)
+				draw_line(cx + d * 8.0, cx + d * 23.0, c, 2.5)
+			draw_circle(cx, 3.0, c)
+		"laser": # rayon tendu vers une cible cerclée
+			draw_line(cx + Vector2(-24, 16), cx + Vector2(6, -6), c, 2.0)
+			draw_arc(cx + Vector2(10, -9), 11.0, 0, TAU, 24, c, 2.5)
+			draw_circle(cx + Vector2(10, -9), 4.0, c)
+			draw_colored_polygon(PackedVector2Array([cx + Vector2(-24, 20), cx + Vector2(-26, 12), cx + Vector2(-18, 14)]), c)
+		"ghillie": # capuche hérissée de feuilles
+			draw_colored_polygon(PackedVector2Array([cx + Vector2(-18, 20), cx + Vector2(-20, 0), cx + Vector2(-10, -16), cx + Vector2(8, -18),
+				cx + Vector2(20, -2), cx + Vector2(18, 20), cx + Vector2(8, 8), cx + Vector2(-8, 8)]), c)
+			for p in [Vector2(-18, -14), Vector2(0, -24), Vector2(18, -14)]:
+				var o: Vector2 = cx + p
+				var out := (p as Vector2).normalized()
+				var side := Vector2(-out.y, out.x)
+				draw_colored_polygon(PackedVector2Array([o - out * 6.0, o + side * 5.0, o + out * 8.0, o - side * 5.0]), c)
 		"hook": # poing au bout d'une chaîne
 			draw_dashed_line(cx + Vector2(-22, 18), cx + Vector2(4, -4), c, 2.0, 4.0)
 			draw_rect(Rect2(cx + Vector2(2, -18), Vector2(18, 16)), c)

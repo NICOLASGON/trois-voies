@@ -11,7 +11,7 @@ extends Node3D
 ##   --siege                    une catapulte (super-sbire) dans chaque vague, ateliers debout ou non (essais)
 ##   --no-fog                   retire le voile du brouillard à l'écran (captures d'ensemble)
 ##   --open=ui                  ouvre un écran pour les captures : select (choix du héros), shop, pause,
-##                              pause_settings, victory, defeat, death, spell:N (infobulle du sort N, de 0 à 3 ; 4 : bonus d'attributs)
+##                              pause_settings, victory, defeat, death, spell:N (infobulle du sort N, de 0 à 3 ; 4 : bonus d'attributs ; 5 : don inné)
 ##   --gold=N --items=a,b --level=N   or, objets (voir Items) et niveau du joueur au départ (captures de test)
 ##   --skills=q,w,q,e,s…        rangs appris par le joueur, dans l'ordre (q w e r : sorts, s : attributs) ;
 ##                              --skills=auto suit l'ordre de l'IA. Sans cette option, les points restent à dépenser.
@@ -19,7 +19,7 @@ extends Node3D
 ##   --use-item=N               déclenche l'objet de l'emplacement N juste avant la capture
 ##   --fx-demo                  démo des effets : tous les héros lancent leurs sorts à tour de rôle
 ##   --fx-demo=id,id            la même, de près, pour quelques héros seulement
-##   --hero=id / --enemy=id     héros du joueur / de l'IA (archer, mage, barbarian, hunter, soldier, engineer, vampire, witch, tiefling, caveman, clanker, golem, mech, blackknight, elf, hiker ;
+##   --hero=id / --enemy=id     héros du joueur / de l'IA (archer, mage, barbarian, hunter, sniper, soldier, engineer, vampire, witch, tiefling, caveman, clanker, golem, demon, mech, blackknight, elf, hiker ;
 ##                              sans --hero, un écran de choix s'affiche ; sans --enemy, adversaire au hasard)
 ##   --host, --join=ip, --name=nom, --windowed, --dedicated   partie en réseau local (voir net/net.gd)
 ##   --host --lobby             ouvre le salon (v3) au lieu de lancer la partie

@@ -59,6 +59,7 @@ const F_HERO := 512
 const F_TARGET := 1024
 const F_HIDDEN := 2048
 const F_STEALTH := 4096
+const F_PRONE := 8192
 
 var team_size := 1
 var spell_test: NetSpellTest = null ## hôte : essai des sorts (--net-spell-test)
@@ -216,7 +217,7 @@ func on_client_ready(peer: int) -> void:
 	for tid in _traps_alive:
 		var tr: Trap = _traps_alive[tid]
 		if is_instance_valid(tr) and tr.team == team:
-			evs.append([NetEvents.Ev.TRAP, tid, tr.global_position, tr.team])
+			evs.append([NetEvents.Ev.TRAP, tid, tr.global_position, tr.team, tr.net_kind(), tr.rotation.y])
 	for h in Game.heroes:
 		evs.append([Ev.OWNER, h.net_id, h.controller_peer, h.display_name if h.is_human() else ""])
 	Net._s_events.rpc_id(peer, -1.0, evs)
@@ -287,7 +288,7 @@ func watch_trap(t: Trap) -> void:
 	_next_tid = _next_tid % 65535 + 1
 	t.net_tid = tid
 	_traps_alive[tid] = t
-	push_event([NetEvents.Ev.TRAP, tid, t.global_position, t.team], t.team)
+	push_event([NetEvents.Ev.TRAP, tid, t.global_position, t.team, t.net_kind(), t.rotation.y], t.team)
 	t.tree_exiting.connect(func() -> void:
 		_traps_alive.erase(tid)
 		if not t.sprung:
@@ -297,7 +298,7 @@ func watch_trap(t: Trap) -> void:
 ## Piège déclenché : son équipe le voit toujours ; l'autre équipe si elle voit l'endroit.
 func trap_sprung(t: Trap) -> void:
 	_traps_alive.erase(t.net_tid)
-	var ev := [NetEvents.Ev.TRAP_SPRING, t.net_tid, t.global_position, t.team]
+	var ev := [NetEvents.Ev.TRAP_SPRING, t.net_tid, t.global_position, t.team, t.net_kind(), t.rotation.y]
 	push_event(ev, t.team)
 	var other := 1 - t.team
 	if Game.fog == null or Game.fog.point_visible(other, t.global_position):
@@ -763,6 +764,8 @@ func _flags_of(u: Unit) -> int:
 		flags |= F_UNTARGETABLE
 	if u.stealth:
 		flags |= F_STEALTH
+	if u.prone:
+		flags |= F_PRONE
 	if u is Hero and (u as Hero).recall_left > 0.0:
 		flags |= F_RECALL
 	return flags
@@ -933,20 +936,27 @@ func apply_events(events: Array) -> void:
 				_zones.erase(int(ev[1]))
 				if is_instance_valid(z):
 					(z as GroundZone).queue_free()
-			NetEvents.Ev.TRAP: # [TRAP, tid, position, équipe]
-				_traps[int(ev[1])] = Trap.spawn_visual(ev[2], int(ev[3]))
+			NetEvents.Ev.TRAP: # [TRAP, tid, position, équipe, sorte, orientation]
+				_traps[int(ev[1])] = _trap_visual(ev)
 				traps_received += 1
 			NetEvents.Ev.TRAP_SPRING:
 				var t: Variant = _traps.get(int(ev[1]))
 				_traps.erase(int(ev[1]))
 				if not is_instance_valid(t):
-					t = Trap.spawn_visual(ev[2], int(ev[3])) # piège adverse : on ne le découvre qu'en le déclenchant
+					t = _trap_visual(ev) # piège adverse : on ne le découvre qu'en le déclenchant
 				(t as Trap).spring_visual()
 			NetEvents.Ev.TRAP_END:
 				var t: Variant = _traps.get(int(ev[1]))
 				_traps.erase(int(ev[1]))
 				if is_instance_valid(t):
 					(t as Trap).queue_free()
+
+
+## Copie visuelle du piège décrit par un événement TRAP ou TRAP_SPRING, selon sa sorte.
+func _trap_visual(ev: Array) -> Trap:
+	if ev.size() > 4 and String(ev[4]) == Claymore.KIND:
+		return Claymore.visual(ev[2], int(ev[3]), float(ev[5]) if ev.size() > 5 else 0.0)
+	return Trap.spawn_visual(ev[2], int(ev[3]))
 
 
 ## Journal des derniers événements rejoués (« fx:ring », « proj », « zone »…) : lu par les tests.
@@ -1219,6 +1229,7 @@ func _apply_unit(u: Unit, flags: int, x: float, z: float, yaw: float, hp_frac: f
 	u.invulnerable = flags & F_INVULN != 0
 	u.targetable = flags & F_UNTARGETABLE == 0
 	u.stealth = flags & F_STEALTH != 0
+	u.prone = flags & F_PRONE != 0
 	u.stun_time = 0.25 if flags & F_STUN else 0.0
 	u.root_time = 0.25 if flags & F_ROOT else 0.0
 	u.slow_time = 0.25 if flags & F_SLOW else 0.0

@@ -91,11 +91,16 @@ const FX_SOUNDS := {
 	"sp.broom_flight": "whoosh",
 	"sp.bubbles": "drink",
 	"sp.flames": "fire",
+	"sp.ignite": "fire",
+	"sp.fire_breath": "fire",
+	"sp.fire_blast": "explosion",
+	"sp.eruption": "explosion",
 	"sp.ground_slam": "slam",
 	"sp.rock_spikes": "stones",
 	"sp.rockfall": "stones",
 	"sp.boulder": "whoosh",
 	"sp.ice_spikes": "ice",
+	"sp.laser_sight": "gem",
 	"sp.leaves": "whoosh",
 	"sp.lightning": "thunder",
 	"sp.muzzle": "explosion",
@@ -128,7 +133,9 @@ const ANIM_SOUNDS := {
 	"hook": "chain", "bite": "monster", "shout": "roar",
 	"overheat": "fire", "vent": "fire",
 	"spikes": "slam", "harden": "stones", "roll": "whoosh", "avalanche": "roar",
+	"fireball": "whoosh", "ignite": "cast", "breath": "roar", "eruption": "roar",
 	"ward": "gem",
+	"plant": "build", "prone_in": "cloth", "prone_out": "cloth",
 }
 
 const POOL := 20 ## sons du monde joués en même temps
@@ -432,6 +439,11 @@ func on_shot(p: Projectile) -> void:
 		return
 	var key := "whoosh"
 	match p.look:
+		"bullet":
+			# Coup de fusil : claquement sec (grave et fort pour une grosse balle).
+			var big := p.scale_factor >= 2.5
+			play("explosion", p.global_position, db + (0.0 if big else -7.0), 1.0 if big else 1.7)
+			return
 		"bolt":
 			key = "arrow"
 		"orb":

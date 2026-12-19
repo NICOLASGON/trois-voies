@@ -50,6 +50,12 @@ const SPELLS := {
 		{"dist": 5.0, "host": ["dmg", "root", "moved"], "client": ["proj", "anim:throw", "anim:dodge"], "shot": 0.2},
 		{"dist": 9.0, "host": ["dmg"], "client": ["fx:telegraph", "anim:aim", "proj"], "shot": 0.75},
 	],
+	"sniper": [
+		{"dist": 5.0, "host": ["trap"], "client": ["trap", "anim:plant"], "shot": 0.5},
+		{"dist": 8.0, "host": [], "client": ["anim:prone_in"], "shot": 0.7},
+		{"skip": true}, # Tir ajusté : passif, rien à lancer
+		{"dist": 9.0, "host": ["dmg"], "client": ["fx:sp.laser_sight", "anim:aim", "proj", "fx:sp.muzzle"], "shot": 1.0},
+	],
 	"soldier": [
 		{"dist": 2.2, "host": ["dmg", "stun"], "client": ["fx:sweep", "anim:bash"], "shot": 0.15},
 		{"dist": 4.0, "host": ["shield", "buff:armor"], "client": ["anim:block"], "shot": 0.2},
@@ -97,6 +103,12 @@ const SPELLS := {
 		{"dist": 3.0, "host": ["shield", "buff:armor"], "client": ["fx:sp.shield_dome", "anim:harden"], "shot": 0.3},
 		{"dist": 5.0, "host": ["moved", "dmg"], "client": ["fx:sp.ground_slam", "anim:roll"], "shot": 0.25},
 		{"dist": 5.0, "host": ["zone", "dmg", "slow"], "client": ["fx:telegraph", "fx:sp.rockfall", "zone", "anim:avalanche"], "shot": 1.6},
+	],
+	"demon": [
+		{"dist": 7.0, "host": ["dmg"], "client": ["proj", "fx:sp.fire_blast", "anim:fireball"], "shot": 0.55},
+		{"dist": 6.0, "host": ["dmg"], "client": ["fx:telegraph", "fx:sp.ignite", "anim:ignite"], "shot": 1.0},
+		{"dist": 3.5, "host": ["dmg"], "client": ["fx:sp.fire_breath", "anim:breath"], "shot": 0.9},
+		{"dist": 6.0, "host": ["zone", "dmg", "stun", "slow"], "client": ["fx:telegraph", "fx:sp.eruption", "zone", "anim:eruption"], "shot": 1.3},
 	],
 	"mech": [
 		{"dist": 7.0, "host": ["dmg"], "client": ["proj", "anim:burst"], "shot": 0.2},
@@ -395,6 +407,8 @@ func _build_queue() -> void:
 	var specs: Array = SPELLS.get(_hero.hero_id, [])
 	var keys := ["Q", "W", "E", "R"]
 	for i in specs.size():
+		if bool((specs[i] as Dictionary).get("skip", false)):
+			continue # sort passif
 		_queue.append({"label": "%s %s" % [_hero.hero_id, keys[i]], "slot": i, "spec": specs[i]})
 	for spec: Dictionary in ITEMS:
 		_queue.append({"label": "%s %s" % [_hero.hero_id, spec.active], "item": String(spec.active), "spec": spec})

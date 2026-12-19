@@ -30,6 +30,7 @@ var can_move := true
 var invulnerable := false
 var targetable := true
 var stealth := false ## invisible : l'équipe adverse ne la voit que dans un rayon de révélation (true_sight)
+var prone := false ## couchée (Sniper à plat ventre) : état diffusé aux clients, voir NetWorld.F_PRONE
 var true_sight := 0.0 ## rayon où cette unité révèle les unités invisibles adverses (cierge de vérité)
 var dead := false
 var think_interval := 0.25

@@ -18,13 +18,16 @@ var slow := 0.0
 var slow_duration := 0.0
 var scale_factor := 1.0
 var hit_registry := {} ## unités déjà touchées (peut être partagé entre plusieurs flèches)
-var look := "bolt" ## "bolt" (flèche), "orb" (boule d'énergie), "net" (filet), "hook" (grappin)
+var look := "bolt" ## "bolt" (flèche), "orb" (boule d'énergie), "net" (filet), "hook" (grappin), "bullet" (balle traçante), "hellfire" (boule de feu du Démon)
 var on_hit: Callable = Callable() ## appelé avec l'unité touchée (en plus des dégâts)
 var on_end: Callable = Callable() ## appelé avec la position finale (impact ou portée atteinte)
 var can_hit_structures := false
 var heroes_only := false ## traverse tout sauf les héros (Tir du traqueur)
 var hits_allies := false ## touche aussi les unités alliées, jamais le lanceur (Grappin du Clanker)
 var is_attack := false ## attaque de base : déclenche les effets à l'impact du tireur
+## Tête chercheuse qu'un héros ennemi peut intercepter : le premier qui se tient sur sa route (à
+## moins de `width` / 2) la prend à la place de la cible (Ligne de mire du Sniper).
+var interceptable := false
 ## Copie purement visuelle chez un client (ni dégâts ni effets ; l'hôte annonce la fin).
 var visual_only := false
 
@@ -123,6 +126,13 @@ func _build_mesh() -> void:
 		light.position = Vector3.ZERO
 		add_child(light)
 		return
+	if look == "hellfire":
+		# Boule de feu du Démon : modèle animé (noyau, queue de flammes), voir DemonFx.
+		_mesh = DemonFx.fireball(scale_factor)
+		add_child(_mesh)
+		if skillshot:
+			_orient(direction)
+		return
 	# `look` peut aussi être le chemin d'un modèle (sucre d'orge, train jouet…).
 	if look.begins_with("res://"):
 		_mesh = Node3D.new()
@@ -139,6 +149,9 @@ func _build_mesh() -> void:
 		return
 	var mi := MeshInstance3D.new()
 	match look:
+		"bullet":
+			# Balle traçante : trait fin et long, lumineux.
+			mi.mesh = Unit.box_mesh(Vector3(0.06, 0.06, 1.3) * scale_factor)
 		"orb":
 			mi.mesh = Unit.sphere_mesh(0.35 * scale_factor)
 		"net":
@@ -191,21 +204,60 @@ func _move_homing(delta: float) -> void:
 	var goal := target.global_position + Vector3(0, target.height * 0.6, 0)
 	var to := goal - global_position
 	var step := speed * Game.PACE_PROJECTILE * delta
-	if to.length() <= step + 0.2:
-		Sfx.on_projectile_hit(self)
-		if visual_only:
-			queue_free()
+	if interceptable and not visual_only:
+		var reach := minf(step, to.length())
+		var blocker := Projectile.first_hero_between(global_position, global_position + to.normalized() * reach,
+			source_team, target, width * 0.5)
+		if blocker != null:
+			global_position = blocker.global_position + Vector3(0, blocker.height * 0.6, 0)
+			target = blocker
+			_strike()
 			return
-		if is_attack and is_instance_valid(source):
-			source.attack_hit(target, damage)
-		else:
-			target.take_damage(damage, source if is_instance_valid(source) else null)
-		if on_hit.is_valid():
-			on_hit.call(target)
-		queue_free()
+	if to.length() <= step + 0.2:
+		_strike()
 		return
 	global_position += to.normalized() * step
 	_orient(to)
+
+
+## Arrivée d'une tête chercheuse sur `target` : dégâts, effets à l'impact, puis elle disparaît.
+func _strike() -> void:
+	Sfx.on_projectile_hit(self)
+	if visual_only:
+		queue_free()
+		return
+	if is_attack and is_instance_valid(source):
+		source.attack_hit(target, damage)
+	else:
+		target.take_damage(damage, source if is_instance_valid(source) else null)
+	if on_hit.is_valid():
+		on_hit.call(target)
+	queue_free()
+
+
+## Premier héros adverse de l'équipe `team` posté sur le segment a-b (vu de dessus), à moins de
+## `half_width` de la ligne, autre que `except` ; null si la voie est libre.
+static func first_hero_between(a: Vector3, b: Vector3, team: int, except: Unit, half_width: float) -> Hero:
+	var a2 := Vector2(a.x, a.z)
+	var b2 := Vector2(b.x, b.z)
+	var span := b2 - a2
+	var length := span.length()
+	if length < 0.01:
+		return null
+	var dir := span / length
+	var best: Hero = null
+	var best_along := INF
+	for h in Game.heroes:
+		if h == except or h.dead or h.team == team or not h.targetable or h.invulnerable:
+			continue
+		var rel := Vector2(h.global_position.x, h.global_position.z) - a2
+		var along := rel.dot(dir)
+		if along < 0.0 or along > length or along >= best_along:
+			continue
+		if absf(rel.dot(Vector2(-dir.y, dir.x))) <= half_width + h.radius:
+			best = h
+			best_along = along
+	return best
 
 
 func _move_skillshot(delta: float) -> void:
