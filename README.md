@@ -24,6 +24,8 @@ Les exécutables ne sont pas signés, le système affiche donc un avertissement 
 - **macOS** : clic droit sur l'application, puis « Ouvrir ».
 - **Windows** : dans la fenêtre SmartScreen, « Informations complémentaires », puis « Exécuter quand même ».
 
+**Mises à jour** : à chaque lancement, le jeu regarde si une version plus récente est publiée sur cette page. Si c'est le cas, un bandeau l'annonce en haut du menu principal : « Mettre à jour » la télécharge, l'installe à la place de l'ancienne et relance le jeu. Quand le jeu ne peut pas se remplacer lui-même (dossier protégé en écriture, application macOS lancée depuis son image disque ou depuis le dossier Téléchargements), le bouton ouvre la page de la version. Les versions 1.0.1 et antérieures n'ont pas ce mécanisme : il faut les remplacer à la main une dernière fois.
+
 **Sous Linux**, le jeu utilise Vulkan par défaut : il faut une carte graphique et des pilotes compatibles Vulkan. Si le jeu ne démarre pas ou si l'affichage est incorrect, lancez-le avec OpenGL :
 
 ```sh
@@ -83,7 +85,7 @@ Clic droit pour se déplacer et attaquer, A Z E R pour les sorts (clavier AZERTY
 - Victoire en détruisant le donjon rouge (il faut d'abord une tour intérieure).
 - **IA adverse** (`controllers/bot_controller.gd`) : farm avec coups de grâce, échanges quand ils sont favorables, pas de plongée sous tour, retraite, rappel, achats. Le choix des sorts et le plan d'achat sont propres à chaque héros (`bot_fight`, `bot_escape`, `bot_farm`, `bot_build`) : l'IA vise le prochain objet de son plan, achète ses composants un à un, l'assemble dès que l'or suffit, et revend son objet le moins cher quand la besace est pleine. Elle se sert des actifs simples (Frénésie au contact d'un héros, Entrave, Bénédiction quand un allié est blessé, Passage pour fuir) ; elle ne change pas l'attribut des Bottes de l'errant.
   - *En forêt* (`controllers/bot_jungle.gd`) : quand sa voie est calme, l'IA part nettoyer un camp à sa portée (elle estime la durée du combat et les dégâts subis, se limite à sa moitié de forêt tant qu'un ennemi peut rôder en face) et rentre si une vague arrive ou si sa tour est menacée ; à haut niveau, en pleine forme et les ennemis morts ou vus au loin, elle tente un monstre épique, seule ou avec un allié qu'elle appelle. De temps en temps elle monte une embuscade : approche par les sentiers hors de la vue de sa proie, affût derrière les arbres, puis assaut si l'échange est favorable. En fuite, elle rompt la ligne de vue de son poursuivant (sentier, bouquet d'arbres) et attend de l'avoir semé pour se rappeler. Elle ne triche pas avec le brouillard : dernière position vue des ennemis, camps supposés occupés d'après les délais de réapparition, pas de poste d'embuscade au pied d'un plateau adverse.
-- **Brouillard de guerre avec ligne de vue** (`world/fog_of_war.gd`, `shaders/fog.gdshader`) : chaque unité alliée éclaire un rayon, mais les arbres, collines, crêtes et remparts arrêtent la vue. Chaque source de vision lance des rayons sur la grille de la jungle et dessine son polygone de visibilité dans la carte de vision (256 × 256, rendue par le GPU, bords adoucis par le shader). On se cache en passant derrière les arbres ; depuis le bas, on ne voit pas sur les hautes terres. Les ennemis et monstres hors de vue sont cachés (écran, mini-carte, barres de vie) et ne peuvent plus être ciblés : une unité perd sa cible quand elle la perd de vue, et sbires, tours et tourelles n'attaquent que ce que leur équipe voit. L'IA y est soumise aussi. Les bâtiments (tours, donjons) restent toujours visibles.
+- **Brouillard de guerre avec ligne de vue** (`world/fog_of_war.gd`, `shaders/fog.gdshader`) : chaque unité alliée éclaire un rayon, mais les arbres, collines, crêtes et remparts arrêtent la vue. Chaque source de vision lance des rayons sur la grille de la jungle et dessine son polygone de visibilité dans la carte de vision (256 × 256, rendue par le GPU, bords adoucis par le shader). On se cache en passant derrière les arbres ; depuis le bas, on ne voit pas sur les hautes terres. Les ennemis et monstres hors de vue sont cachés (écran, mini-carte, barres de vie) et ne peuvent plus être ciblés : une unité perd sa cible quand elle la perd de vue, et sbires, tours et tourelles n'attaquent que ce que leur équipe voit. L'IA y est soumise aussi. Les effets (sorts, projectiles, zones, téléportations) posés hors de vue sont masqués eux aussi, visuel par visuel, et reparaissent si l'endroit est découvert ; ceux de l'équipe du joueur restent montrés, comme ses retours d'interface (visée, repère de clic, signaux). Les bâtiments (tours, donjons) restent toujours visibles.
 - **Modèles 3D animés** (`visual/character_model.gd`) : héroïnes, sbires squelettes, monstres, tours, châteaux et arbres issus des packs KayKit. Les personnages sont agrandis par `Game.CHARACTER_SCALE` (1,6).
 - **Rendu** : sol procédural (`shaders/ground.gdshader`) dont les chemins de terre, places et rues pavées sont peints dans un masque (virages arrondis, bords irréguliers) ; jungle en forêt dense sur un relief bosselé (herbe sur le dessus, roche sur les pentes et les crêtes), sous-bois sombre, arbres petits en lisière et grands au cœur des massifs pour ne pas masquer les sentiers à la caméra ; rivière animée aux bords fondus (`shaders/water.gdshader`) ; tonemapping ACES, occlusion ambiante (SSAO), halo lumineux, ombres douces, MSAA ×8.
 - **Interface** (`ui/ui_style.gd`) : système de design médiéval, entièrement vectoriel et dessiné dans le code : manuscrit enluminé, parchemin patiné, cuir et bronze noirci, filets et écoinçons dorés, émaux lapis (équipe bleue) et sang-de-bœuf (équipe rouge). Typographie : Cinzel et Cinzel Decorative pour les titres, EB Garamond pour le texte et les chiffres (`assets/fonts/`, licence OFL ; polices système à empattements en secours).
@@ -230,6 +232,22 @@ Produit dans `build/` : `TroisVoies-<version>-macos.dmg` (app universelle Intel 
 - Icône : `icon.svg` (source unique), déclinée dans `assets/branding/` en `icon.icns` (macOS, avec la marge de la grille Apple), `icon.ico` (Windows, 16 à 256 px) et `icon_1024.png`. Écran de démarrage : `assets/branding/splash.png`.
 - L'app macOS n'est pas notarisée : au premier lancement, clic droit sur l'app puis « Ouvrir ». Pour la notariser, renseigner l'identité Developer ID et l'équipe Apple dans le préréglage macOS.
 
+### Publier une version
+
+La mise à jour automatique (`scripts/net/updater.gd`, bandeau `scripts/ui/update_banner.gd`) lit la dernière release GitHub du dépôt. Pour qu'une version atteigne les joueurs :
+
+1. Monter le numéro de version dans `project.godot` (`config/version`) et dans `export_presets.cfg` (macOS : `short_version` et `version` ; Windows : `file_version` et `product_version`).
+2. Lancer `./tools/package.sh`.
+3. Publier une release étiquetée `v<version>` (par exemple `v1.0.2`) qui porte les trois archives de `build/`, sans changer leurs noms :
+
+```sh
+gh release create v1.0.2 build/TroisVoies-1.0.2-* --title "Trois Voies 1.0.2" --notes "…"
+```
+
+Le jeu compare l'étiquette de la release à sa propre version, nombre par nombre (`v1.10.0` est plus récente que `1.9.3`). Il ignore les brouillons et les préversions : cocher « pre-release » permet de publier une version sans la proposer aux joueurs. Il reconnaît l'archive de sa plateforme à la fin de son nom (`-macos.dmg`, `-windows.zip`, `-linux.tar.gz`), contrôle sa taille et l'empreinte SHA-256 que GitHub annonce, prépare la nouvelle version à côté de l'ancienne, les échange, puis se relance. L'ancienne version est effacée au lancement suivant. Si le joueur est parti en partie pendant le téléchargement, la version reste prête et s'installe à la relance qu'il demande depuis le menu, ou à la fermeture du jeu.
+
+Depuis l'éditeur, sans affichage (`--headless`) ou avec `--no-update`, le jeu ne vérifie rien. Pour les essais : `--update-version=1.0.0` (version installée supposée, force la vérification) et `--update-now` (lance l'installation sans attendre le clic).
+
 ## Architecture
 
 ```
@@ -259,6 +277,8 @@ scripts/
   net/net_directory.gd    annuaire des salons en ligne (--directory) et inscription d'un serveur (--register)
   net/net_sim_peer.gd     conditions réseau simulées (--net-lag, --net-jitter, --net-loss)
   net/lobby_bot.gd        pilote automatique du menu et du salon (--discover, --auto-…)
+  net/updater.gd          autoload « Updater » : mise à jour d'après les releases GitHub (vérification, téléchargement,
+                          remplacement du jeu, relance)
   net/net_smoke.gd        pilote du test de fumée réseau (--net-bot) ; net_spell_test.gd, net_v4_test.gd : essais
 ```
 

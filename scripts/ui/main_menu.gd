@@ -1,7 +1,8 @@
 class_name MainMenu
 extends CanvasLayer
 ## Menu principal : nom du joueur (mémorisé dans user://settings.cfg), Solo, Jouer en réseau local, Jouer en
-## ligne, Paramètres, Quitter. Six pages dans un même écran :
+## ligne, Paramètres, Quitter, et en haut de l'écran le bandeau de mise à jour (UpdateBanner) quand une
+## version plus récente est publiée. Six pages dans un même écran :
 ##   - accueil ;
 ##   - Réseau local : choix entre Héberger et Rejoindre ;
 ##   - Héberger : format (1 contre 1 à 5 contre 5) et bots en renfort, puis ouverture du salon ;
@@ -27,6 +28,7 @@ var _join: Control
 var _online_page: Control
 var _settings: Control
 var _foot: Label ## pied de page (version) : masqué sur la page Paramètres, trop haute pour lui
+var _update: UpdateBanner ## masqué lui aussi sur la page Paramètres
 var _name: LineEdit
 var _status: MenuKit.StatusBanner
 var _format: MenuKit.Choice
@@ -87,6 +89,9 @@ func _ready() -> void:
 	_foot.offset_left = -300
 	_foot.offset_right = 300
 	root.add_child(_foot)
+	_update = UpdateBanner.new()
+	root.add_child(_update)
+	Updater.menu_open = true
 
 	Net.connection_failed.connect(_on_failed)
 	Net.lobby_joined.connect(_on_lobby_joined)
@@ -98,6 +103,7 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	Updater.menu_open = false
 	if not Net.is_host_online():
 		Net.discovery.stop()
 
@@ -141,6 +147,7 @@ func _show(page: Control) -> void:
 	for p in [_home, _lan, _host, _join, _online_page, _settings]:
 		p.visible = p == page
 	_foot.visible = page != _settings
+	_update.allowed = page != _settings
 	var where := ""
 	if page in [_lan, _host, _join]:
 		where = "réseau local  ·  "
