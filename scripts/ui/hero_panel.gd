@@ -402,9 +402,9 @@ func _draw_gauges(h: Hero) -> void:
 		var sw := minf(w - 4.0, (w - 4.0) * h.shield / h.max_hp)
 		draw_rect(Rect2(hp_r.end.x - 2.0 - sw, hp_r.position.y + 2.0, sw, 4.0), Color(0.95, 0.95, 1.0, 0.85))
 	UiStyle.draw_text(self, Vector2(hp_r.position.x, hp_r.end.y - 4.5), "%d / %d" % [int(h.hp), int(h.max_hp)], 15, Color.WHITE, w, HORIZONTAL_ALIGNMENT_CENTER, 4, UiStyle.numeric())
-	var mp_r := Rect2(x, 142, w, 13)
+	var mp_r := Rect2(x, 141, w, 17)
 	UiStyle.draw_gauge(self, mp_r, h.mana / h.max_mana if h.max_mana > 0.0 else 0.0, UiStyle.MANA)
-	UiStyle.draw_text(self, Vector2(mp_r.position.x, mp_r.end.y - 2.5), "%d / %d" % [int(h.mana), int(h.max_mana)], 12, Color.WHITE, w, HORIZONTAL_ALIGNMENT_CENTER, 3, UiStyle.numeric())
+	UiStyle.draw_text(self, Vector2(mp_r.position.x, mp_r.end.y - 4.0), "%d / %d" % [int(h.mana), int(h.max_mana)], 15, Color.WHITE, w, HORIZONTAL_ALIGNMENT_CENTER, 4, UiStyle.numeric())
 
 
 # --- Statistiques, objets, bourse --------------------------------------------------------------
