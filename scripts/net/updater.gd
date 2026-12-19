@@ -278,14 +278,44 @@ func apply() -> void:
 		return
 	print("[maj] version %s installée, relance" % latest)
 	_enter(State.RESTARTING)
+	var args := _relaunch_args()
+	if OS.get_name() == "Linux":
+		# La relance du moteur retrouve son exécutable par /proc/self/exe, qui suit le fichier renommé :
+		# elle relançait l'ancienne version, devenue « .old ». On lance donc nous-mêmes la nouvelle,
+		# par le chemin relevé au démarrage.
+		OS.create_process(_target, args)
+	else:
+		OS.set_restart_on_exit(true, args)
+	get_tree().quit()
+
+
+## Arguments pour relancer le jeu comme il a été lancé, sans les options d'essai de la mise à jour.
+## Sous Linux, la ligne de commande entière : les options du moteur (rendu OpenGL, sans affichage…)
+## ne figurent pas dans celles que le moteur redonne aux scripts, et la relance les perdait.
+func _relaunch_args() -> PackedStringArray:
 	var args := PackedStringArray()
+	var f := FileAccess.open("/proc/self/cmdline", FileAccess.READ) if OS.get_name() == "Linux" else null
+	if f != null:
+		var raw := f.get_buffer(1 << 16) # arguments séparés par des octets nuls, exécutable en tête
+		f.close()
+		var start := 0
+		var index := 0
+		for i in raw.size():
+			if raw[i] != 0:
+				continue
+			var arg := raw.slice(start, i).get_string_from_utf8()
+			if index > 0 and not arg.begins_with("--update-"):
+				args.append(arg)
+			index += 1
+			start = i + 1
+		if index > 0:
+			return args
 	for a in OS.get_cmdline_user_args():
 		if not a.begins_with("--update-"):
 			args.append(a)
 	if not args.is_empty():
 		args.insert(0, "--")
-	OS.set_restart_on_exit(true, args)
-	get_tree().quit()
+	return args
 
 
 ## Installation impossible sur cette machine : le bandeau renvoie désormais à la page de la release.
