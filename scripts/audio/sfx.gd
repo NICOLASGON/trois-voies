@@ -143,6 +143,7 @@ const UI_POOL := 4
 const HEAR_RANGE := 46.0 ## au-delà de cette distance de l'oreille, un son n'est pas lancé
 const EAR_HEIGHT := 8.0 ## hauteur de l'oreille au-dessus du point regardé
 const MINION_DB := -7.0 ## les sbires se font discrets
+const FILTER_CUTOFF_HZ := 2000.0 ## coupure du filtre des lecteurs 3D, stable dès 8 kHz de sortie
 
 var volume := 2 ## indice dans VOLUME_LABELS
 var _enabled := true
@@ -177,7 +178,11 @@ func _ready() -> void:
 		p.max_db = 0.0
 		p.max_distance = HEAR_RANGE + 10.0
 		p.panning_strength = 0.6
-		p.attenuation_filter_cutoff_hz = 20500.0 # pas de filtre d'éloignement
+		# Pas de filtre d'éloignement : gain nul. Godot applique quand même le filtre, et il
+		# diverge si sa coupure dépasse la moitié de la fréquence de sortie : avec un casque
+		# Bluetooth en mode micro (appel vocal, 8 à 24 kHz), les effets devenaient du bruit.
+		p.attenuation_filter_db = 0.0
+		p.attenuation_filter_cutoff_hz = FILTER_CUTOFF_HZ
 		p.process_mode = Node.PROCESS_MODE_PAUSABLE # les sons du monde se taisent en pause
 		add_child(p)
 		_players.append(p)
