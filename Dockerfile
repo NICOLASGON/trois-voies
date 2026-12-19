@@ -9,7 +9,7 @@
 #   docker build -t troisvoies-serveur .
 #   docker buildx build --platform linux/amd64,linux/arm64 -t troisvoies-serveur .
 
-ARG GODOT_VERSION=4.7.2
+ARG GODOT_VERSION=4.8
 ARG DEBIAN_IMAGE=debian:bookworm-slim
 
 # --- Étape 1 : téléchargement de l'éditeur Godot officiel ---------------------------------

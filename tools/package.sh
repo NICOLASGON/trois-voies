@@ -1,6 +1,6 @@
 #!/bin/sh
 # Exporte Trois Voies pour macOS (.dmg universel), Windows (.exe) et Linux (x86_64) dans build/.
-# Prérequis : Godot 4.7.2 et ses modèles d'export (Éditeur > Gérer les modèles d'export).
+# Prérequis : Godot 4.8 et ses modèles d'export (Éditeur > Gérer les modèles d'export).
 set -e
 cd "$(dirname "$0")/.."
 GODOT="${GODOT:-/Applications/Godot.app/Contents/MacOS/Godot}"

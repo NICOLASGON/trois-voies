@@ -1,11 +1,11 @@
 # Trois Voies
 
 [![Dernière version](https://img.shields.io/github/v/release/NICOLASGON/trois-voies?label=version)](https://github.com/NICOLASGON/trois-voies/releases/latest)
-[![Godot 4.7](https://img.shields.io/badge/Godot-4.7-478cbf?logo=godotengine&logoColor=white)](https://godotengine.org)
+[![Godot 4.8](https://img.shields.io/badge/Godot-4.8-478cbf?logo=godotengine&logoColor=white)](https://godotengine.org)
 
 **Un donjon à abattre, trois voies pour y parvenir.** Trois Voies est un MOBA médiéval en 3D, vue de dessus, dans l'esprit des classiques du genre : deux équipes de héros, des vagues de sbires sur trois voies, des tours à faire tomber et le donjon adverse à détruire. Il se joue seul contre des bots, en réseau local ou en ligne.
 
-Le jeu est fait avec Godot 4.7 et écrit en GDScript. La carte, les unités et l'interface sont générées par le code.
+Le jeu est fait avec Godot 4.8 et écrit en GDScript. La carte, les unités et l'interface sont générées par le code.
 
 ![Une partie : l'Archère dans sa base, devant le donjon bleu](docs/images/partie.png)
 
@@ -215,7 +215,7 @@ Le jeu démarre en plein écran exclusif avec le curseur confiné à la fenêtre
 
 ## Lancer depuis les sources
 
-Il faut [Godot 4.7.2](https://godotengine.org/download). Ouvrir le dossier dans Godot 4.7 puis F5, ou :
+Il faut [Godot 4.8](https://godotengine.org/download). Ouvrir le dossier dans Godot 4.8 puis F5, ou :
 
 ```sh
 /Applications/Godot.app/Contents/MacOS/Godot --path .
@@ -464,7 +464,7 @@ et le client la réception des événements et des recharges.
 ## Serveur dédié en ligne (Docker)
 
 Un serveur dédié héberge des salons permanents, sans joueur hôte, et un annuaire qui les liste aux clients. Une seule
-image (`troisvoies-serveur`, Godot 4.7.2 sans écran, Debian, arm64 et amd64) tient les deux rôles ; `docker-compose.yml`
+image (`troisvoies-serveur`, Godot 4.8 sans écran, Debian, arm64 et amd64) tient les deux rôles ; `docker-compose.yml`
 lance un annuaire (UDP 7351) et trois salons : « Taverne du Dragon » (5 contre 5, UDP 7350), « Pont des Trois Voies »
 (5 contre 5, UDP 7352) et « Escarmouche à deux » (2 contre 2, UDP 7354), tous avec des bots en renfort.
 
