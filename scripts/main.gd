@@ -152,7 +152,8 @@ func _ready() -> void:
 			if menu_page in ["lan", "join", "host", "online", "settings"]:
 				menu.open_page(menu_page)
 			if menu_page != "" and screenshot_path != "":
-				get_tree().create_timer(1.0).timeout.connect(_take_screenshot)
+				# le fond du menu (MenuScene) se monte puis apparaît en fondu : on attend qu'il soit en place
+				get_tree().create_timer(3.0).timeout.connect(_take_screenshot)
 			menu_page = "" # au retour du choix du héros, le menu rouvre sur l'accueil
 			menu.lobby_entered.connect(_show_lobby)
 			Net.connected.connect(_join_running_game, CONNECT_ONE_SHOT)

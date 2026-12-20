@@ -1,7 +1,8 @@
 class_name MenuBackdrop
 extends Control
-## Fond commun des écrans hors partie (menu principal, salon, chargement, choix du héros) :
-## cuir sombre à croisillons dorés, vignettage, bannières des deux camps, filets haut et bas.
+## Fond commun des écrans hors partie (salon, chargement, choix du héros) : cuir sombre à
+## croisillons dorés, vignettage, bannières des deux camps, filets haut et bas. Le menu principal
+## le montre le temps de monter sa scène 3D (MenuScene), ou seul quand il n'y a pas d'affichage.
 ## S'utilise comme contrôle plein écran (premier enfant d'un écran) ou par `MenuBackdrop.draw`.
 
 var banners := true

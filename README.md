@@ -295,6 +295,10 @@ Sans argument, le jeu s'ouvre sur le menu principal : champ **Votre nom** (mémo
 **Solo** (écran de choix des héros, comme avant), **Jouer en réseau local**, **Jouer en ligne**, **Paramètres** et
 **Quitter**.
 
+Derrière le menu, les dix-huit héros se font face au gué du milieu, au crépuscule : neuf bleus à gauche, neuf
+rouges à droite (`MenuScene`, une scène 3D à part, sans règles ni unités, montée sous le fond de cuir une fois
+la fenêtre en place ; le cuir s'efface ensuite).
+
 - **Jouer en réseau local** mène au choix entre **Héberger** et **Rejoindre** :
   - **Héberger** : **Nom du salon** (« Salon de <votre nom> » par défaut, visible des autres joueurs), format de la
     bataille (1 contre 1 à 5 contre 5) et « Compléter les équipes avec des bots », puis « Ouvrir le salon ». Le salon
