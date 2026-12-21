@@ -480,7 +480,8 @@ static func ice_spikes(pos: Vector3, radius: float, color: Color, duration: floa
 ## pics de roche taillée qui jaillissent en vague depuis le centre, lézardes ramifiées d'où monte
 ## la poussière, pierres projetées qui retombent et roulent. `cracks` faux : sans lézardes (Golem).
 static func ground_slam(pos: Vector3, radius: float, color: Color, cracks := true) -> void:
-	NetEvents.fx("sp.ground_slam", [pos, radius, color, cracks])
+	# Le paramètre n'est envoyé que s'il sert : les clients 1.0.8 ne le connaissent pas.
+	NetEvents.fx("sp.ground_slam", [pos, radius, color] if cracks else [pos, radius, color, cracks])
 	var n := _holder(Vector3(pos.x, 0.0, pos.z), 4.2)
 	n.rotation.y = randf() * TAU
 	var dark := _stone(color.darkened(0.45))
