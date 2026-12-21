@@ -8,7 +8,7 @@ config_version=5
 
 config/name="Trois Voies"
 config/description="MOBA médiéval en 3D : six héros, trois voies, une jungle et un donjon à abattre."
-config/version="1.0.7"
+config/version="1.0.8"
 run/main_scene="res://scenes/main.tscn"
 config/features=PackedStringArray("4.8", "Forward Plus")
 config/icon="res://icon.svg"
