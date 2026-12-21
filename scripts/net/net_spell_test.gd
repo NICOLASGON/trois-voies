@@ -99,10 +99,10 @@ const SPELLS := {
 		{"dist": 3.0, "host": ["dmg", "slow"], "client": ["fx:telegraph", "anim:vent"], "shot": 0.7},
 	],
 	"golem": [
-		{"dist": 5.0, "host": ["dmg", "stun"], "client": ["fx:sp.rock_spikes", "anim:spikes"], "shot": 0.45},
-		{"dist": 3.0, "host": ["shield", "buff:armor"], "client": ["fx:sp.shield_dome", "anim:harden"], "shot": 0.3},
+		{"dist": 5.0, "host": ["dmg", "stun"], "client": ["fx:sp.rock_spikes", "fx:sp.toss", "anim:spikes"], "shot": 0.45},
+		{"dist": 3.0, "host": ["shield", "buff:armor"], "client": ["fx:sp.stone_guard", "anim:harden"], "shot": 0.3},
 		{"dist": 5.0, "host": ["moved", "dmg"], "client": ["fx:sp.ground_slam", "anim:roll"], "shot": 0.25},
-		{"dist": 5.0, "host": ["zone", "dmg", "slow"], "client": ["fx:telegraph", "fx:sp.rockfall", "zone", "anim:avalanche"], "shot": 1.6},
+		{"dist": 5.0, "host": ["zone", "dmg", "slow"], "client": ["fx:telegraph", "fx:sp.rockfall", "zone", "anim:avalanche"], "shot": 1.0},
 	],
 	"demon": [
 		{"dist": 7.0, "host": ["dmg"], "client": ["proj", "fx:sp.fire_blast", "anim:fireball"], "shot": 0.55},

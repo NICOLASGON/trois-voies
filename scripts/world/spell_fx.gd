@@ -159,6 +159,7 @@ static func _smoke(parent: Node3D, radius: float, color: Color, amount: int, ris
 
 
 const ROCK_VARIANTS := 6
+const SPIKES_TRAVEL := 0.22 ## durée de la vague de rock_spikes, du premier au dernier pic (s)
 static var _rocks := {}
 
 
@@ -553,8 +554,8 @@ static func ground_slam(pos: Vector3, radius: float, color: Color) -> void:
 
 ## Rangée de pics de roche qui jaillissent l'un après l'autre de `from` vers `dir` sur `length` mètres
 ## (Pointes de roche du Golem), tiennent un instant puis s'enfoncent.
-static func rock_spikes(from: Vector3, dir: Vector3, length: float, color: Color) -> void:
-	NetEvents.fx("sp.rock_spikes", [from, dir, length, color])
+static func rock_spikes(from: Vector3, dir: Vector3, length: float, color: Color, width := 1.8) -> void:
+	NetEvents.fx("sp.rock_spikes", [from, dir, length, color, width])
 	dir.y = 0.0
 	if dir.length() < 0.01:
 		return
@@ -563,17 +564,18 @@ static func rock_spikes(from: Vector3, dir: Vector3, length: float, color: Color
 	n.rotation.y = atan2(dir.x, dir.z) # l'axe z du support suit la ligne
 	var dark := _stone(color.darkened(0.4))
 	var mid := _stone(color.darkened(0.18))
-	var travel := 0.22 # durée de la vague, du premier au dernier pic
-	var count := clampi(int(length * 2.4), 8, 28)
+	var travel := SPIKES_TRAVEL
+	var half := width * 0.5
+	var count := clampi(int(length * width * 1.35), 8, 48)
 	for k in count:
 		var t := (k + 0.5) / count
 		var big := k % 2 == 0
 		# Grands éclats dans l'axe, penchés vers l'avant ; petits pics de part et d'autre.
 		var h := (randf_range(1.5, 2.1) if big else randf_range(0.8, 1.25)) * (0.75 + 0.45 * sin(t * PI))
-		var off := randf_range(-0.18, 0.18) if big else randf_range(0.4, 0.75) * (1.0 if k % 4 == 1 else -1.0)
+		var off := randf_range(-0.35, 0.35) * half if big else randf_range(0.45, 0.85) * half * (1.0 if k % 4 == 1 else -1.0)
 		var spike := _mesh(n, _rock_mesh(k % ROCK_VARIANTS, true), dark if big else mid, Vector3(off, -h, length * t))
 		spike.scale = Vector3(h * randf_range(0.3, 0.42), h, h * randf_range(0.3, 0.42))
-		spike.rotation = Vector3(randf_range(0.2, 0.5), 0.0, -off * randf_range(0.5, 0.8))
+		spike.rotation = Vector3(randf_range(0.2, 0.5), 0.0, -off / half * randf_range(0.4, 0.65))
 		spike.rotate_object_local(Vector3.UP, randf() * TAU)
 		var tw := spike.create_tween()
 		tw.tween_interval(t * travel)
@@ -582,7 +584,7 @@ static func rock_spikes(from: Vector3, dir: Vector3, length: float, color: Color
 		tw.tween_property(spike, "position:y", -h * 1.1, randf_range(0.6, 0.9)).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 		tw.tween_callback(spike.queue_free)
 	# Le sol se fend sous la rangée, des pierres sautent et la poussière suit la vague.
-	_crack(n, Effects._mat(Color(0.035, 0.025, 0.02, 0.9)), 0.0, length, 0.3, 0.0)
+	_crack(n, Effects._mat(Color(0.035, 0.025, 0.02, 0.9)), 0.0, length, width / 6.0, 0.0)
 	var dust_col := Color(color.r * 0.6 + 0.3, color.g * 0.6 + 0.28, color.b * 0.6 + 0.24, 1.0)
 	var puffs := clampi(int(length / 2.0), 2, 6)
 	for k in puffs:
@@ -594,11 +596,33 @@ static func rock_spikes(from: Vector3, dir: Vector3, length: float, color: Color
 		tw.tween_interval(t * travel)
 		tw.tween_callback(func() -> void:
 			_chunks(spot, 4, color.darkened(0.3), 1.5, 0.26)
-			var dust := _smoke(spot, 0.7, dust_col, 9, 2.0, 1.2, 1.3)
+			var dust := _smoke(spot, half * 0.8, dust_col, clampi(int(width * 5.0), 6, 18), 2.0, 1.2, 1.3)
 			dust.position.y = 0.4
 			dust.one_shot = true
 			dust.explosiveness = 0.85
 			dust.emitting = true)
+
+
+## Unité projetée en l'air après `delay` secondes : son corps monte puis retombe dans la poussière.
+## Visuel seulement ; sans effet sur une unité déjà en l'air.
+static func toss(u: Unit, height: float, duration: float, delay := 0.0) -> void:
+	NetEvents.fx("sp.toss", [u, height, duration, delay])
+	if u.body == null or u.body.position.y > 0.05:
+		return
+	var body := u.body
+	var tw := body.create_tween()
+	tw.tween_interval(maxf(delay, 0.01))
+	tw.tween_property(body, "position:y", height, duration * 0.45).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(body, "position:y", 0.0, duration * 0.55).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.tween_callback(func() -> void:
+		if not body.is_visible_in_tree():
+			return
+		var n := _holder(Vector3(u.global_position.x, 0.0, u.global_position.z), 1.6)
+		var dust := _smoke(n, u.radius, Color(0.67, 0.63, 0.55, 0.8), 6, 0.8, 0.8, 0.8)
+		dust.position.y = 0.2
+		dust.one_shot = true
+		dust.explosiveness = 0.9
+		dust.emitting = true)
 
 
 ## Bloc de roche qui tombe du ciel sur `pos` en `fall_time` secondes et s'y fracasse.
@@ -636,8 +660,8 @@ static func _boulder(n: Node3D, at: Vector3, size: float, fall_time: float, colo
 static func rockfall(pos: Vector3, radius: float, duration: float, color: Color) -> void:
 	NetEvents.fx("sp.rockfall", [pos, radius, duration, color])
 	var n := _holder(Vector3(pos.x, 0.0, pos.z), duration + 4.5)
-	var fall := 0.45
-	var count := clampi(int(radius * radius * duration * 0.16), 6, 36)
+	var fall := minf(0.35, duration * 0.5)
+	var count := clampi(int(radius * radius * 0.56), 6, 36)
 	var tw := n.create_tween()
 	tw.tween_interval(0.01)
 	for k in count:
@@ -1002,6 +1026,83 @@ static func shield_dome(u: Unit, color: Color, duration: float) -> void:
 	tw.tween_property(dome, "scale", Vector3.ONE * r * 1.25, 0.25)
 	TeleportFx.tween_param(tw.parallel(), m, "fade", 1.0, 0.0, 0.25)
 	tw.tween_callback(dome.queue_free)
+
+
+## Plaques de stone_guard : [centre, demi-dimensions], dans le repère de l'os « chest » (z vers l'avant).
+## Le coeur d'ambre, au milieu du torse, reste découvert.
+const GUARD_PLATES := [
+	[Vector3(0.45, 0.72, 0.78), Vector3(0.46, 0.36, 0.24)],
+	[Vector3(-0.45, 0.72, 0.78), Vector3(0.46, 0.36, 0.24)],
+	[Vector3(0.42, 0.02, 0.72), Vector3(0.36, 0.34, 0.22)],
+	[Vector3(-0.42, 0.02, 0.72), Vector3(0.36, 0.34, 0.22)],
+	[Vector3(0.46, 0.92, -0.82), Vector3(0.46, 0.4, 0.26)],
+	[Vector3(-0.46, 0.92, -0.82), Vector3(0.46, 0.4, 0.26)],
+	[Vector3(0.42, 0.24, -0.82), Vector3(0.42, 0.38, 0.25)],
+	[Vector3(-0.42, 0.24, -0.82), Vector3(0.42, 0.38, 0.25)],
+	[Vector3(0.0, 0.58, -0.98), Vector3(0.34, 0.5, 0.26)],
+]
+
+
+## Rochers arrachés au sol qui se plaquent sur le torse et le dos d'une unité (os « chest ») et en
+## suivent les mouvements pendant `duration` secondes, puis se décrochent (aussitôt si elle meurt).
+static func stone_guard(u: Unit, color: Color, duration: float) -> void:
+	NetEvents.fx("sp.stone_guard", [u, color, duration])
+	if u.body == null or u.model == null or u.model.skeleton == null or u.model.skeleton.find_bone("chest") < 0:
+		return
+	var mount := BoneAttachment3D.new()
+	mount.bone_name = "chest"
+	u.model.skeleton.add_child(mount)
+	var rocks: Array[MeshInstance3D] = []
+	var fly := 0.24
+	for k in GUARD_PLATES.size():
+		var at: Vector3 = GUARD_PLATES[k][0]
+		var half: Vector3 = GUARD_PLATES[k][1]
+		var out := Vector3(at.x * 0.6, 0.0, at.z).normalized()
+		# Du sol, à côté de l'unité, jusqu'à sa place sur le corps.
+		var from := Vector3(at.x, -2.1, 0.0) + out * 2.3
+		var rock := _mesh(mount, _rock_mesh(k % ROCK_VARIANTS, false), _stone(color.darkened(randf_range(0.0, 0.18))), from)
+		rock.scale = half
+		rock.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		var turn := Vector3(0.0, atan2(out.x, out.z), randf_range(-0.25, 0.25))
+		rock.rotation = turn + Vector3(randf_range(-2.5, 2.5), randf_range(-2.5, 2.5), 0.0)
+		rocks.append(rock)
+		var tw := rock.create_tween()
+		tw.tween_interval(0.05 + 0.025 * k)
+		tw.tween_property(rock, "position", at - out * 0.08, fly).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		tw.parallel().tween_property(rock, "rotation", turn, fly)
+		# Le choc : la plaque s'enfonce puis se cale.
+		tw.tween_property(rock, "position", at, 0.1).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	var ground := _holder(Vector3(u.global_position.x, 0.0, u.global_position.z), 2.6)
+	_chunks(ground, 6, color, u.radius + 1.2, 0.24)
+	var dust := _smoke(ground, u.radius + 0.7, Color(0.67, 0.63, 0.55, 1.0), 14, 1.4, 1.1, 1.0)
+	dust.position.y = 0.3
+	dust.one_shot = true
+	dust.explosiveness = 0.85
+	dust.emitting = true
+	var life := mount.create_tween()
+	life.tween_method(func(_t: float) -> void:
+		if u.dead:
+			_stone_guard_end(u, mount, rocks), 0.0, 1.0, duration)
+	life.tween_callback(func() -> void: _stone_guard_end(u, mount, rocks))
+
+
+## Fin de stone_guard : les plaques se décrochent, tombent et s'enfoncent dans le sol.
+static func _stone_guard_end(u: Unit, mount: Node3D, rocks: Array[MeshInstance3D]) -> void:
+	if mount.is_queued_for_deletion():
+		return
+	if u.body.is_visible_in_tree():
+		var n := _holder(Vector3(u.global_position.x, 0.0, u.global_position.z), 2.6)
+		for rock in rocks:
+			rock.reparent(n)
+			var size := rock.scale.y
+			var land := rock.position + Vector3(rock.position.x, 0.0, rock.position.z).normalized() * randf_range(0.3, 0.7)
+			var fall := 0.18 + 0.12 * maxf(rock.position.y, 0.0)
+			var tw := rock.create_tween()
+			tw.tween_property(rock, "position", Vector3(land.x, size * 0.4, land.z), fall).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+			tw.tween_interval(randf_range(0.5, 0.9))
+			tw.tween_property(rock, "position:y", -size * 1.4, 0.6).set_ease(Tween.EASE_IN)
+			tw.tween_callback(rock.queue_free)
+	mount.queue_free()
 
 
 ## Tornade de lames autour d'une unité qui tournoie pendant `duration` secondes.

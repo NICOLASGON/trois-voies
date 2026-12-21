@@ -106,6 +106,7 @@ const FX_SOUNDS := {
 	"sp.muzzle": "explosion",
 	"sp.shadow_burst": "dark",
 	"sp.shield_dome": "shield",
+	"sp.stone_guard": "shield",
 	"sp.shout": "roar",
 	"sp.spiral": "cast",
 	"sp.splash": "splash",

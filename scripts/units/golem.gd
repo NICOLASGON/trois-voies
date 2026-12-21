@@ -1,16 +1,18 @@
 class_name Golem
 extends Hero
 ## Le Golem : colosse de roche moussue qui roule dans la mêlée, la cloue sur place et encaisse.
-##  Q  Pointes de roche : frappe le sol ; une rangée de pics jaillit en ligne, blesse et étourdit.
-##  W  Peau de granit : bouclier et armure pendant 4 s.
+##  Q  Pointes de roche : frappe le sol ; une rangée de pics jaillit en ligne, blesse, projette en l'air et étourdit.
+##  W  Peau de granit : des rochers se plaquent sur son torse et son dos ; bouclier et armure pendant 4 s.
 ##  E  Roulade : se met en boule et roule vers le curseur ; dégâts et recul des ennemis percutés.
-##  R  Éboulement : des rochers pleuvent 2 s sur une zone (dégâts, ralentissement), puis un dernier bloc
+##  R  Éboulement : des rochers s'abattent d'un coup (0,9 s) sur une zone (dégâts, ralentissement), puis un dernier bloc
 ##     étourdit tout ce qui s'y trouve encore (niveaux 6, 11 et 16).
 ## À sa mort il s'écroule en tas de pierres, qui se rassemblent quand il réapparaît.
 
 const STONE := Color(0.62, 0.58, 0.52)
+const GRANITE := Color(0.36, 0.37, 0.41) ## plus sombre que son corps : l'armure se voit
 const AMBER := Color(1.0, 0.68, 0.2)
-const SPIKES_WIDTH := 1.8
+const SPIKES_WIDTH := 3.2
+const SPIKES_TOSS := 1.3 ## hauteur à laquelle les pics projettent leurs victimes
 const SPIKES_DELAY := 0.25 ## du lancer au poing qui touche le sol
 const GRANITE_TIME := 4.0
 const ROLL_TIME := 0.5
@@ -18,7 +20,8 @@ const ROLL_WIDTH := 1.6
 const ROLL_LANDING := 2.2
 const AVALANCHE_RADIUS := 5.0
 const AVALANCHE_DELAY := 0.5
-const AVALANCHE_TIME := 2.0
+const AVALANCHE_TIME := 0.9 ## toutes les roches, dernier bloc compris, tombent en moins d'une seconde
+const AVALANCHE_TICK := 0.25 ## quatre impulsions de dégâts sur la durée
 const SPAWN_TIME := 0.9 ## durée du rassemblement des pierres à la réapparition
 
 var _left_fist := false ## poing de la prochaine attaque de base
@@ -51,12 +54,12 @@ func _init() -> void:
 	mana_per_level = 12.5
 	bot_build = ["boots", "brassard", "haubert", "errant", "heart", "reliquaire", "maillet", "scapulaire"]
 	abilities = [
-		{"id": "q", "name": "Pointes de roche", "desc": "Frappe le sol du poing : une rangée de pics jaillit en ligne droite, blesse et étourdit tous les ennemis sur son passage.",
+		{"id": "q", "name": "Pointes de roche", "desc": "Frappe le sol du poing : une large bande de pics jaillit en ligne droite, blesse, projette en l'air et étourdit tous les ennemis sur son passage.",
 			"cd": 0.0, "range": 9.0, "aim": "line", "width": SPIKES_WIDTH, "icon": "spikes",
 			"ranks": {"damage": [85, 145, 205, 265], "stun": [0.6, 0.75, 0.9, 1.05], "range": [8.0, 8.5, 9.0, 9.5], "cooldown": [12.0, 11.5, 11.0, 10.5], "mana": [60, 65, 70, 75]},
 			"scale": {"damage": {"lvl": 11.0, "ad": 0.5}},
 			"tip": [["Dégâts", "damage", ""], ["Étourdissement", "stun", "s"], ["Portée", "range", "m"]]},
-		{"id": "w", "name": "Peau de granit", "desc": "Entrechoque ses poings et se durcit : bouclier et armure pendant 4 s.",
+		{"id": "w", "name": "Peau de granit", "desc": "Entrechoque ses poings et arrache au sol des rochers qui se plaquent sur son torse et son dos : bouclier et armure pendant 4 s.",
 			"cd": 0.0, "range": 0.0, "aim": "self", "icon": "granite",
 			"ranks": {"shield": [90, 150, 210, 270], "armor": [12, 18, 24, 30], "cooldown": [18.0, 17.0, 16.0, 15.0], "mana": [60, 65, 70, 75]},
 			"scale": {"shield": {"lvl": 10.0}},
@@ -66,7 +69,7 @@ func _init() -> void:
 			"ranks": {"damage": [75, 125, 175, 225], "range": [7.5, 8.5, 9.5, 10.5], "cooldown": [15.0, 14.0, 13.0, 12.0], "mana": [50, 50, 50, 50]},
 			"scale": {"damage": {"lvl": 9.0, "ad": 0.4}},
 			"tip": [["Dégâts", "damage", ""], ["Distance", "range", "m"]]},
-		{"id": "r", "name": "Éboulement", "desc": "Des rochers pleuvent 2 s sur la zone : dégâts toutes les 0,5 s et ralentissement de 35 %. Un dernier bloc s'écrase ensuite au centre : dégâts et étourdissement de 1 s dans toute la zone.", "ult": true,
+		{"id": "r", "name": "Éboulement", "desc": "Une volée de rochers s'abat sur la zone en moins d'une seconde : dégâts toutes les 0,25 s et ralentissement de 35 %. Un dernier bloc s'écrase aussitôt au centre : dégâts et étourdissement de 1 s dans toute la zone.", "ult": true,
 			"cd": 0.0, "range": 10.0, "aim": "area", "radius": AVALANCHE_RADIUS, "icon": "rockfall",
 			"ranks": {"tick": [38, 56, 74], "damage": [120, 180, 240], "cooldown": [90.0, 80.0, 70.0], "mana": [110, 135, 160]},
 			"scale": {"tick": {"lvl": 1.5}, "damage": {"lvl": 8.0, "ad": 0.5}},
@@ -89,8 +92,7 @@ func _cast_ability(id: String, dir: Vector3, dist: float, _point: Vector3) -> bo
 			anim("harden", 0.5)
 			add_shield(spell_value("w", "shield"), GRANITE_TIME)
 			add_buff("armor", spell_value("w", "armor"), GRANITE_TIME)
-			SpellFx.shield_dome(self, AMBER, GRANITE_TIME)
-			Effects.ring(global_position, 2.2, STONE, 0.4)
+			SpellFx.stone_guard(self, GRANITE, GRANITE_TIME)
 		"e":
 			var length := clampf(dist, 2.0, spell_value("e", "range"))
 			var start := global_position
@@ -119,11 +121,11 @@ func _cast_ability(id: String, dir: Vector3, dist: float, _point: Vector3) -> bo
 	return true
 
 
-## Les pics jaillissent : tout ennemi dans la bande, de `from` sur `length` mètres, est blessé et étourdi.
+## Les pics jaillissent : tout ennemi dans la bande, de `from` sur `length` mètres, est blessé, projeté en l'air et étourdi.
 func _spikes(from: Vector3, dir: Vector3, length: float, dmg: float, stun: float) -> void:
 	if dead:
 		return
-	SpellFx.rock_spikes(from + dir * 1.0, dir, length - 1.0, STONE)
+	SpellFx.rock_spikes(from + dir * 1.0, dir, length - 1.0, STONE, SPIKES_WIDTH)
 	for u in Game.find_units(from + dir * length * 0.5, length * 0.5 + SPIKES_WIDTH, ability_can_hit):
 		var rel := u.global_position - from
 		rel.y = 0.0
@@ -133,6 +135,9 @@ func _spikes(from: Vector3, dir: Vector3, length: float, dmg: float, stun: float
 		if absf(rel.dot(Vector3(-dir.z, 0.0, dir.x))) <= SPIKES_WIDTH * 0.5 + u.radius:
 			u.take_damage(dmg, self)
 			u.apply_stun(stun)
+			# Chacun décolle quand la vague de pics l'atteint.
+			if not u.dead and u.can_move:
+				SpellFx.toss(u, SPIKES_TOSS, 0.42, clampf(along / length, 0.0, 1.0) * SpellFx.SPIKES_TRAVEL)
 
 
 ## Fin de la Roulade : dégâts aux ennemis percutés, repoussés dans le sens de la course.
@@ -158,8 +163,8 @@ func _avalanche(center: Vector3, tick: float, final_dmg: float) -> void:
 	GroundZone.spawn(center, team, AVALANCHE_RADIUS, AVALANCHE_TIME, STONE, func(z: GroundZone) -> void:
 		for u in z.units_inside(ability_can_hit):
 			u.take_damage(tick, self)
-			u.apply_slow(0.35, 0.7))
-	var fall := 0.6
+			u.apply_slow(0.35, 0.7), AVALANCHE_TICK)
+	var fall := 0.45
 	var tree := get_tree()
 	tree.create_timer(AVALANCHE_TIME - fall, false).timeout.connect(func() -> void:
 		Effects.telegraph(center, AVALANCHE_RADIUS, AMBER, fall)
