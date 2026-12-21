@@ -3,7 +3,7 @@ extends Hero
 ## Le Golem : colosse de roche moussue qui roule dans la mêlée, la cloue sur place et encaisse.
 ##  Q  Pointes de roche : frappe le sol ; une rangée de pics jaillit en ligne, blesse, projette en l'air et étourdit.
 ##  W  Peau de granit : des rochers se plaquent sur son torse et son dos ; bouclier et armure pendant 10 s.
-##  E  Roulade : ses pierres se resserrent en un rocher qui roule vers le curseur ; dégâts et recul des ennemis percutés.
+##  E  Roulade : ses pierres se resserrent en un rocher qui roule vers le curseur ; blesse les ennemis percutés et les envoie voler.
 ##  R  Éboulement : des rochers s'abattent d'un coup (0,9 s) sur une zone (dégâts, ralentissement), puis un dernier bloc
 ##     étourdit tout ce qui s'y trouve encore (niveaux 6, 11 et 16).
 ## À sa mort il s'écroule en tas de pierres, qui se rassemblent quand il réapparaît.
@@ -20,6 +20,9 @@ const ROLL_TIME := 0.5
 const ROLL_WIDTH := 1.6
 const ROLL_TURN := 6.5 ## distance d'un tour complet du rocher (sa circonférence, voir BALL_RADIUS dans golem_rocks.py)
 const ROLL_LANDING := 2.2
+const ROLL_PUSH := 6.0 ## distance à laquelle le rocher projette ceux qu'il percute
+const ROLL_PUSH_TIME := 0.5
+const ROLL_TOSS := 1.8 ## hauteur de cette projection
 const AVALANCHE_RADIUS := 5.0
 const AVALANCHE_DELAY := 0.5
 const AVALANCHE_TIME := 0.9 ## toutes les roches, dernier bloc compris, tombent en moins d'une seconde
@@ -66,7 +69,7 @@ func _init() -> void:
 			"ranks": {"shield": [90, 150, 210, 270], "armor": [12, 18, 24, 30], "cooldown": [18.0, 17.0, 16.0, 15.0], "mana": [60, 65, 70, 75]},
 			"scale": {"shield": {"lvl": 10.0}},
 			"tip": [["Bouclier", "shield", ""], ["Armure", "armor", "+"]]},
-		{"id": "e", "name": "Roulade", "desc": "Se met en boule et roule vers le curseur : dégâts et recul des ennemis percutés en chemin et à l'arrivée.",
+		{"id": "e", "name": "Roulade", "desc": "Se met en boule et roule vers le curseur : blesse les ennemis percutés en chemin et à l'arrivée, et les envoie voler sur 6 m.",
 			"cd": 0.0, "range": 10.5, "aim": "dash", "mobility": true, "icon": "boulder",
 			"ranks": {"damage": [75, 125, 175, 225], "range": [7.5, 8.5, 9.5, 10.5], "cooldown": [15.0, 14.0, 13.0, 12.0], "mana": [50, 50, 50, 50]},
 			"scale": {"damage": {"lvl": 9.0, "ad": 0.4}},
@@ -99,18 +102,23 @@ func _cast_ability(id: String, dir: Vector3, dist: float, _point: Vector3) -> bo
 			var length := clampf(dist, 2.0, spell_value("e", "range"))
 			var start := global_position
 			var end := Game.snap_to_nav(start + dir * length)
-			# Ennemis sur le trajet : percutés à l'arrivée, avec ceux qui se trouvent autour.
+			length = maxf(Vector2(end.x - start.x, end.z - start.z).length(), 0.1) # un mur a pu l'arrêter plus tôt
+			var dmg := spell_value("e", "damage")
+			# Ennemis sur le trajet : chacun est percuté quand le rocher l'atteint.
 			var hits: Array[Unit] = []
 			for u in Game.find_units(start + dir * length * 0.5, length * 0.5 + ROLL_WIDTH, ability_can_hit):
 				var rel := u.global_position - start
 				rel.y = 0.0
 				var along := clampf(rel.dot(dir), 0.0, length)
 				if (rel - dir * along).length() <= ROLL_WIDTH + u.radius:
-					hits.append(u)
+					# Instant du contact : dash_to ralentit en fin de course (QUAD, EASE_OUT).
+					var at := ROLL_TIME * (1.0 - sqrt(1.0 - clampf(along - radius, 0.0, length) / length))
+					get_tree().create_timer(maxf(at, 0.02), false).timeout.connect(
+						_roll_hit.bind(u, hits, start + dir * along, dir, dmg))
 			# Un ou deux tours selon la distance, pour rouler sans patiner.
-			anim("roll_long" if Vector2(end.x - start.x, end.z - start.z).length() > ROLL_TURN * 1.5 else "roll", ROLL_TIME + 0.15)
+			anim("roll_long" if length > ROLL_TURN * 1.5 else "roll", ROLL_TIME + 0.15)
 			dash_to(end, ROLL_TIME)
-			get_tree().create_timer(ROLL_TIME, false).timeout.connect(_roll_end.bind(hits, dir, spell_value("e", "damage")))
+			get_tree().create_timer(ROLL_TIME, false).timeout.connect(_roll_end.bind(hits, dir, dmg))
 		"r":
 			anim("avalanche", 0.75)
 			busy_time = AVALANCHE_DELAY
@@ -143,21 +151,53 @@ func _spikes(from: Vector3, dir: Vector3, length: float, dmg: float, stun: float
 				SpellFx.toss(u, SPIKES_TOSS, SPIKES_AIR, clampf(along / length, 0.0, 1.0) * SpellFx.SPIKES_TRAVEL)
 
 
-## Fin de la Roulade : dégâts aux ennemis percutés, repoussés dans le sens de la course.
+## Le rocher percute `victim` en passant au point `at` : dégâts, et l'ennemi est projeté de côté et vers
+## l'avant, comme une quille. `hits` : ennemis déjà percutés par cette Roulade (une seule fois chacun).
+func _roll_hit(victim: Variant, hits: Array[Unit], at: Vector3, dir: Vector3, dmg: float) -> void:
+	if dead or not is_instance_valid(victim): # un sbire a pu mourir et disparaître entre-temps
+		return
+	var u := victim as Unit
+	if u.dead or hits.has(u):
+		return
+	var side := u.global_position - at
+	side.y = 0.0
+	if side.length() > ROLL_WIDTH + u.radius + 1.0:
+		return # il s'est écarté à temps
+	hits.append(u)
+	side -= dir * side.dot(dir)
+	if side.length() < 0.1: # en plein dans l'axe : d'un côté ou de l'autre
+		side = Vector3(-dir.z, 0.0, dir.x) * (1.0 if randf() < 0.5 else -1.0)
+	_bowl_over(u, (side.normalized() + dir * 0.8).normalized(), dmg)
+
+
+## Fin de la Roulade : ceux qui se trouvent au point d'arrivée sont projetés tout autour.
 func _roll_end(hits: Array[Unit], dir: Vector3, dmg: float) -> void:
 	if dead:
 		return
 	SpellFx.ground_slam(global_position, ROLL_LANDING, STONE, false)
 	for u in Game.find_units(global_position, ROLL_LANDING, ability_can_hit):
-		if not hits.has(u):
-			hits.append(u)
-	for u in hits:
-		if not is_instance_valid(u) or u.dead:
+		if hits.has(u):
 			continue
-		u.take_damage(dmg, self)
+		hits.append(u)
 		var away := u.global_position - global_position
 		away.y = 0.0
-		u.knockback(away.normalized() + dir if away.length() > 0.1 else dir, 2.2, 0.25)
+		_bowl_over(u, (away.normalized() + dir * 0.5).normalized() if away.length() > 0.1 else dir, dmg)
+
+
+## Blesse `u` et l'envoie voler dans la direction `push`, sans lui faire traverser de mur.
+func _bowl_over(u: Unit, push: Vector3, dmg: float) -> void:
+	u.take_damage(dmg, self)
+	if u.dead or not u.can_move:
+		return
+	var room := 0.0
+	while room < ROLL_PUSH:
+		var next := u.global_position + push * (room + 0.5)
+		next.y = 0.0
+		if Game.snap_to_nav(next).distance_to(next) > 0.6:
+			break
+		room += 0.5
+	u.knockback(push, maxf(room, 0.5), ROLL_PUSH_TIME)
+	SpellFx.toss(u, ROLL_TOSS, ROLL_PUSH_TIME)
 
 
 ## Les rochers tombent sur `center` pendant AVALANCHE_TIME, puis le dernier bloc s'y écrase.
