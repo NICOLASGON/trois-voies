@@ -214,6 +214,14 @@ def _rock_matrices(spec, anat, f0):
         if not HEAP:
             raise RuntimeError("Spawn part du tas laissé par Death : générer Death avec lui (--only Death,Spawn)")
         return golem_rocks.assemble(G.GROUPS, HEAP, follow)
+    if mode[0] == "roll":
+        # ("roll", tours, images de course) : le corps entier tourne avec les pierres.
+        spins, rocks = golem_rocks.roll(G.GROUPS, follow, mode[1], mode[2])
+        for mats, spin in zip(anat, spins):
+            for b in mats:
+                if b != "root":
+                    mats[b] = spin @ mats[b]
+        return rocks
     raise ValueError(mode)
 
 

@@ -2,8 +2,8 @@ class_name Golem
 extends Hero
 ## Le Golem : colosse de roche moussue qui roule dans la mêlée, la cloue sur place et encaisse.
 ##  Q  Pointes de roche : frappe le sol ; une rangée de pics jaillit en ligne, blesse, projette en l'air et étourdit.
-##  W  Peau de granit : des rochers se plaquent sur son torse et son dos ; bouclier et armure pendant 4 s.
-##  E  Roulade : se met en boule et roule vers le curseur ; dégâts et recul des ennemis percutés.
+##  W  Peau de granit : des rochers se plaquent sur son torse et son dos ; bouclier et armure pendant 10 s.
+##  E  Roulade : ses pierres se resserrent en un rocher qui roule vers le curseur ; dégâts et recul des ennemis percutés.
 ##  R  Éboulement : des rochers s'abattent d'un coup (0,9 s) sur une zone (dégâts, ralentissement), puis un dernier bloc
 ##     étourdit tout ce qui s'y trouve encore (niveaux 6, 11 et 16).
 ## À sa mort il s'écroule en tas de pierres, qui se rassemblent quand il réapparaît.
@@ -11,12 +11,14 @@ extends Hero
 const STONE := Color(0.62, 0.58, 0.52)
 const GRANITE := Color(0.36, 0.37, 0.41) ## plus sombre que son corps : l'armure se voit
 const AMBER := Color(1.0, 0.68, 0.2)
-const SPIKES_WIDTH := 3.2
-const SPIKES_TOSS := 1.3 ## hauteur à laquelle les pics projettent leurs victimes
+const SPIKES_WIDTH := 7.5
+const SPIKES_TOSS := 3.6 ## hauteur à laquelle les pics projettent leurs victimes
+const SPIKES_AIR := 0.7 ## durée du vol ; avec SPIKES_TRAVEL, reste sous l'étourdissement de rang 1
 const SPIKES_DELAY := 0.25 ## du lancer au poing qui touche le sol
-const GRANITE_TIME := 4.0
+const GRANITE_TIME := 10.0
 const ROLL_TIME := 0.5
 const ROLL_WIDTH := 1.6
+const ROLL_TURN := 6.5 ## distance d'un tour complet du rocher (sa circonférence, voir BALL_RADIUS dans golem_rocks.py)
 const ROLL_LANDING := 2.2
 const AVALANCHE_RADIUS := 5.0
 const AVALANCHE_DELAY := 0.5
@@ -54,12 +56,12 @@ func _init() -> void:
 	mana_per_level = 12.5
 	bot_build = ["boots", "brassard", "haubert", "errant", "heart", "reliquaire", "maillet", "scapulaire"]
 	abilities = [
-		{"id": "q", "name": "Pointes de roche", "desc": "Frappe le sol du poing : une large bande de pics jaillit en ligne droite, blesse, projette en l'air et étourdit tous les ennemis sur son passage.",
-			"cd": 0.0, "range": 9.0, "aim": "line", "width": SPIKES_WIDTH, "icon": "spikes",
-			"ranks": {"damage": [85, 145, 205, 265], "stun": [0.6, 0.75, 0.9, 1.05], "range": [8.0, 8.5, 9.0, 9.5], "cooldown": [12.0, 11.5, 11.0, 10.5], "mana": [60, 65, 70, 75]},
+		{"id": "q", "name": "Pointes de roche", "desc": "Frappe le sol du poing : une longue et large bande de pics jaillit en ligne droite, blesse, projette très haut et étourdit tous les ennemis sur son passage.",
+			"cd": 0.0, "range": 18.0, "aim": "line", "width": SPIKES_WIDTH, "icon": "spikes",
+			"ranks": {"damage": [85, 145, 205, 265], "stun": [0.95, 1.05, 1.15, 1.25], "range": [16.5, 17.0, 17.5, 18.0], "cooldown": [12.0, 11.5, 11.0, 10.5], "mana": [60, 65, 70, 75]},
 			"scale": {"damage": {"lvl": 11.0, "ad": 0.5}},
 			"tip": [["Dégâts", "damage", ""], ["Étourdissement", "stun", "s"], ["Portée", "range", "m"]]},
-		{"id": "w", "name": "Peau de granit", "desc": "Entrechoque ses poings et arrache au sol des rochers qui se plaquent sur son torse et son dos : bouclier et armure pendant 4 s.",
+		{"id": "w", "name": "Peau de granit", "desc": "Entrechoque ses poings et arrache au sol des rochers qui se plaquent sur son torse et son dos : bouclier et armure pendant 10 s.",
 			"cd": 0.0, "range": 0.0, "aim": "self", "icon": "granite",
 			"ranks": {"shield": [90, 150, 210, 270], "armor": [12, 18, 24, 30], "cooldown": [18.0, 17.0, 16.0, 15.0], "mana": [60, 65, 70, 75]},
 			"scale": {"shield": {"lvl": 10.0}},
@@ -105,7 +107,8 @@ func _cast_ability(id: String, dir: Vector3, dist: float, _point: Vector3) -> bo
 				var along := clampf(rel.dot(dir), 0.0, length)
 				if (rel - dir * along).length() <= ROLL_WIDTH + u.radius:
 					hits.append(u)
-			anim("roll", ROLL_TIME + 0.15)
+			# Un ou deux tours selon la distance, pour rouler sans patiner.
+			anim("roll_long" if Vector2(end.x - start.x, end.z - start.z).length() > ROLL_TURN * 1.5 else "roll", ROLL_TIME + 0.15)
 			dash_to(end, ROLL_TIME)
 			get_tree().create_timer(ROLL_TIME, false).timeout.connect(_roll_end.bind(hits, dir, spell_value("e", "damage")))
 		"r":
@@ -137,14 +140,14 @@ func _spikes(from: Vector3, dir: Vector3, length: float, dmg: float, stun: float
 			u.apply_stun(stun)
 			# Chacun décolle quand la vague de pics l'atteint.
 			if not u.dead and u.can_move:
-				SpellFx.toss(u, SPIKES_TOSS, 0.42, clampf(along / length, 0.0, 1.0) * SpellFx.SPIKES_TRAVEL)
+				SpellFx.toss(u, SPIKES_TOSS, SPIKES_AIR, clampf(along / length, 0.0, 1.0) * SpellFx.SPIKES_TRAVEL)
 
 
 ## Fin de la Roulade : dégâts aux ennemis percutés, repoussés dans le sens de la course.
 func _roll_end(hits: Array[Unit], dir: Vector3, dmg: float) -> void:
 	if dead:
 		return
-	SpellFx.ground_slam(global_position, ROLL_LANDING, STONE)
+	SpellFx.ground_slam(global_position, ROLL_LANDING, STONE, false)
 	for u in Game.find_units(global_position, ROLL_LANDING, ability_can_hit):
 		if not hits.has(u):
 			hits.append(u)
@@ -178,7 +181,7 @@ func _avalanche(center: Vector3, tick: float, final_dmg: float) -> void:
 func bot_fight(enemy: Hero, d: float, aim: Vector3) -> void:
 	if can_cast_id("e") and d > 3.5 and d < spell_value("e", "range") - 0.5:
 		cast_id("e", aim)
-	if can_cast_id("q") and d < 7.5:
+	if can_cast_id("q") and d < 14.0:
 		cast_id("q", aim)
 	if can_cast_id("r") and d < 9.0 and (enemy.is_stunned() or enemy.hp / enemy.max_hp < 0.7):
 		cast_id("r", aim)
@@ -246,6 +249,7 @@ func _build_visual() -> void:
 		"spikes": "Spell_Spikes",
 		"harden": "Spell_Harden",
 		"roll": "Spell_Roll",
+		"roll_long": "Spell_Roll_Long",
 		"avalanche": "Spell_Avalanche",
 		"channel": "Channel",
 	})

@@ -478,9 +478,9 @@ static func ice_spikes(pos: Vector3, radius: float, color: Color, duration: floa
 
 ## Le sol se soulève (charges, séismes, atterrissages) : onde de poussière qui court au ras du sol,
 ## pics de roche taillée qui jaillissent en vague depuis le centre, lézardes ramifiées d'où monte
-## la poussière, pierres projetées qui retombent et roulent.
-static func ground_slam(pos: Vector3, radius: float, color: Color) -> void:
-	NetEvents.fx("sp.ground_slam", [pos, radius, color])
+## la poussière, pierres projetées qui retombent et roulent. `cracks` faux : sans lézardes (Golem).
+static func ground_slam(pos: Vector3, radius: float, color: Color, cracks := true) -> void:
+	NetEvents.fx("sp.ground_slam", [pos, radius, color, cracks])
 	var n := _holder(Vector3(pos.x, 0.0, pos.z), 4.2)
 	n.rotation.y = randf() * TAU
 	var dark := _stone(color.darkened(0.45))
@@ -519,7 +519,7 @@ static func ground_slam(pos: Vector3, radius: float, color: Color) -> void:
 		tw.tween_callback(clod.queue_free)
 	# Lézardes en zigzag, avec des branches, qui s'ouvrent du centre vers le bord.
 	var crevice := Effects._mat(Color(0.035, 0.025, 0.02, 0.9))
-	for k in 6:
+	for k in 6 if cracks else 0:
 		var a := TAU * k / 6.0 + randf_range(-0.3, 0.3)
 		var length := radius * randf_range(0.7, 1.05)
 		_crack(n, crevice, a, length, 0.16 + radius * 0.02, 0.0)
@@ -566,7 +566,7 @@ static func rock_spikes(from: Vector3, dir: Vector3, length: float, color: Color
 	var mid := _stone(color.darkened(0.18))
 	var travel := SPIKES_TRAVEL
 	var half := width * 0.5
-	var count := clampi(int(length * width * 1.35), 8, 48)
+	var count := clampi(int(length * width * 1.35), 8, 160)
 	for k in count:
 		var t := (k + 0.5) / count
 		var big := k % 2 == 0
@@ -583,10 +583,9 @@ static func rock_spikes(from: Vector3, dir: Vector3, length: float, color: Color
 		tw.tween_interval(randf_range(1.0, 1.3))
 		tw.tween_property(spike, "position:y", -h * 1.1, randf_range(0.6, 0.9)).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 		tw.tween_callback(spike.queue_free)
-	# Le sol se fend sous la rangée, des pierres sautent et la poussière suit la vague.
-	_crack(n, Effects._mat(Color(0.035, 0.025, 0.02, 0.9)), 0.0, length, width / 6.0, 0.0)
+	# Des pierres sautent et la poussière suit la vague.
 	var dust_col := Color(color.r * 0.6 + 0.3, color.g * 0.6 + 0.28, color.b * 0.6 + 0.24, 1.0)
-	var puffs := clampi(int(length / 2.0), 2, 6)
+	var puffs := clampi(int(length / 2.0), 2, 9)
 	for k in puffs:
 		var t := (k + 0.5) / puffs
 		var spot := Node3D.new()
@@ -683,7 +682,7 @@ static func boulder(pos: Vector3, radius: float, fall_time: float, color: Color)
 	tw.tween_interval(fall_time)
 	tw.tween_callback(func() -> void:
 		NetEvents.mute()
-		ground_slam(ground, radius, color)
+		ground_slam(ground, radius, color, false)
 		NetEvents.unmute())
 
 
@@ -1082,7 +1081,13 @@ static func stone_guard(u: Unit, color: Color, duration: float) -> void:
 	var life := mount.create_tween()
 	life.tween_method(func(_t: float) -> void:
 		if u.dead:
-			_stone_guard_end(u, mount, rocks), 0.0, 1.0, duration)
+			_stone_guard_end(u, mount, rocks)
+			return
+		# Roulade du Golem : les plaques, fixées au torse, traverseraient le sol ; elles se fondent
+		# dans le rocher et reparaissent quand il se relève.
+		var player := u.model.player
+		var rolling := String(player.current_animation).begins_with("Spell_Roll")
+		mount.visible = not (rolling and player.current_animation_position > 0.07 and player.current_animation_position < 0.62), 0.0, 1.0, duration)
 	life.tween_callback(func() -> void: _stone_guard_end(u, mount, rocks))
 
 

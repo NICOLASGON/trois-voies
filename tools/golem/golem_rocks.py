@@ -170,3 +170,90 @@ def assemble(groups, heap, targets, start=2, spread=13, travel=11, seed=5):
             frame[g] = _matrix(p0.lerp(p1, e) + UP * lift, q0.slerp(q1, e), c, s0.x + (1.0 - s0.x) * e)
         out.append(frame)
     return out
+
+
+BALL_RADIUS = 1.3  # rayon du rocher formé pour la Roulade
+
+
+def _middle(groups, pose):
+    """Milieu de la boîte qui contient toutes les pierres (sur l'axe du corps)."""
+    pts = [m @ p for g, m in pose.items() for p in groups[g]["pts"]]
+    return Vector([0.0] + [(min(p[k] for p in pts) + max(p[k] for p in pts)) * 0.5 for k in (1, 2)])
+
+
+def _boulder(groups, pose, mid):
+    """Place des pierres dans le rocher : {pierre: matrice}, centre à l'origine. Les masses sombres
+    restent au cœur ; les autres se répartissent en coque, leur face la plus plate vers l'extérieur."""
+    shell = []
+    for g, info in groups.items():
+        if info["inner"]:
+            continue
+        half = info["half"]
+        flat = min(range(3), key=lambda k: half[k])
+        a, b = [half[k] for k in range(3) if k != flat]
+        n = pose[g] @ info["center"] - mid
+        shell.append({"g": g, "n": n.normalized(), "flat": flat, "r": math.sqrt(a * b) / BALL_RADIUS})
+    # Les pierres se repoussent sur la sphère jusqu'à la couvrir régulièrement.
+    for _ in range(200):
+        push = [Vector() for _ in shell]
+        for i, p in enumerate(shell):
+            for j in range(i + 1, len(shell)):
+                q = shell[j]
+                delta = q["n"] - p["n"]
+                d = max(delta.length, 1e-4)
+                gap = 1.15 * (p["r"] + q["r"]) - d
+                if gap > 0.0:
+                    share = q["r"] / (p["r"] + q["r"])
+                    push[i] -= delta / d * gap * share * 0.3
+                    push[j] += delta / d * gap * (1.0 - share) * 0.3
+        for p, v in zip(shell, push):
+            p["n"] = (p["n"] + v).normalized()
+    out = {}
+    for p in shell:
+        info = groups[p["g"]]
+        q = pose[p["g"]].to_3x3().to_quaternion()
+        axis = q @ info["axes"].col[p["flat"]]
+        if axis.dot(p["n"]) < 0.0:
+            axis = -axis
+        q = axis.rotation_difference(p["n"]) @ q
+        reach = max((q @ (v - info["center"])).dot(p["n"]) for v in info["pts"])
+        out[p["g"]] = _matrix(p["n"] * (BALL_RADIUS - reach), q, info["center"])
+    for g, info in groups.items():
+        if g not in out:
+            c = pose[g] @ info["center"] - mid
+            reach = max((pose[g] @ v - mid).length for v in info["pts"])
+            out[g] = _matrix(c * min(1.0, 0.35 * BALL_RADIUS / max(reach, 1e-4)), pose[g].to_3x3().to_quaternion(),
+                             info["center"], min(1.0, 0.85 * BALL_RADIUS / max(info["half"])))
+    return out
+
+
+def roll(groups, poses, turns, dash):
+    """Roulade. `poses` : une {pierre: matrice repos -> monde} par image, corps ramassé mais sans
+    rotation. Les pierres se resserrent en un rocher de rayon BALL_RADIUS, qui fait `turns` tours
+    vers l'avant pendant les `dash` premières images, son point le plus bas toujours posé sur le sol.
+    Renvoie (mouvement du corps par image, {pierre: matrice} par image)."""
+    ref = poses[dash // 2]
+    boulder = _boulder(groups, ref, _middle(groups, ref))
+    spins, out = [], []
+    for f, pose in enumerate(poses):
+        ball = _smooth((f - 0.5) / 3.5) * (1.0 - _smooth((f - 15.5) / 4.5))
+        mid = _middle(groups, pose)
+        packed = {}
+        for g, m in pose.items():
+            c = groups[g]["center"]
+            _, q1, s1 = boulder[g].decompose()
+            q0 = m.to_3x3().to_quaternion()
+            if q0.dot(q1) < 0.0:
+                q1.negate()
+            packed[g] = _matrix((m @ c).lerp(mid + boulder[g] @ c, ball), q0.slerp(q1, ball), c,
+                                1.0 + (s1.x - 1.0) * ball)
+        u = min(max((f - 1.0) / (dash - 1.0), 0.0), 1.0)
+        angle = 2.0 * math.pi * turns * (1.0 - (1.0 - u) ** 2)
+        spin = Matrix.Translation(mid) @ Matrix.Rotation(angle, 4, "X") @ Matrix.Translation(-mid)
+        low = min((spin @ m @ p).z for g, m in packed.items() for p in groups[g]["pts"])
+        spin = Matrix.Translation(Vector((0.0, -mid.y * ball, -low))) @ spin
+        spins.append(spin)
+        out.append({g: spin @ m for g, m in packed.items()})
+        top = max((m @ p).z for g, m in out[-1].items() for p in groups[g]["pts"])
+        print(f"GOLEM roulade {turns} tour(s), image {f} : {math.degrees(angle):.0f}°, hauteur {top:.2f}")
+    return spins, out

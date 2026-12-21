@@ -161,27 +161,34 @@ ACTIONS["Spell_Harden"] = {"keys": [
 ]}
 
 
-# --- Roulade (E) : le golem se ramasse en boule et fait deux tours vers l'avant ---
-def _roll():
+# --- Roulade (E) : le golem se ramasse en rocher et roule vers l'avant ---
+# Les clés ne donnent que la posture (debout, en boule, réception) : golem_rocks.roll resserre les
+# pierres en boule, la fait tourner et la garde posée sur le sol. Le déplacement du jeu (Hero.dash_to,
+# accélération « QUAD OUT ») dure les ROLL_DASH premières images : la rotation suit la même courbe.
+ROLL_DASH = 20
+
+
+def _roll(turns):
     tuck = {
+        "hips": ((20, 0, 0), (0, 0, -0.10)),
         "spine": (38, 0, 0), "chest": (34, 0, 0), "head": (30, 0, 0),
         "ua": (-25, 34, -66), "la": (0, 0, -100), "hd": (0, 0, -20),
         "ul": (-100, -6, 0), "ll": (112, 0, 0), "ft": (-20, 0, 0),
     }
-    keys = [(0, P(N, ul=(-22, -6, 10), ll=(40, 0, 0), ft=(-18, 0, 0)), B),
-            (4, P(tuck, hips=((20, 0, 0), (0, 0, -0.10))), LIN)]
-    turns = 2
-    for f in range(5, 17):
-        a = 20 + 360.0 * turns * (f - 4) / 12.0
-        keys.append((f, {"hips": ((a, 0, 0), (0, 0, -0.10))}, LIN))
-    keys.append((17, P(tuck, hips=((360 * turns + 20, 0, 0), (0, 0, -0.10))), B))
-    end = P(N, hips=((360 * turns + 4, 0, 0), (0, 0.04, -0.12)), ul=(-22, -6, 10), ll=(40, 0, 0), ft=(-18, 0, 0))
-    keys.append((20, P(end, hips=((360 * turns + 14, 0, 0), (0, 0.0, -0.34)), spine=(16, 0, 0), ua=(10, 50, -10)), B))
-    keys.append((26, end, B))
-    return {"keys": keys, "ik": [(0, 1.0), (3, 0.0), (17, 0.0), (20, 1.0)]}
+    start = P(N, ul=(-22, -6, 10), ll=(40, 0, 0), ft=(-18, 0, 0))
+    keys = [
+        (0, start, B),
+        (4, P(tuck), B),
+        (16, P(tuck), B),
+        (20, P(start, hips=((14, 0, 0), (0, 0.0, -0.34)), spine=(16, 0, 0), ua=(10, 50, -10)), B),
+        (26, start, B),
+    ]
+    return {"keys": keys, "ik": [(0, 1.0), (3, 0.0), (17, 0.0), (20, 1.0)], "rocks": ("roll", turns, ROLL_DASH)}
 
 
-ACTIONS["Spell_Roll"] = _roll()
+# Un tour pour une course courte, deux pour une longue (voir ROLL_TURN dans golem.gd).
+ACTIONS["Spell_Roll"] = _roll(1)
+ACTIONS["Spell_Roll_Long"] = _roll(2)
 
 # --- Éboulement (R) : les deux poings levés au ciel s'abattent ensemble sur le sol ---
 ACTIONS["Spell_Avalanche"] = {"keys": [

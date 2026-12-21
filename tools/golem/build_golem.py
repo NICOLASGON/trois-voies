@@ -188,7 +188,7 @@ def _half(points, plane_co, plane_no):
 CHUNKS = []  # {"obj", "part", "bone", "col", "glow", "group"}
 # Pierres mobiles : chaque bloc (ou groupe de blocs solidaires) a son os, enfant de l'os anatomique,
 # immobile sauf quand le golem s'écroule ou se rassemble. nom -> {"bone" (parent), "center",
-# "axes" (repère du bloc au repos), "half" (demi-axes)}.
+# "axes" (repère du bloc au repos), "half" (demi-axes), "pts" (sommets au repos)}.
 GROUPS = {}
 ROCK_PREFIX = "rock."
 
@@ -259,6 +259,7 @@ def rock(name, part, bone, c, r, col=STONE, seed=0, rot=(0, 0, 0), box=1.0, jitt
                              "half": Vector([max((hi[i] - lo[i]) * 0.5, 0.05) for i in range(3)]),
                              # Masse sombre logée dans le corps : elle rapetisse quand il s'écroule.
                              "inner": (col == DARK and max(r) > 0.3) if inner is None else inner}
+        GROUPS[gname].setdefault("pts", []).extend(wp)  # sommets au repos (contact au sol de la Roulade)
         CHUNKS.append({"obj": ob, "part": part, "bone": bone, "col": col, "glow": glow, "zr": zr, "group": gname})
         made.append(ob)
     if split and core:

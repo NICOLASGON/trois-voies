@@ -133,7 +133,7 @@ const ANIM_SOUNDS := {
 	"block": "metal", "oath": "metal", "banner": "metal",
 	"hook": "chain", "bite": "monster", "shout": "roar",
 	"overheat": "fire", "vent": "fire",
-	"spikes": "slam", "harden": "stones", "roll": "whoosh", "avalanche": "roar",
+	"spikes": "slam", "harden": "stones", "roll": "whoosh", "roll_long": "whoosh", "avalanche": "roar",
 	"fireball": "whoosh", "ignite": "cast", "breath": "roar", "eruption": "roar",
 	"ward": "gem",
 	"plant": "build", "prone_in": "cloth", "prone_out": "cloth",

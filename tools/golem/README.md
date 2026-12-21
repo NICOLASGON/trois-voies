@@ -38,7 +38,7 @@ Panneau latéral de la vue 3D (touche N), onglet « Golem » : un bouton par ani
 | `build_golem.py` | Point d'entrée : blocs de roche (`build_chunks`), palette et texture, squelette, rendus. |
 | `golem_actions.py` | Les animations, pose par pose (30 images/s). |
 | `golem_anim.py` | Squelette de contrôle (jambes en cinématique inverse), cuisson des animations, export glTF. |
-| `golem_rocks.py` | Chute des pierres à la mort et rassemblement à la réapparition. |
+| `golem_rocks.py` | Chute des pierres à la mort, rassemblement à la réapparition, rocher de la Roulade. |
 | `golem_viewer.py` | Panneau de lecture des animations dans Blender. |
 | `StoneGolem.blend` | Dernière construction, pour ouvrir le modèle sans le reconstruire. |
 
@@ -46,9 +46,10 @@ Panneau latéral de la vue 3D (touche N), onglet « Golem » : un bouton par ani
 
 - Squelette « Rig_Large » de KayKit (23 os, mêmes noms et proportions que le Clanker), plus un os
   par pierre (`rock.*`, 66 en tout), enfant de l'os du membre qui la porte.
-- Les os `rock.*` ne bougent que dans `Death` (écroulement simulé pierre par pierre) et `Spawn`
-  (rassemblement).
+- Les os `rock.*` ne bougent que dans `Death` (écroulement simulé pierre par pierre), `Spawn`
+  (rassemblement) et `Spell_Roll*` (les pierres se resserrent en un rocher qui roule).
 - Maillages `StoneGolem_Body/Head/ArmLeft/ArmRight/LegLeft/LegRight`, texture en palette à dégradés,
   matériau `Glow` émissif pour les yeux, le cœur et les runes.
-- Animations : `Idle`, `Run`, `Attack_R`, `Attack_L`, `Spell_Spikes`, `Spell_Harden`, `Spell_Roll`,
+- Animations : `Idle`, `Run`, `Attack_R`, `Attack_L`, `Spell_Spikes`, `Spell_Harden`, `Spell_Roll` (un tour),
+  `Spell_Roll_Long` (deux tours),
   `Spell_Avalanche`, `Channel`, `Hit`, `Taunt`, `Death`, `Spawn` (rôles : voir `scripts/units/golem.gd`).
