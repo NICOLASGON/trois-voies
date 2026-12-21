@@ -661,6 +661,23 @@ func _setup_window() -> void:
 		return
 	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN)
 	Input.mouse_mode = Input.MOUSE_MODE_CONFINED
+	if not _launched:
+		_launched = true
+		_claim_foreground()
+
+
+static var _launched := false ## vrai dès le premier affichage (la scène est rechargée à chaque partie)
+
+
+## Au lancement, macOS donne au plein écran son propre bureau, mais laisse parfois l'application
+## précédente au premier plan pendant la bascule : le jeu tournait alors caché derrière elle.
+func _claim_foreground() -> void:
+	if OS.get_name() != "macOS":
+		return
+	for k in 3:
+		await get_tree().create_timer(0.8, true, false, true).timeout
+		if not DisplayServer.window_is_focused():
+			DisplayServer.window_move_to_foreground()
 
 
 ## --windowed : fenêtre sur une moitié de l'écran (hôte à gauche, client à droite), pour lancer
