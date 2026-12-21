@@ -134,12 +134,11 @@ func _gui_input(event: InputEvent) -> void:
 		if event.button_index == MOUSE_BUTTON_LEFT and (event.meta_pressed or event.alt_pressed) and Game.local_hero != null:
 			Net.send_command(Game.local_hero, HeroCommands.ping(to_world(event.position)))
 		elif event.button_index == MOUSE_BUTTON_LEFT and rig != null:
-			rig.locked = false
-			rig.focus(to_world(event.position))
+			rig.peek(to_world(event.position))
 		elif event.button_index == MOUSE_BUTTON_RIGHT and Game.local_hero != null:
 			InputTrace.log("ordre move %s | source mini-carte" % InputTrace.v(to_world(event.position)))
 			Net.send_command(Game.local_hero, HeroCommands.move(to_world(event.position)))
 		accept_event()
 	elif event is InputEventMouseMotion and event.button_mask & MOUSE_BUTTON_MASK_LEFT and rig != null:
-		rig.focus(to_world(event.position))
+		rig.peek(to_world(event.position))
 		accept_event()

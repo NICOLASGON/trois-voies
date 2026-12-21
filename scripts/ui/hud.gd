@@ -89,7 +89,7 @@ func _ready() -> void:
 	help.visible = false
 	help.label_settings = UiStyle.label_settings(15, Color(0.86, 0.8, 0.66), 4, UiStyle.body())
 	help.label_settings.line_spacing = 0.0
-	help.text = "Clic droit : se déplacer / attaquer   ·   Clic gauche : attaquer la cible\n%s %s %s %s : viser un sort, clic gauche pour lancer (clic droit / Échap : annuler)\nCtrl + %s %s %s %s : apprendre un sort   ·   Ctrl + %s : bonus d'attributs (ou clic sur le +)\n%s : attaque-déplacement   ·   %s : stop   ·   %s : rappel   ·   %s : boutique   ·   1 à 6 : objets\nEspace : recentrer   ·   %s : verrouiller la caméra   ·   Molette : zoom\nCmd + clic gauche : signal à l'équipe   ·   Entrée : message à l'équipe (Maj + Entrée : à tous)\nF11 : plein écran   ·   Échap : menu" % [
+	help.text = "Clic droit : se déplacer / attaquer   ·   Clic gauche : attaquer la cible\n%s %s %s %s : viser un sort, clic gauche pour lancer (clic droit / Échap : annuler)\nCtrl + %s %s %s %s : apprendre un sort   ·   Ctrl + %s : bonus d'attributs (ou clic sur le +)\n%s : attaque-déplacement   ·   %s : stop   ·   %s : rappel   ·   %s : boutique   ·   1 à 6 : objets\nEspace : recentrer   ·   %s : verrouiller la caméra   ·   Molette : zoom (enfoncée : déplacer la vue)\nCmd + clic gauche : signal à l'équipe   ·   Entrée : message à l'équipe (Maj + Entrée : à tous)\nF11 : plein écran   ·   Échap : menu" % [
 		HeroPanel.key_label(KEY_Q), HeroPanel.key_label(KEY_W), HeroPanel.key_label(KEY_E), HeroPanel.key_label(KEY_R),
 		HeroPanel.key_label(KEY_Q), HeroPanel.key_label(KEY_W), HeroPanel.key_label(KEY_E), HeroPanel.key_label(KEY_R),
 		HeroPanel.key_label(KEY_T),

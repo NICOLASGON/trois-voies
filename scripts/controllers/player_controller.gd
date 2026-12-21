@@ -138,7 +138,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		# Mort, la touche de rappel sert au rachat (réapparition immédiate contre de l'or).
 		_send(HeroCommands.buyback() if hero.dead else HeroCommands.recall())
 	elif event.is_action_pressed("camera_lock"):
-		rig.locked = not rig.locked
+		CameraRig.set_locked(not CameraRig.locked)
+		Game.announcement.emit("Caméra verrouillée sur le héros" if CameraRig.locked else "Caméra libre", UiStyle.CREAM)
 
 
 # --- Visée des sorts -------------------------------------------------------

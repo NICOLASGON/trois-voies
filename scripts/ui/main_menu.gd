@@ -28,6 +28,7 @@ var _host: Control
 var _join: Control
 var _online_page: Control
 var _settings: Control
+var _header: Control ## grand titre : masqué sur la page Paramètres, trop haute pour lui
 var _foot: Label ## pied de page (version) : masqué sur la page Paramètres, trop haute pour lui
 var _update: UpdateBanner ## masqué lui aussi sur la page Paramètres
 var _name: LineEdit
@@ -67,6 +68,7 @@ func _ready() -> void:
 	header.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	header.draw.connect(_draw_header.bind(header))
 	col.add_child(header)
+	_header = header
 
 	_status = MenuKit.StatusBanner.new(PANEL_W + 160.0)
 	col.add_child(_status)
@@ -147,6 +149,7 @@ func _panel(width: float) -> Array:
 func _show(page: Control) -> void:
 	for p in [_home, _lan, _host, _join, _online_page, _settings]:
 		p.visible = p == page
+	_header.visible = page != _settings
 	_foot.visible = page != _settings
 	_update.allowed = page != _settings
 	_foot.text = "Version %s" % ProjectSettings.get_setting("application/config/version", "dev")

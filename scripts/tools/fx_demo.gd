@@ -68,7 +68,7 @@ func _ready() -> void:
 	if shots_dir != "" and not only.is_empty():
 		Engine.time_scale = 0.2
 	main.camera_rig.follow = null
-	main.camera_rig.locked = false
+	CameraRig.locked = false
 	main.camera_rig.distance = 30.0 if only.is_empty() else 21.0
 	_run()
 

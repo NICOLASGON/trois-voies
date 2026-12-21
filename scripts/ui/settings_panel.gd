@@ -1,7 +1,7 @@
 class_name SettingsPanel
 extends RefCounted
-## Réglages d'image et de son, communs à la page Paramètres du menu principal et au menu Échap
-## de la partie : chaque changement s'applique et s'enregistre aussitôt (GraphicsSettings, Music, Sfx).
+## Réglages d'image, de caméra et de son, communs à la page Paramètres du menu principal et au menu Échap
+## de la partie : chaque changement s'applique et s'enregistre aussitôt (GraphicsSettings, CameraRig, Music, Sfx).
 
 
 ## Ajoute les réglages à la colonne `box` (largeur des rubriques : `width`). `host` sert à trouver
@@ -19,6 +19,17 @@ static func build(box: VBoxContainer, width: float, host: Node) -> void:
 	c.add_child(sync)
 	box.add_child(c)
 	box.add_child(MenuKit.label("Moins d'images et des ombres plus basses ménagent la batterie.", 15, Color(UiStyle.MUTED, 0.8), UiStyle.italic(), HORIZONTAL_ALIGNMENT_CENTER, 3))
+	CameraRig.load_settings()
+	box.add_child(MenuKit.rubric("Caméra", width))
+	var cam_row := CenterContainer.new()
+	var lock := MenuKit.Seal.new("Toujours centrée sur le héros", CameraRig.locked)
+	lock.toggled.connect(CameraRig.set_locked)
+	# La touche Y a pu changer le réglage depuis la dernière ouverture.
+	lock.visibility_changed.connect(func() -> void:
+		lock.set_pressed_no_signal(CameraRig.locked)
+		lock.queue_redraw())
+	cam_row.add_child(lock)
+	box.add_child(cam_row)
 	box.add_child(MenuKit.rubric("Musique", width))
 	var music := MenuKit.Choice.new(Music.VOLUME_LABELS, Music.volume)
 	music.selected.connect(Music.set_volume)

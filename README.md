@@ -205,8 +205,9 @@ Les touches suivent la **position** QWERTY : sur AZERTY, les sorts sont **A Z E 
 | Objets à actif | 1 à 6 (rangée des chiffres, sans Maj), selon l'emplacement dans la besace |
 | Rappel à la base | B |
 | Boutique | P, ou clic sur la bourse (achats à l'église) : clic pour lire, double-clic ou clic droit pour acheter, clic droit sur la besace pour revendre |
-| Recentrer / verrouiller la caméra | Espace / Y |
-| Caméra | bords de l'écran, flèches, molette, mini-carte |
+| Recentrer la caméra | Espace (maintenu) |
+| Verrouiller la caméra sur le héros | Y, ou « Toujours centrée sur le héros » dans les Paramètres (choix mémorisé) |
+| Caméra | bords de l'écran, flèches, molette enfoncée (faire glisser la vue), mini-carte ; molette pour zoomer. Caméra verrouillée : molette enfoncée ou mini-carte pour regarder ailleurs, retour sur le héros au relâchement |
 | Plein écran / fenêtre | F11 |
 | Menu (pause, abandonner, menu principal, quitter) | Échap |
 | Discussion (en réseau) | Entrée pour écrire et envoyer, Échap pour fermer |

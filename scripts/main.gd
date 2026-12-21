@@ -194,7 +194,7 @@ func _ready() -> void:
 		if not Game.autotest:
 			player.set_controller(0)
 	if camera_override != Vector3.INF:
-		camera_rig.locked = false
+		CameraRig.locked = false
 		camera_rig.follow = null
 		camera_rig.distance = camera_override.y
 		camera_rig._update_camera()
@@ -283,7 +283,7 @@ func _build_presentation(local: Hero, control := true) -> void:
 
 	Game.game_over.connect(_on_game_over)
 	if Game.autotest:
-		camera_rig.locked = true
+		CameraRig.locked = true
 
 
 ## Solo (et hôte en v1) : le joueur au milieu côté bleu, l'adversaire en face, puis les coéquipiers
@@ -369,7 +369,7 @@ func _join_running_game(welcome: Dictionary) -> void:
 	player = h
 	_build_presentation(h)
 	if Net.net_bot or spell_test:
-		camera_rig.locked = true # test piloté : la caméra suit le héros
+		CameraRig.locked = true # test piloté : la caméra suit le héros
 	print("[net] partie rejointe : %s (équipe %s)%s" % [h.display_name, Game.TEAM_NAMES[h.team], " après reconnexion" if Net.rejoined else ""])
 	started = true
 
