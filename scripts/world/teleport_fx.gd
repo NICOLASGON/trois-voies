@@ -290,9 +290,10 @@ static func dissolve_stop(u: Unit) -> void:
 	if tw != null and tw.is_valid():
 		tw.kill()
 	for e: Array in st.saved:
-		var mi := e[0] as MeshInstance3D
-		if not is_instance_valid(mi):
+		# Un décor éphémère du corps (éclat, plaque…) a pu disparaître entre-temps : à vérifier avant le cast.
+		if not is_instance_valid(e[0]):
 			continue
+		var mi := e[0] as MeshInstance3D
 		if e[1] < 0:
 			mi.material_override = e[2]
 		else:
