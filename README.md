@@ -247,6 +247,8 @@ gh release create v1.0.2 build/TroisVoies-1.0.2-* --title "Trois Voies 1.0.2" --
 
 Le jeu compare l'étiquette de la release à sa propre version, nombre par nombre (`v1.10.0` est plus récente que `1.9.3`). Il ignore les brouillons et les préversions : cocher « pre-release » permet de publier une version sans la proposer aux joueurs. Il reconnaît l'archive de sa plateforme à la fin de son nom (`-macos.dmg`, `-windows.zip`, `-linux.tar.gz`), contrôle sa taille et l'empreinte SHA-256 que GitHub annonce, prépare la nouvelle version à côté de l'ancienne, les échange, puis se relance. L'ancienne version est effacée au lancement suivant. Si le joueur est parti en partie pendant le téléchargement, la version reste prête et s'installe à la relance qu'il demande depuis le menu, ou à la fermeture du jeu.
 
+Si les racines de certificats du système ne permettent pas de joindre GitHub (Windows n'en installe beaucoup qu'à la demande), le jeu recommence avec les siennes, `assets/certs/ca-bundle.crt` : liste de Mozilla, à renouveler de temps en temps depuis https://curl.se/docs/caextract.html.
+
 Depuis l'éditeur, sans affichage (`--headless`) ou avec `--no-update`, le jeu ne vérifie rien. Pour les essais : `--update-version=1.0.0` (version installée supposée, force la vérification) et `--update-now` (lance l'installation sans attendre le clic).
 
 ## Architecture

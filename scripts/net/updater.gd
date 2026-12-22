@@ -35,6 +35,8 @@ enum State { IDLE, CHECKING, AVAILABLE, DOWNLOADING, INSTALLING, READY, RESTARTI
 const REPO := "NICOLASGON/trois-voies"
 const LATEST_URL := "https://api.github.com/repos/%s/releases/latest"
 const WORK_DIR := "user://update"
+## Racines de confiance de Mozilla (celles de Godot 4.8), en secours de celles du système : voir _trust().
+const CA_BUNDLE := "res://assets/certs/ca-bundle.crt"
 const ARCHIVES := {"macOS": "-macos.dmg", "Windows": "-windows.zip", "Linux": "-linux.tar.gz"}
 
 var state := State.IDLE
@@ -49,6 +51,7 @@ var _asset := {} ## archive de la plateforme : name, url, size, sha256
 var _manual := false ## le jeu ne peut pas se remplacer lui-même : renvoi vers la page de la release
 var _auto := false ## --update-now
 var _target := "" ## ce que la mise à jour remplace : le paquet .app sous macOS, l'exécutable ailleurs
+var _bundled_roots := false ## les racines du système ne suffisent pas : requêtes faites avec CA_BUNDLE
 var _check: HTTPRequest
 var _download: HTTPRequest
 var _thread: Thread
@@ -96,6 +99,7 @@ func check() -> void:
 		return
 	_check = HTTPRequest.new()
 	_check.timeout = 15.0
+	_trust(_check)
 	add_child(_check)
 	_check.request_completed.connect(_on_checked)
 	if _check.request(LATEST_URL % REPO, _headers(PackedStringArray(["Accept: application/vnd.github+json"]))) != OK:
@@ -109,6 +113,9 @@ func _on_checked(result: int, code: int, _response_headers: PackedStringArray, b
 	_check.queue_free()
 	_check = null
 	state = State.IDLE
+	if _retry_with_bundled_roots(result):
+		check()
+		return
 	var data: Variant = null
 	if result == HTTPRequest.RESULT_SUCCESS and code == 200:
 		data = JSON.parse_string(body.get_string_from_utf8())
@@ -193,11 +200,16 @@ func install() -> void:
 		open_page()
 		return
 	error = ""
+	_start_download()
+
+
+func _start_download() -> void:
 	var dir := ProjectSettings.globalize_path(WORK_DIR)
 	remove_tree(dir)
 	DirAccess.make_dir_recursive_absolute(dir)
 	_download = HTTPRequest.new()
 	_download.use_threads = true
+	_trust(_download)
 	_download.download_chunk_size = 1 << 20
 	_download.download_file = dir.path_join(String(_asset.name))
 	add_child(_download)
@@ -240,6 +252,9 @@ func _stop_download() -> void:
 func _on_downloaded(result: int, code: int, _response_headers: PackedStringArray, _body: PackedByteArray) -> void:
 	var archive := _download.download_file
 	_stop_download()
+	if _retry_with_bundled_roots(result):
+		_start_download()
+		return
 	if result != HTTPRequest.RESULT_SUCCESS or code != 200:
 		print("[maj] téléchargement interrompu (résultat %d, code HTTP %d)" % [result, code])
 		remove_tree(ProjectSettings.globalize_path(WORK_DIR))
@@ -352,6 +367,27 @@ func _headers(extra := PackedStringArray()) -> PackedStringArray:
 	var headers := PackedStringArray(["User-Agent: TroisVoies/%s" % current]) # exigé par l'API GitHub
 	headers.append_array(extra)
 	return headers
+
+
+## Racines de confiance d'une requête : celles du système, sauf si elles ont déjà échoué. Windows
+## n'installe beaucoup de racines qu'au premier besoin de ses propres API ; Godot ne lit que celles déjà
+## présentes et refuse alors le certificat de GitHub. Le système passe d'abord : lui seul connaît la
+## racine d'un antivirus ou d'un proxy d'entreprise qui inspecte le trafic.
+func _trust(request: HTTPRequest) -> void:
+	if not _bundled_roots:
+		return
+	var roots := X509Certificate.new()
+	if roots.load(CA_BUNDLE) == OK:
+		request.set_tls_options(TLSOptions.client(roots))
+
+
+## Vrai (une seule fois) si la requête est à refaire avec les racines embarquées.
+func _retry_with_bundled_roots(result: int) -> bool:
+	if result != HTTPRequest.RESULT_TLS_HANDSHAKE_ERROR or _bundled_roots:
+		return false
+	print("[maj] certificat refusé avec les racines du système, nouvel essai avec celles du jeu")
+	_bundled_roots = true
+	return true
 
 
 ## Champ texte d'une réponse JSON ("" s'il manque ou n'est pas une chaîne).
