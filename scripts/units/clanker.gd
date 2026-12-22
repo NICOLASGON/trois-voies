@@ -4,7 +4,8 @@ extends Hero
 ##  Q  Grappin à vapeur : poing lancé en ligne (11 à 14 m selon le rang) ; attire le première unité touchée, alliée comprise (sans dégâts).
 ##  W  Surchauffe : armure renforcée ; brûle les ennemis proches pendant 5 s.
 ##  E  Propulsion : ruée propulsée par ses échappements ; dégâts et ralentissement à l'arrivée.
-##  R  Décharge de vapeur : après 0,6 s, souffle les ennemis autour, les repousse et les ralentit (niveaux 6, 11 et 16).
+##  R  Électro-aimant : pendant 2,5 s, traîne vers lui tous les ennemis à 8 m, sans cesser de marcher ni de se battre ;
+##     une surtension blesse et étourdit alors ceux qui sont restés près de lui (niveaux 6, 11 et 16). Un étourdissement le coupe.
 
 const STEAM := Color(0.85, 0.88, 0.9)
 const BRASS := Color(0.95, 0.7, 0.3)
@@ -12,10 +13,20 @@ const HEAT := Color(1.0, 0.45, 0.15)
 const OVERHEAT_TIME := 5.0
 const OVERHEAT_RADIUS := 3.0
 const BOOST_RADIUS := 2.5
-const VENT_RADIUS := 5.0
+const MAGNET_RADIUS := 8.0
+const MAGNET_TIME := 2.5
+const MAGNET_TICK := 0.5 ## cinq impulsions de dégâts sur la durée
+const MAGNET_SLOW := 0.3
+## Traction (m/s) au bord du champ et au contact. Un héros ralenti marche à environ 5,4 m/s : il peut
+## encore s'échapper par le bord, plus en deçà de 5 m, sauf avec un sort de déplacement.
+const MAGNET_PULL_EDGE := 4.0
+const MAGNET_PULL_CORE := 7.5
+const SURGE_RADIUS := 3.5
 
 var overheat_left := 0.0
 var _heat_tick := 0.0
+var magnet_left := 0.0
+var _magnet_tick := 0.0
 
 
 func _init() -> void:
@@ -62,11 +73,11 @@ func _init() -> void:
 			"ranks": {"damage": [60, 105, 150, 195], "range": [5.5, 6.0, 6.5, 7.0], "cooldown": [15.0, 14.0, 13.0, 12.0], "mana": [50, 50, 50, 50]},
 			"scale": {"damage": {"lvl": 9.0, "ad": 0.4}},
 			"tip": [["Dégâts", "damage", ""], ["Distance", "range", "m"]]},
-		{"id": "r", "name": "Décharge de vapeur", "desc": "Après 0,6 s, souffle tous les ennemis autour : dégâts, recul et ralentissement de 50 % pendant 2 s.", "ult": true,
-			"cd": 0.0, "range": VENT_RADIUS, "aim": "self", "icon": "steam",
-			"ranks": {"damage": [180, 270, 360], "cooldown": [80.0, 70.0, 60.0], "mana": [110, 135, 160]},
-			"scale": {"damage": {"lvl": 12.0, "ad": 0.7}},
-			"tip": [["Dégâts", "damage", ""]]},
+		{"id": "r", "name": "Électro-aimant", "desc": "Pendant 2,5 s, devient un aimant géant : tous les ennemis à 8 m sont traînés vers lui, ralentis de 30 % et blessés toutes les 0,5 s, pendant qu'il continue de marcher et de se battre. Une surtension frappe ensuite les ennemis à 3,5 m : dégâts et étourdissement. Être étourdi coupe l'aimant.", "ult": true,
+			"cd": 0.0, "range": MAGNET_RADIUS, "aim": "self", "icon": "magnet",
+			"ranks": {"tick": [16, 24, 32], "damage": [140, 210, 280], "stun": [1.0, 1.25, 1.5], "cooldown": [90.0, 80.0, 70.0], "mana": [110, 135, 160]},
+			"scale": {"tick": {"lvl": 1.0}, "damage": {"lvl": 8.0, "ad": 0.5}},
+			"tip": [["Dégâts par impulsion", "tick", ""], ["Dégâts de la surtension", "damage", ""], ["Étourdissement", "stun", "s"]]},
 	]
 	# Grappin d'abord (engagement), Surchauffe ensuite, Propulsion en dernier.
 	bot_skill_order = ["q", "w", "q", "e", "q", "r", "q", "w", "w", "w", "r", "e", "e", "e", "s",
@@ -105,11 +116,10 @@ func _cast_ability(id: String, dir: Vector3, dist: float, _point: Vector3) -> bo
 			dash_to(dest, 0.3)
 			get_tree().create_timer(0.3, false).timeout.connect(_land.bind(spell_value("e", "damage")))
 		"r":
-			anim("vent", 0.7)
-			busy_time = 0.6
-			stop_moving()
-			Effects.telegraph(global_position, VENT_RADIUS, STEAM, 0.6)
-			get_tree().create_timer(0.6, false).timeout.connect(_vent.bind(spell_value("r", "damage")))
+			anim("magnet", 0.5)
+			magnet_left = MAGNET_TIME
+			_magnet_tick = 0.0
+			SpellFx.magnet(self, MAGNET_RADIUS, SURGE_RADIUS, MAGNET_TIME)
 		_:
 			return false
 	return true
@@ -125,22 +135,16 @@ func _land(dmg: float) -> void:
 		u.apply_slow(0.4, 1.5)
 
 
-func _vent(dmg: float) -> void:
-	if dead:
-		return
-	SpellFx.steam(global_position, VENT_RADIUS, STEAM, 0.5)
-	SpellFx.steam(global_position, 1.0, STEAM, 0.5, false)
-	for u in Game.find_units(global_position, VENT_RADIUS, ability_can_hit):
-		u.take_damage(dmg, self)
-		u.apply_slow(0.5, 2.0)
-		var away := u.global_position - global_position
-		away.y = 0.0
-		u.knockback(away if away.length() > 0.1 else Vector3.FORWARD, 3.0, 0.25)
-
-
 func _physics_process(delta: float) -> void:
 	super._physics_process(delta)
-	if overheat_left <= 0.0 or dead or not simulated:
+	if dead or not simulated:
+		return
+	_process_overheat(delta)
+	_process_magnet(delta)
+
+
+func _process_overheat(delta: float) -> void:
+	if overheat_left <= 0.0:
 		return
 	overheat_left -= delta
 	_heat_tick -= delta
@@ -152,8 +156,71 @@ func _physics_process(delta: float) -> void:
 			u.take_damage(burn, self)
 
 
+func _process_magnet(delta: float) -> void:
+	if magnet_left <= 0.0:
+		return
+	magnet_left -= delta
+	_magnet_tick -= delta
+	var pulse := _magnet_tick <= 0.0
+	if pulse:
+		_magnet_tick += MAGNET_TICK
+	var tick := spell_value("r", "tick")
+	for u in Game.find_units(global_position, MAGNET_RADIUS, ability_can_hit):
+		if pulse:
+			u.take_damage(tick, self)
+			if u.dead:
+				continue
+		if magnet_can_pull(self, u):
+			u.apply_slow(MAGNET_SLOW, 0.2)
+			_drag(u, delta)
+	if magnet_left <= 0.0:
+		_surge(spell_value("r", "damage"), spell_value("r", "stun"))
+
+
+## Vrai si l'aimant de `by` déplace `u` : tout ennemi mobile (sert aussi aux arcs de MagnetFx).
+static func magnet_can_pull(by: Unit, u: Unit) -> bool:
+	return u.team != by.team and u.can_move and u.targetable and not u.invulnerable
+
+
+## Rapproche `u` pendant `delta` secondes, d'autant plus fort qu'il est près, sans lui faire traverser de mur.
+func _drag(u: Unit, delta: float) -> void:
+	var to_me := global_position - u.global_position
+	to_me.y = 0.0
+	var gap := to_me.length() - (radius + u.radius + 0.3)
+	if gap <= 0.0:
+		return
+	var pull := lerpf(MAGNET_PULL_CORE, MAGNET_PULL_EDGE, clampf(gap / MAGNET_RADIUS, 0.0, 1.0))
+	var step := minf(pull * delta, gap)
+	var dest := Game.snap_to_nav(u.global_position + to_me.normalized() * step)
+	# Contre un mur, il glisse le long ; un point ramené plus loin serait de l'autre côté.
+	if u.flat_dist_to(dest) <= step * 1.5 + 0.05:
+		u.global_position = Vector3(dest.x, u.global_position.y, dest.z)
+
+
+## Fin de l'aimant : l'énergie accumulée se décharge d'un coup autour de lui.
+func _surge(dmg: float, stun: float) -> void:
+	magnet_left = 0.0
+	anim("surge", 0.6)
+	SpellFx.magnet_stop(self)
+	SpellFx.magnet_surge(global_position, SURGE_RADIUS)
+	for u in Game.find_units(global_position, SURGE_RADIUS, ability_can_hit):
+		if u.kind == Kind.HERO:
+			SpellFx.lightning(global_position + Vector3(0, height, 0), u.global_position + Vector3(0, u.height * 0.5, 0), MagnetFx.FIELD)
+		u.take_damage(dmg, self)
+		u.apply_stun(stun)
+
+
+## Un étourdissement coupe l'aimant, sans surtension.
+func _on_crowd_controlled() -> void:
+	super._on_crowd_controlled()
+	if magnet_left > 0.0 and stun_time > 0.0:
+		magnet_left = 0.0
+		SpellFx.magnet_stop(self)
+
+
 func _on_death() -> void:
 	overheat_left = 0.0
+	magnet_left = 0.0 # MagnetFx s'éteint de lui-même à la mort
 	super._on_death()
 
 
@@ -164,7 +231,7 @@ func bot_fight(enemy: Hero, d: float, aim: Vector3) -> void:
 		cast_id("e", aim)
 	if can_cast_id("w") and d < OVERHEAT_RADIUS:
 		cast_id("w", global_position)
-	if can_cast_id("r") and d < VENT_RADIUS - 1.5:
+	if can_cast_id("r") and d < MAGNET_RADIUS - 3.0:
 		cast_id("r", global_position)
 
 
@@ -192,6 +259,7 @@ func _build_visual() -> void:
 		"hook": "Unarmed_Melee_Attack_Punch_B",
 		"overheat": "Spellcast_Raise",
 		"boost": "Dodge_Forward",
-		"vent": "Spellcast_Long",
+		"magnet": "Spellcast_Raise",
+		"surge": "Spellcast_Long",
 		"channel": "Spellcasting",
 	})

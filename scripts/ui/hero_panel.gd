@@ -993,10 +993,13 @@ func _draw_icon(icon: String, r: Rect2, c: Color) -> void:
 			draw_rect(Rect2(cx + Vector2(-2, -12), Vector2(20, 24)), c)
 			for k in 3:
 				draw_line(cx + Vector2(-6, -8 + k * 8), cx + Vector2(-22, -10 + k * 10), c, 3.0)
-		"steam": # volutes de vapeur
-			for k in 3:
-				draw_arc(cx + Vector2(-12 + k * 12, 4 - k * 6), 8.0, PI * 0.9, PI * 2.2, 14, c, 3.0)
-			draw_line(cx + Vector2(-20, 20), cx + Vector2(20, 20), c, 3.0)
+		"magnet": # aimant en fer à cheval, pôles vers le bas, et traits d'attraction
+			draw_arc(cx + Vector2(0, -6), 13.0, PI, TAU, 20, c, 8.0)
+			for sgn in [-1.0, 1.0]:
+				draw_line(cx + Vector2(sgn * 13, -6), cx + Vector2(sgn * 13, 4), c, 8.0)
+				draw_line(cx + Vector2(sgn * 13, 7), cx + Vector2(sgn * 13, 12), c, 8.0)
+				draw_line(cx + Vector2(sgn * 13, 16), cx + Vector2(sgn * 13, 22), c, 2.0)
+			draw_line(cx + Vector2(0, 8), cx + Vector2(0, 20), c, 2.0)
 		"burst": # trois traits de tir
 			for k in 3:
 				draw_line(cx + Vector2(-20 + k * 4, -10 + k * 10), cx + Vector2(4 + k * 6, -10 + k * 10), c, 3.0)

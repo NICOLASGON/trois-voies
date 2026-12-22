@@ -1273,6 +1273,47 @@ static func lightning(from: Vector3, to: Vector3, color: Color) -> void:
 	l.create_tween().tween_property(l, "light_energy", 0.0, 0.25)
 
 
+# --- Électro-aimant -----------------------------------------------------------
+
+## Champ magnétique porté par `u` pendant `duration` secondes (Électro-aimant du Clanker, voir MagnetFx).
+## `surge_radius` : zone de la surtension finale, annoncée à ses pieds.
+static func magnet(u: Unit, radius: float, surge_radius: float, duration: float) -> void:
+	NetEvents.fx("sp.magnet", [u, radius, surge_radius, duration])
+	MagnetFx.start(u, radius, surge_radius, duration)
+
+
+## Coupe le champ magnétique de `u`.
+static func magnet_stop(u: Unit) -> void:
+	NetEvents.fx("sp.magnet_stop", [u])
+	MagnetFx.stop(u)
+
+
+## Surtension : onde électrique, éclairs rampants en étoile, ferraille projetée et vapeur.
+static func magnet_surge(pos: Vector3, radius: float) -> void:
+	NetEvents.fx("sp.magnet_surge", [pos, radius])
+	var ground := Vector3(pos.x, 0.0, pos.z)
+	var n := _holder(ground, 3.0)
+	var color := MagnetFx.FIELD
+	TeleportFx.ring(n, TeleportFx.glow_color(color), radius * 0.2, radius, 0.3)
+	TeleportFx.ring(n, color, radius * 0.1, radius * 0.85, 0.45)
+	var m := Effects._glow(color.lerp(Color.WHITE, 0.5), 1.0, 2.8)
+	for k in 10:
+		var bolt := _crack(n, m, TAU * k / 10.0 + randf_range(-0.2, 0.2), radius * randf_range(0.8, 1.05), 0.16, 0.0)
+		bolt.position.y = 0.3
+	m.albedo_color.a = 1.0
+	var fade := n.create_tween()
+	fade.tween_interval(0.25)
+	fade.tween_property(m, "albedo_color:a", 0.0, 0.3)
+	_chunks(n, 16, MagnetFx.IRON, radius * 1.1, 0.22)
+	TeleportFx.sparks(n, Vector3(0, 1.4, 0), color, 40, 9.0, 0.6)
+	var mist := _smoke(n, radius * 0.4, Color(0.85, 0.88, 0.9, 0.8), 16, 2.0, 1.6, 1.0)
+	mist.position.y = 0.5
+	mist.one_shot = true
+	mist.explosiveness = 0.9
+	mist.emitting = true
+	_flash(n, color, radius * 3.0, 5.0, 0.4)
+
+
 # --- Laser de visée ----------------------------------------------------------
 
 ## Laser de visée tendu du tireur `src` vers `target` pendant `duration` s (Ligne de mire du Sniper).

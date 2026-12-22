@@ -96,7 +96,7 @@ const SPELLS := {
 		{"dist": 7.0, "host": ["dmg"], "client": ["proj", "fx:burst", "anim:hook"], "shot": 0.3},
 		{"dist": 2.5, "host": ["buff:armor", "dmg"], "client": ["anim:overheat"], "shot": 0.6},
 		{"dist": 5.0, "host": ["moved", "dmg", "slow"], "client": ["anim:boost"], "shot": 0.35},
-		{"dist": 3.0, "host": ["dmg", "slow"], "client": ["fx:telegraph", "anim:vent"], "shot": 0.7},
+		{"dist": 5.0, "host": ["dmg", "slow", "stun"], "client": ["fx:sp.magnet", "fx:sp.magnet_stop", "fx:sp.magnet_surge", "anim:magnet", "anim:surge"], "shot": 1.2},
 	],
 	"golem": [
 		{"dist": 5.0, "host": ["dmg", "stun"], "client": ["fx:sp.rock_spikes", "fx:sp.toss", "anim:spikes"], "shot": 0.45},

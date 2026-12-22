@@ -127,6 +127,9 @@ func _run() -> void:
 						_solo_shot(heroes[i], k, "tir2")
 						await get_tree().create_timer(1.4, false).timeout
 						_solo_shot(heroes[i], k, "tir3")
+						if k == 3: # fin d'un ultime qui dure (surtension du Clanker)
+							await get_tree().create_timer(0.55, false).timeout
+							_solo_shot(heroes[i], k, "tir4")
 					await get_tree().create_timer(0.45, false).timeout
 				await get_tree().create_timer(0.12, false).timeout
 				_shot(g, k, "a")
