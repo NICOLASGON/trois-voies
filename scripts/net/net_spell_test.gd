@@ -110,6 +110,12 @@ const SPELLS := {
 		{"dist": 3.5, "host": ["dmg"], "client": ["fx:sp.fire_breath", "anim:breath"], "shot": 0.9},
 		{"dist": 6.0, "host": ["zone", "dmg", "stun", "slow"], "client": ["fx:telegraph", "fx:sp.eruption", "zone", "anim:eruption"], "shot": 1.3},
 	],
+	"dragon": [
+		{"dist": 7.0, "host": ["dmg"], "client": ["fx:sp.ember_bounce", "anim:ember"], "shot": 0.5},
+		{"dist": 4.0, "host": ["dmg", "slow"], "client": ["fx:sp.gust", "anim:gust"], "shot": 0.35},
+		{"dist": 5.0, "host": [], "client": ["fx:sp.wing_dust", "anim:takeoff"], "shot": 0.8},
+		{"dist": 6.0, "host": ["zone", "dmg"], "client": ["fx:sp.strip_telegraph", "fx:sp.dragon_jet", "fx:sp.fire_strip", "zone", "anim:breath"], "shot": 1.0},
+	],
 	"mech": [
 		{"dist": 7.0, "host": ["dmg"], "client": ["proj", "anim:burst"], "shot": 0.2},
 		{"dist": 7.0, "host": ["dmg", "slow"], "client": ["fx:telegraph", "fx:lob", "anim:missiles"], "shot": 0.5},

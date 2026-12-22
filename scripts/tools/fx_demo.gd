@@ -13,6 +13,7 @@ const KEYS := ["A", "Z", "E", "R"]
 
 var main: Node = null
 var only := PackedStringArray() ## --fx-demo=id,id : seulement ces héros, vus de près, une capture par sort
+var keys := "" ## --fx-demo-keys=AR : seulement ces sorts (touches A Z E R)
 var _aim: AimIndicator
 var shots_dir := "" ## --fx-demo-shots=dossier : capture chaque sort (deux instants), puis quitte après un tour
 var heroes: Array[Hero] = []
@@ -23,6 +24,9 @@ var _label: Label
 
 
 func _ready() -> void:
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--fx-demo-keys="):
+			keys = a.get_slice("=", 1)
 	# La partie normale s'efface : plus de camps ni de bots, le héros du joueur attend à sa base.
 	for camp in JungleCamp.all.duplicate():
 		camp.queue_free()
@@ -103,6 +107,8 @@ func _run() -> void:
 			var centre := (homes[first] + dummy_homes[last - 1]) * 0.5
 			main.camera_rig.focus(centre + Vector3(0, 0, 1.5))
 			for k in 4:
+				if keys != "" and not keys.contains(KEYS[k]):
+					continue
 				_reset(first, last)
 				var names: Array[String] = []
 				for i in range(first, last):

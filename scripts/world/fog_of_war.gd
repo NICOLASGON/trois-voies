@@ -13,6 +13,8 @@ extends Node
 ##   source de vision y dessine son polygone de visibilité (rayons arrêtés par les obstacles).
 ## - Masque les effets (sorts, projectiles, zones, téléportations) posés hors de la vue du joueur :
 ##   voir « Effets » plus bas. Ceux de son équipe et ses retours d'interface restent montrés.
+## - En altitude (Unit.aloft), une unité voit par-dessus tout ce qui se trouve dans son rayon, et rien
+##   ne la cache à un adversaire dont elle est dans le rayon.
 ## Les bâtiments (tours, donjons) restent toujours visibles.
 
 const RES := 256 ## taille de la carte de vision (1 pixel ≈ 0,8 unité)
@@ -132,7 +134,8 @@ func _update() -> void:
 		if u.dead or u.vision_radius <= 0.0 or u.team == Game.NEUTRAL:
 			continue
 		var p := u.global_position
-		sources[u.team].append([p.x, p.z, u.vision_radius, JungleLayout.clearance(p.x, p.z)])
+		# en altitude, rien ne gêne la vue (marge : rayon des unités vues au bord)
+		sources[u.team].append([p.x, p.z, u.vision_radius, u.vision_radius + 10.0 if u.aloft else JungleLayout.clearance(p.x, p.z)])
 
 	# Révélation de l'invisible : par équipe, [x, z, rayon].
 	var reveal: Array = [[], []]
@@ -156,7 +159,7 @@ func _update() -> void:
 			if u.stealth and not _revealed(u.global_position, reveal[t]):
 				u.visible_to[t] = false
 				continue
-			u.visible_to[t] = _seen(u.global_position, u.radius, sources[t])
+			u.visible_to[t] = _seen(u.global_position, u.radius, sources[t], u.aloft)
 
 	# Ce que voit le joueur
 	var pt := Game.local_team
@@ -181,7 +184,7 @@ func point_visible(team: int, p: Vector3) -> bool:
 
 ## Vrai si une source voit le point : dans son rayon, sans obstacle haut entre les deux,
 ## et pas en contrebas d'un plateau où se tient la cible.
-func _seen(p: Vector3, r: float, srcs: Array) -> bool:
+func _seen(p: Vector3, r: float, srcs: Array, high := false) -> bool:
 	for s in srcs:
 		var sx: float = s[0]
 		var sz: float = s[1]
@@ -192,7 +195,7 @@ func _seen(p: Vector3, r: float, srcs: Array) -> bool:
 		if d2 > rr * rr:
 			continue
 		var open := maxf(s[3], 0.0)
-		if d2 <= open * open or JungleLayout.sight_clear(sx, sz, p.x, p.z):
+		if high or d2 <= open * open or JungleLayout.sight_clear(sx, sz, p.x, p.z):
 			return true
 	return false
 
@@ -224,7 +227,7 @@ func _refresh_vision_map() -> void:
 			polys[id] = _polys[id]
 		else:
 			var p := u.global_position
-			polys[id] = _vision_polygon(p.x, p.z, u.vision_radius, RAYS_HERO if u.kind == Unit.Kind.HERO else RAYS_OTHER)
+			polys[id] = _vision_polygon(p.x, p.z, u.vision_radius, RAYS_HERO if u.kind == Unit.Kind.HERO else RAYS_OTHER, u.aloft)
 	_polys = polys
 	_canvas.fans.assign(polys.values())
 	_canvas.queue_redraw()
@@ -232,13 +235,13 @@ func _refresh_vision_map() -> void:
 
 
 ## Polygone de visibilité d'une source : centre, puis un point par rayon, arrêté au premier obstacle haut.
-func _vision_polygon(x: float, z: float, radius: float, rays: int) -> PackedVector2Array:
+func _vision_polygon(x: float, z: float, radius: float, rays: int, high := false) -> PackedVector2Array:
 	var k := RES / (2.0 * Game.MAP_HALF)
 	var h := Game.MAP_HALF
 	var pts := PackedVector2Array()
 	pts.resize(rays + 1)
 	pts[0] = Vector2((x + h) * k, (z + h) * k)
-	var open := JungleLayout.clearance(x, z) >= radius
+	var open := high or JungleLayout.clearance(x, z) >= radius
 	var dirs: PackedVector2Array = _dirs[rays]
 	for i in rays:
 		var d := dirs[i]

@@ -195,3 +195,18 @@ static func fireball(size: float) -> DemonFx:
 	fx.scale = Vector3.ONE * size
 	fx._add_light(6.0, 3.0, 0.0)
 	return fx
+
+
+## Souffle du Dragon : le même cône de flammes, libre de tout porteur ; l'appelant l'oriente (vers +Z)
+## et le met à l'échelle (BREATH_REACH : longueur à l'échelle 1) à chaque image.
+static func free_breath(duration: float) -> DemonFx:
+	return _make(BREATH, [["Souffle_Debut", 0.12, false], ["Souffle_Boucle", maxf(duration - 0.12, 0.1), true],
+		["Souffle_Fin", 0.0, false]])
+
+
+## Brasier posé au sol pendant `duration` secondes, haut de `size` m environ (sol en feu du Dragon).
+static func ground_fire(size: float, duration: float) -> DemonFx:
+	var fx := _make(IGNITE, [["Embrasement_Debut", 0.3, false], ["Embrasement_Brule", maxf(duration - 0.3, 0.1), true],
+		["Embrasement_Fin", 0.0, false]])
+	fx.scale = Vector3.ONE * size / IGNITE_BODY
+	return fx

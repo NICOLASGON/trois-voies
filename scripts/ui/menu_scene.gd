@@ -1,7 +1,8 @@
 class_name MenuScene
 extends Control
-## Fond du menu principal : face à face des dix-huit héros au gué du milieu, au crépuscule.
-## Neuf héros bleus à gauche, neuf rouges à droite, de part et d'autre de la rivière ; le panneau
+## Fond du menu principal : face à face des dix-neuf héros au gué du milieu, au crépuscule.
+## Neuf héros bleus à gauche, neuf rouges à droite, de part et d'autre de la rivière, et le Dragon en vol
+## au-dessus du camp bleu ; le panneau
 ## du menu occupe le centre de l'image, là où il n'y a que de l'eau.
 ##
 ## La scène vit dans un monde 3D à part (SubViewport) : elle n'a ni règles ni unités, seulement la
@@ -15,6 +16,8 @@ const ALONG_RIVER := Vector3(0.7071, 0, 0.7071) ## le long de la rivière, vers 
 ## Trois rangs de trois par camp : combattants devant, tireurs et lanceurs de sorts derrière.
 const BLUE_IDS: Array[String] = ["soldier", "blackknight", "barbarian", "golem", "vampire", "archer", "mage", "witch", "engineer"]
 const RED_IDS: Array[String] = ["clanker", "caveman", "tiefling", "demon", "mech", "hunter", "sniper", "elf", "hiker"]
+const FLYER := "dragon" ## le dix-neuvième : en l'air, derrière les bleus
+const FLYER_POS := Vector3(-11.5, 2.3, 2.8)
 const CAM_POS := Vector3(16.26, 9.0, 16.26) ## ALONG_RIVER × 23, à 9 de haut
 const CAM_LOOK := Vector3(0, 1.8, 0)
 const CAM_FOV := 40.0          ## ouverture verticale en 16/9 ; élargie sur un écran moins large
@@ -91,6 +94,7 @@ func _ready() -> void:
 			var depth := 5.8 + rank * 3.4 + (0.9 if col == 1 else 0.0)
 			var along := (col - 1) * 4.4 + (2.2 if rank == 1 else 0.0) - 2.4
 			_slots.append({"id": ids[k], "team": team, "pos": TOWARD_RED * side * depth + ALONG_RIVER * along})
+	_slots.append({"id": FLYER, "team": Game.BLUE, "pos": FLYER_POS})
 	resized.connect(_fit)
 	_fit()
 
@@ -148,10 +152,10 @@ func _build_step() -> void:
 		_build_set()
 		return
 	var slot: Dictionary = _slots[_step - 2]
-	_add_hero(slot.id, slot.team, slot.pos, _slots[(_step - 2 + BLUE_IDS.size()) % _slots.size()].pos)
+	_add_hero(slot.id, slot.team, slot.pos, _slots[_foe_of(_step - 2)].pos)
 	if _step == _slots.size() + 1:
 		for i in _actors.size():
-			_actors[i].foe = _actors[(i + BLUE_IDS.size()) % _actors.size()]
+			_actors[i].foe = _actors[_foe_of(i)]
 		_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 
 
@@ -238,6 +242,12 @@ func _build_set() -> void:
 	_bolt_mesh.height = 1.0
 	_bolt_mesh.radial_segments = 12
 	_bolt_mesh.rings = 6
+
+
+## Indice du héros d'en face : même place dans l'autre camp (le Dragon vise le premier rang rouge).
+func _foe_of(i: int) -> int:
+	var n := BLUE_IDS.size()
+	return n + 1 if i == n * 2 else (i + n) % (n * 2)
 
 
 ## Pose le modèle d'un héros, construit comme en jeu mais sans l'unité (voir HeroPortraits).

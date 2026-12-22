@@ -939,6 +939,30 @@ func _draw_icon(icon: String, r: Rect2, c: Color) -> void:
 			draw_arc(cx + Vector2(-17, 0), 7.0, PI * 0.35, PI * 1.65, 12, c, 3.5)
 			draw_colored_polygon(PackedVector2Array([cx + Vector2(-12, -3), cx + Vector2(23, -18), cx + Vector2(14, -6), cx + Vector2(25, 0),
 				cx + Vector2(14, 6), cx + Vector2(23, 18), cx + Vector2(-12, 3)]), c)
+		"ember": # braise au bout d'une suite de rebonds
+			for k in 3:
+				draw_arc(cx + Vector2(-19 + k * 13, 14), 6.5, PI, TAU, 10, Color(c, 0.45 + 0.2 * k), 2.5)
+			draw_circle(cx + Vector2(15, -4), 8.0, c)
+			draw_colored_polygon(PackedVector2Array([cx + Vector2(8, -7), cx + Vector2(9, -24), cx + Vector2(16, -15), cx + Vector2(22, -20), cx + Vector2(22, -6)]), c)
+		"gust": # trois filets de vent qui s'enroulent
+			for k in 3:
+				var y := -13.0 + k * 13.0
+				var x := 6.0 + (8.0 if k == 1 else 0.0)
+				draw_line(cx + Vector2(-23, y), cx + Vector2(x, y), c, 3.0)
+				draw_arc(cx + Vector2(x, y - 5), 5.0, -PI, PI * 0.5, 12, c, 3.0)
+		"soar": # ailes déployées au-dessus des cimes
+			for sgn in [-1.0, 1.0]:
+				draw_colored_polygon(PackedVector2Array([cx + Vector2(0, -6), cx + Vector2(sgn * 10, -20), cx + Vector2(sgn * 25, -16),
+					cx + Vector2(sgn * 18, -7), cx + Vector2(sgn * 11, -8), cx + Vector2(sgn * 6, 0)]), c)
+			draw_circle(cx + Vector2(0, -7), 5.0, c)
+			for k in 3:
+				var o := cx + Vector2(-15 + k * 15, 22)
+				draw_colored_polygon(PackedVector2Array([o + Vector2(-7, 0), o + Vector2(0, -14), o + Vector2(7, 0)]), Color(c, 0.6 * c.a))
+		"dragonbreath": # souffle qui tombe du ciel et court sur le sol en flammes
+			draw_colored_polygon(PackedVector2Array([cx + Vector2(-25, -22), cx + Vector2(-13, -24), cx + Vector2(12, 8), cx + Vector2(-6, 10)]), c)
+			for k in 4:
+				var o := cx + Vector2(-18 + k * 12, 21)
+				draw_colored_polygon(PackedVector2Array([o + Vector2(-6, 0), o + Vector2(-5, -8), o + Vector2(0, -19 + (k % 2) * 5), o + Vector2(5, -8), o + Vector2(6, 0)]), c)
 		"eruption": # sol fendu d'où jaillit une colonne de lave
 			draw_line(cx + Vector2(-23, 18), cx + Vector2(-7, 18), c, 3.0)
 			draw_line(cx + Vector2(7, 18), cx + Vector2(23, 18), c, 3.0)

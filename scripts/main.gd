@@ -19,7 +19,8 @@ extends Node3D
 ##   --use-item=N               déclenche l'objet de l'emplacement N juste avant la capture
 ##   --fx-demo                  démo des effets : tous les héros lancent leurs sorts à tour de rôle
 ##   --fx-demo=id,id            la même, de près, pour quelques héros seulement
-##   --hero=id / --enemy=id     héros du joueur / de l'IA (archer, mage, barbarian, hunter, sniper, soldier, engineer, vampire, witch, tiefling, caveman, clanker, golem, demon, mech, blackknight, elf, hiker ;
+##   --fx-demo-keys=AR         la même, pour ces sorts seulement (A Z E R)
+##   --hero=id / --enemy=id     héros du joueur / de l'IA (archer, mage, barbarian, hunter, sniper, soldier, engineer, vampire, witch, tiefling, caveman, clanker, golem, demon, dragon, mech, blackknight, elf, hiker ;
 ##                              sans --hero, un écran de choix s'affiche ; sans --enemy, adversaire au hasard)
 ##   --host, --join=ip, --name=nom, --windowed, --dedicated   partie en réseau local (voir net/net.gd)
 ##   --host --lobby             ouvre le salon (v3) au lieu de lancer la partie

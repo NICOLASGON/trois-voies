@@ -1,0 +1,5 @@
+__pycache__/
+*.blend1
+Dragon.glb
+dragon_texture.png
+renders/

@@ -32,6 +32,7 @@ const FRAMING := {
 	"clanker": {"yaw": -20.0, "pose": 0.3, "lift": -0.2, "span": 2.0, "face": Vector2(0.5, 0.45)},
 	"golem": {"yaw": -22.0, "pose": 0.3, "lift": -0.25, "span": 2.3, "face": Vector2(0.5, 0.45)},
 	"demon": {"yaw": -22.0, "pose": 0.3, "lift": 0.3, "span": 3.7, "face": Vector2(0.5, 0.52)},
+	"dragon": {"yaw": -22.0, "pose": 0.0, "lift": 0.28, "span": 2.7, "face": Vector2(0.5, 0.5)},
 	"hiker": {"yaw": -20.0, "pose": 0.3, "lift": 0.0, "span": 2.0, "face": Vector2(0.5, 0.45)},
 	"elf": {"yaw": -18.0, "pose": 0.3, "lift": 0.0, "span": 2.0, "face": Vector2(0.5, 0.45)},
 	"blackknight": {"yaw": -20.0, "pose": 0.3, "lift": -0.1, "span": 2.6, "face": Vector2(0.5, 0.42)},

@@ -12,7 +12,7 @@ extends CanvasLayer
 ##     l'état de la recherche (aucun serveur, recherche, introuvable, muet, aucun salon) ;
 ##   - Paramètres : réglages graphiques (GraphicsSettings) volumes de la musique (Music) et des effets (Sfx),
 ##     appliqués et enregistrés aussitôt.
-## Le fond est la mêlée des dix-huit héros au crépuscule (MenuScene), commune à toutes les pages.
+## Le fond est la mêlée des dix-neuf héros au crépuscule (MenuScene), commune à toutes les pages.
 ## Émet `solo_chosen` (choix du héros puis partie solo) ou `lobby_entered` (salon ouvert ou rejoint).
 ## Une partie lancée en ligne de commande (--host sans --lobby) peut aussi être rejointe : main.gd
 ## écoute alors Net.connected.

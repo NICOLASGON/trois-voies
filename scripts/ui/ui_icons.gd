@@ -947,6 +947,8 @@ static func hero_id(h: Hero) -> String:
 		return "golem"
 	if h is Demon:
 		return "demon"
+	if h is Dragon:
+		return "dragon"
 	if h is Mech:
 		return "mech"
 	if h is BlackKnight:
@@ -1072,6 +1074,15 @@ static func draw_emblem(ci: CanvasItem, id: String, r: Rect2, c: Color) -> void:
 			ci.draw_colored_polygon(_v([50, 66, 53, 72, 47, 72]), soot)
 			for k in 3:
 				ci.draw_line(Vector2(44 + k * 6, 78), Vector2(44 + k * 6, 90), soot, 2.5)
+		"dragon": # tête de dragon de profil, corne et crête
+			ci.draw_colored_polygon(_v([46, 96, 34, 78, 36, 58, 48, 44, 44, 34, 26, 34, 10, 28, 8, 18, 22, 14, 40, 10, 62, 14, 74, 28, 76, 52, 70, 76, 74, 96]), c)
+			ci.draw_colored_polygon(_v([54, 14, 72, 2, 90, 4, 78, 10, 68, 22]), c)
+			for k in 3:
+				ci.draw_colored_polygon(_v([74 - k, 32 + k * 18, 91 - k, 36 + k * 18, 74 - k, 46 + k * 18]), c)
+			var pupil := Color(UiStyle.INK, 0.75 * c.a)
+			ci.draw_circle(Vector2(44, 21), 4.5, pupil)
+			ci.draw_circle(Vector2(15, 20), 2.0, pupil)
+			ci.draw_line(Vector2(12, 28), Vector2(36, 28), pupil, 2.5)
 		"mech": # canon rotatif : six fûts en couronne
 			ci.draw_rect(Rect2(14, 38, 30, 24), c)
 			for k in 3:

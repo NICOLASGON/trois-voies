@@ -332,6 +332,195 @@ static func fire_blast(pos: Vector3, radius: float) -> void:
 	DemonFx.blast(pos, radius)
 
 
+# --- Dragon --------------------------------------------------------------------
+
+const SCORCH_SHADER := preload("res://shaders/scorch.gdshader")
+
+
+## Braise bondissante : partie de la gueule (`mouth`), elle retombe tous les `step` mètres depuis
+## `from` dans la direction `dir`, `hops` fois, et explose à chaque rebond.
+static func ember_bounce(mouth: Vector3, from: Vector3, dir: Vector3, step: float, hops: int, hop_time: float, radius: float, color: Color) -> void:
+	NetEvents.fx("sp.ember_bounce", [mouth, from, dir, step, hops, hop_time, radius, color])
+	var n := _holder(Vector3(from.x, 0.0, from.z), hop_time * hops + 1.6)
+	var ball := Node3D.new()
+	ball.position = mouth - n.position
+	ball.rotation.y = atan2(dir.x, dir.z)
+	n.add_child(ball)
+	ball.add_child(DemonFx.fireball(1.1))
+	var tw := ball.create_tween()
+	var a := ball.position
+	for k in hops:
+		var start := a
+		var land := dir * step * (k + 1) + Vector3(0, 0.35, 0)
+		var arc := 0.6 if k == 0 else 2.0
+		tw.tween_method(func(t: float) -> void:
+			ball.position = start.lerp(land, t) + Vector3(0, 4.0 * arc * t * (1.0 - t), 0), 0.0, 1.0, hop_time)
+		tw.tween_callback(func() -> void: _ember_pop(n, land, radius, color))
+		a = land
+	tw.tween_callback(ball.queue_free)
+
+
+static func _ember_pop(n: Node3D, at: Vector3, radius: float, color: Color) -> void:
+	Sfx.play("explosion", n.global_position + at, -9.0, 1.5)
+	var hub := Node3D.new()
+	hub.position = Vector3(at.x, 0.0, at.z)
+	n.add_child(hub)
+	TeleportFx.ring(hub, color, radius * 0.25, radius, 0.28)
+	NetEvents.mute() # déjà compris dans ember_bounce, que les clients rejouent
+	DemonFx.blast(hub.global_position + Vector3(0, 0.4, 0), radius)
+	NetEvents.unmute()
+	TeleportFx.sparks(hub, Vector3(0, 0.4, 0), color.lerp(Color(1, 0.9, 0.5), 0.5), 12, 5.0, 0.6, Vector3.UP, 60.0, Vector3(0, -7, 0), 0.13)
+	_flash(hub, color, radius * 2.5, 3.0, 0.3)
+
+
+## Bourrasque : rafale soufflée en cône devant `pos`, poussière et filets d'air.
+static func gust(pos: Vector3, dir: Vector3, reach: float, angle_deg: float, color: Color) -> void:
+	NetEvents.fx("sp.gust", [pos, dir, reach, angle_deg, color])
+	var n := _holder(Vector3(pos.x, 0.0, pos.z), 1.6)
+	var dust := _smoke(n, 0.6, Color(0.86, 0.87, 0.8, 0.9), 34, 1.0, 1.7, 0.7)
+	var streaks := _ps("glow", 44, 0.45, 0.3)
+	n.add_child(streaks)
+	for p: GPUParticles3D in [dust, streaks]:
+		var pm := _pm(p)
+		pm.direction = dir
+		pm.flatness = 0.85
+		pm.spread = angle_deg * 0.5
+		var v := reach / p.lifetime
+		pm.initial_velocity_min = v * 0.7
+		pm.initial_velocity_max = v * (1.35 if p == dust else 1.05)
+		pm.damping_min = v * 0.5 if p == dust else 0.0
+		pm.damping_max = v * 0.9 if p == dust else 0.0
+		p.position = Vector3(0, 0.9, 0) + dir * 0.8
+		p.one_shot = true
+		p.explosiveness = 0.8
+		p.emitting = true
+	var sm := _pm(streaks)
+	sm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+	sm.emission_sphere_radius = 0.7
+	sm.color_ramp = _ramp([[0.0, Color(color, 0.0)], [0.2, Color(color, 0.8)], [1.0, Color(color, 0.0)]])
+	# Trois fronts d'air courbes qui s'élargissent en avançant.
+	for k in 3:
+		var front := _mesh(n, Effects._arc_mesh(angle_deg, 0.93, 1.0), Effects._glow(color, 0.0, 1.3), Vector3(0, 0.35 + 0.35 * k, 0))
+		front.rotation.y = atan2(dir.x, dir.z)
+		front.scale = Vector3.ONE
+		var tw := front.create_tween()
+		tw.tween_interval(0.05 * k)
+		tw.tween_property(front.material_override, "albedo_color:a", 0.6, 0.03)
+		tw.tween_property(front, "scale", Vector3(reach, 1.0, reach), 0.28).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+		tw.parallel().tween_property(front.material_override, "albedo_color:a", 0.0, 0.3)
+		tw.tween_callback(front.queue_free)
+
+
+## Couronne de poussière chassée par un battement d'ailes (envol, atterrissage).
+static func wing_dust(pos: Vector3, color: Color) -> void:
+	NetEvents.fx("sp.wing_dust", [pos, color])
+	var n := _holder(Vector3(pos.x, 0.0, pos.z), 1.6)
+	TeleportFx.ring(n, color, 0.5, 2.8, 0.4)
+	var dust := _smoke(n, 0.7, Color(0.8, 0.78, 0.7, 0.8), 18, 1.0, 1.2, 0.8)
+	var pm := _pm(dust)
+	pm.direction = Vector3.RIGHT
+	pm.spread = 180.0
+	pm.flatness = 0.9
+	pm.initial_velocity_min = 2.5
+	pm.initial_velocity_max = 5.0
+	pm.damping_min = 4.0
+	pm.damping_max = 6.0
+	dust.position.y = 0.3
+	dust.one_shot = true
+	dust.explosiveness = 0.95
+	dust.emitting = true
+
+
+## Bande au sol annoncée pendant `duration` secondes, depuis `from` dans la direction `dir`.
+static func strip_telegraph(from: Vector3, dir: Vector3, length: float, width: float, color: Color, duration: float) -> void:
+	NetEvents.fx("sp.strip_telegraph", [from, dir, length, width, color, duration])
+	var n := _holder(Vector3(from.x, 0.0, from.z), duration + 0.4)
+	var plane := PlaneMesh.new()
+	plane.size = Vector2.ONE
+	var m := ShaderMaterial.new()
+	m.shader = AimIndicator.AIM_SHADER
+	m.set_shader_parameter("mode", 0)
+	m.set_shader_parameter("tint", color)
+	var mi := _mesh(n, plane, m, Vector3(0, 0.15, 0))
+	mi.rotation.y = atan2(dir.x, dir.z)
+	mi.create_tween().tween_method(func(t: float) -> void:
+		var l := maxf(length * t, 0.5)
+		mi.scale = Vector3(width, 1.0, l)
+		mi.position = dir * l * 0.5 + Vector3(0, 0.15, 0)
+		m.set_shader_parameter("size", Vector2(width, l)), 0.0, 1.0, duration * 0.6)
+	mi.create_tween().tween_callback(mi.queue_free).set_delay(duration + 0.1)
+
+
+## Souffle du dragon : jet de flammes de la gueule de `u`, dont le point de chute court de `from` à `to`.
+static func dragon_jet(u: Unit, from: Vector3, to: Vector3, duration: float, color: Color) -> void:
+	NetEvents.fx("sp.dragon_jet", [u, from, to, duration, color])
+	if u == null or not is_instance_valid(u) or u.body == null:
+		return
+	var n := _holder(u.global_position, duration + 1.2)
+	var mouth: Node3D = u.model.get_slot("Sort_Bouche") if u.model != null else null
+	var jet := DemonFx.free_breath(duration)
+	n.add_child(jet)
+	var l := TeleportFx.light(color, 9.0, 4.0)
+	n.add_child(l)
+	var tw := n.create_tween()
+	tw.tween_method(func(t: float) -> void:
+		if not is_instance_valid(jet):
+			return
+		if not is_instance_valid(u) or u.dead or u.stun_time > 0.0:
+			jet.visible = false
+			l.visible = false
+			return
+		var start := mouth.global_position if is_instance_valid(mouth) else u.global_position + Vector3(0, u.height * 0.7, 0)
+		var hit := from.lerp(to, t) + Vector3(0, 0.2, 0)
+		var reach := start.distance_to(hit)
+		# Le cône s'allonge jusqu'au sol sans s'élargir d'autant : il reste un jet.
+		var girth := minf(reach, 9.0) / DemonFx.BREATH_REACH
+		jet.global_transform = Transform3D(Basis.looking_at(start - hit).scaled_local(Vector3(girth, girth, reach / DemonFx.BREATH_REACH)), start)
+		l.global_position = hit + Vector3(0, 1.2, 0), 0.0, 1.0, duration)
+	tw.tween_property(l, "light_energy", 0.0, 0.3)
+
+
+## Tronçon de sol en feu, centré en `pos`, long de `length` selon `dir` et large de `width`.
+static func fire_strip(pos: Vector3, dir: Vector3, length: float, width: float, duration: float, color: Color) -> void:
+	NetEvents.fx("sp.fire_strip", [pos, dir, length, width, duration, color])
+	var n := _holder(Vector3(pos.x, 0.0, pos.z), duration + 1.6)
+	n.rotation.y = atan2(dir.x, dir.z)
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(width, length)
+	var m := ShaderMaterial.new()
+	m.shader = SCORCH_SHADER
+	m.set_shader_parameter("tint", color)
+	m.set_shader_parameter("size", Vector2(width, length))
+	var ground := _mesh(n, plane, m, Vector3(0, 0.11, 0))
+	var tw := ground.create_tween()
+	TeleportFx.tween_param(tw, m, "fade", 0.0, 1.0, 0.12)
+	tw.parallel().tween_method(func(v: float) -> void: m.set_shader_parameter("heat", v), 0.0, 1.0, 0.12)
+	tw.tween_interval(maxf(duration - 0.5, 0.1))
+	TeleportFx.tween_param(tw, m, "heat", 1.0, 0.0, 0.5)
+	TeleportFx.tween_param(tw, m, "fade", 1.0, 0.0, 0.9)
+	# Brasiers en volume, en quinconce, et braises qui montent de tout le tronçon.
+	for k in 4:
+		var side := (float(k) - 1.5) / 4.0
+		var fire := DemonFx.ground_fire(randf_range(1.5, 2.1), duration - randf_range(0.0, 0.5))
+		fire.position = Vector3(side * width + randf_range(-0.2, 0.2), 0.0, length * (0.24 if k % 2 == 0 else -0.24) + randf_range(-0.3, 0.3))
+		fire.rotation.y = randf() * TAU
+		n.add_child(fire)
+	var embers := _fire(n, 1.0, color, 30, 1.6, 0.28)
+	embers.lifetime = 1.1
+	var pm := _pm(embers)
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	pm.emission_box_extents = Vector3(width * 0.45, 0.1, length * 0.5)
+	embers.emitting = true
+	_stop_after(embers, duration - 0.3)
+	var l := TeleportFx.light(color, width * 1.1, 3.5)
+	l.position = Vector3(0, 1.3, 0)
+	n.add_child(l)
+	var lt := l.create_tween()
+	lt.tween_property(l, "light_energy", 1.6, 0.5)
+	lt.tween_interval(maxf(duration - 1.0, 0.1))
+	lt.tween_property(l, "light_energy", 0.0, 0.5)
+
+
 ## Météorite : rocher en fusion qui tombe en biais en laissant flammes et fumée, puis s'écrase
 ## au bout de `fall_time` (souffle de feu, éclats de roche incandescents, cratère fumant).
 static func meteor(pos: Vector3, radius: float, fall_time: float) -> void:
