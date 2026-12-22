@@ -296,6 +296,11 @@ Sans argument, le jeu s'ouvre sur le menu principal : champ **Votre nom** (mémo
 **Solo** (écran de choix des héros, comme avant), **Jouer en réseau local**, **Jouer en ligne**, **Paramètres** et
 **Quitter**.
 
+**PC ancien** : dans les **Paramètres** (menu principal ou Échap en partie), le préréglage « PC ancien » calcule la 3D
+à la moitié de la résolution (l'interface reste nette) et coupe l'anticrénelage, les ombres et les effets de lumière
+(occlusion ambiante et halo). Chaque option se règle aussi séparément (`ui/graphics_settings.gd`). Il ne change ni la
+limite d'images par seconde ni la synchronisation verticale.
+
 Derrière le menu, les dix-huit héros se font face au gué du milieu, au crépuscule : neuf bleus à gauche, neuf
 rouges à droite (`MenuScene`, une scène 3D à part, sans règles ni unités, montée sous le fond de cuir une fois
 la fenêtre en place ; le cuir s'efface ensuite).

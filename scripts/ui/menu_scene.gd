@@ -109,7 +109,9 @@ func _fit() -> void:
 
 
 func _process(delta: float) -> void:
-	_vp.msaa_3d = get_viewport().msaa_3d # suit le réglage d'anticrénelage des paramètres
+	# Suit les réglages d'anticrénelage et de résolution des paramètres.
+	_vp.msaa_3d = get_viewport().msaa_3d
+	_vp.scaling_3d_scale = get_viewport().scaling_3d_scale
 	if _step < 0 and not _window_settled():
 		return
 	if _step <= _slots.size():
@@ -201,6 +203,7 @@ func _build_set() -> void:
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	sun.directional_shadow_max_distance = 75.0
 	_world.add_child(sun)
+	GraphicsSettings.adopt(we, sun)
 	var fill := DirectionalLight3D.new()
 	fill.rotation_degrees = Vector3(-35, 140, 0)
 	fill.light_color = Color(0.55, 0.65, 0.95)

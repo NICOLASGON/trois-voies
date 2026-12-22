@@ -638,6 +638,7 @@ func _setup_environment() -> void:
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	sun.directional_shadow_max_distance = 75.0
 	add_child(sun)
+	GraphicsSettings.adopt(we, sun)
 	# … et lumière d'appoint froide venant de l'autre côté.
 	var fill := DirectionalLight3D.new()
 	fill.rotation_degrees = Vector3(-35, 140, 0)
@@ -649,7 +650,7 @@ func _setup_environment() -> void:
 ## Plein écran exclusif : sous macOS, la barre des menus ne surgit plus quand le curseur
 ## touche le haut de l'écran. Le curseur reste confiné dans la fenêtre (défilement par les bords).
 func _setup_window() -> void:
-	GraphicsSettings.apply(get_viewport()) # images par seconde, synchro, anticrénelage, ombres
+	GraphicsSettings.apply(get_viewport()) # cadence, synchro, résolution 3D, anticrénelage, ombres, effets
 	if DisplayServer.get_name() != "headless":
 		Cursors.apply_default() # curseur en forme d'épée
 	if DisplayServer.get_name() == "headless":
