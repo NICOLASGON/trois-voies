@@ -963,6 +963,44 @@ func _draw_icon(icon: String, r: Rect2, c: Color) -> void:
 			for k in 4:
 				var o := cx + Vector2(-18 + k * 12, 21)
 				draw_colored_polygon(PackedVector2Array([o + Vector2(-6, 0), o + Vector2(-5, -8), o + Vector2(0, -19 + (k % 2) * 5), o + Vector2(5, -8), o + Vector2(6, 0)]), c)
+		"druidthorns": # ronces recourbées qui percent le sol
+			draw_line(cx + Vector2(-23, 18), cx + Vector2(23, 18), c, 3.0)
+			for k in 3:
+				var o := cx + Vector2(-14 + k * 14, 18)
+				var lean := (k - 1) * 7.0
+				var top := -38.0 if k == 1 else -28.0
+				draw_colored_polygon(PackedVector2Array([o + Vector2(-5, 0), o + Vector2(-4 - lean * 0.4, top * 0.55), o + Vector2(lean, top), o + Vector2(4 - lean * 0.2, top * 0.5), o + Vector2(5, 0)]), c)
+		"sap": # goutte de sève dans une feuille
+			draw_colored_polygon(PackedVector2Array([cx + Vector2(0, -24), cx + Vector2(15, -8), cx + Vector2(16, 8), cx + Vector2(0, 23), cx + Vector2(-16, 8), cx + Vector2(-15, -8)]), c)
+			var vein := Color(UiStyle.INK, 0.7 * c.a)
+			draw_line(cx + Vector2(-8, 2), cx + Vector2(8, 2), vein, 5.0)
+			draw_line(cx + Vector2(0, -6), cx + Vector2(0, 10), vein, 5.0)
+		"bark": # écu d'écorce veiné
+			draw_colored_polygon(PackedVector2Array([cx + Vector2(-17, -20), cx + Vector2(0, -24), cx + Vector2(17, -20), cx + Vector2(16, 4), cx + Vector2(0, 23), cx + Vector2(-16, 4)]), c)
+			for k in 3:
+				var x := -8.0 + k * 8.0
+				draw_polyline(PackedVector2Array([cx + Vector2(x, -16), cx + Vector2(x + 3, -6), cx + Vector2(x - 2, 2), cx + Vector2(x * 0.6, 11)]), Color(UiStyle.INK, 0.65 * c.a), 2.5)
+		"bearform": # patte d'ours
+			draw_circle(cx + Vector2(0, 9), 12.0, c)
+			for k in 4:
+				var a := -PI * 0.5 + (k - 1.5) * 0.52
+				var o := cx + Vector2(0, 9) + Vector2.from_angle(a) * 20.0
+				draw_circle(o, 5.0, c)
+				draw_line(o, o + Vector2.from_angle(a) * 11.0, c, 3.0)
+		"bearclaws": # quatre entailles
+			for k in 4:
+				var o := cx + Vector2(-17 + k * 11, 0)
+				draw_colored_polygon(PackedVector2Array([o + Vector2(9, -22), o + Vector2(5, 2), o + Vector2(-8, 22), o + Vector2(-1, -1)]), c)
+		"bearroar": # gueule ouverte et ondes
+			draw_colored_polygon(PackedVector2Array([cx + Vector2(-23, -14), cx + Vector2(-4, -16), cx + Vector2(3, -5), cx + Vector2(-9, 0), cx + Vector2(1, 8), cx + Vector2(-6, 17), cx + Vector2(-23, 14)]), c)
+			for k in 3:
+				draw_arc(cx + Vector2(-6, 0), 14.0 + k * 7.5, -0.6, 0.6, 12, Color(c, 1.0 - 0.2 * k), 3.0)
+		"bearcharge": # patte lancée, traits de vitesse
+			draw_circle(cx + Vector2(9, 0), 10.0, c)
+			for k in 3:
+				var a := (k - 1) * 0.6
+				draw_circle(cx + Vector2(9, 0) + Vector2.from_angle(a) * 14.0, 4.0, c)
+				draw_line(cx + Vector2(-24, -10 + k * 10), cx + Vector2(-6, -10 + k * 10), c, 3.0)
 		"eruption": # sol fendu d'où jaillit une colonne de lave
 			draw_line(cx + Vector2(-23, 18), cx + Vector2(-7, 18), c, 3.0)
 			draw_line(cx + Vector2(7, 18), cx + Vector2(23, 18), c, 3.0)

@@ -949,6 +949,8 @@ static func hero_id(h: Hero) -> String:
 		return "demon"
 	if h is Dragon:
 		return "dragon"
+	if h is Druid:
+		return "druid"
 	if h is Mech:
 		return "mech"
 	if h is BlackKnight:
@@ -1083,6 +1085,18 @@ static func draw_emblem(ci: CanvasItem, id: String, r: Rect2, c: Color) -> void:
 			ci.draw_circle(Vector2(44, 21), 4.5, pupil)
 			ci.draw_circle(Vector2(15, 20), 2.0, pupil)
 			ci.draw_line(Vector2(12, 28), Vector2(36, 28), pupil, 2.5)
+		"druid": # tête d'ours coiffée de ramures
+			for sgn in [-1.0, 1.0]:
+				var antler := PackedVector2Array([Vector2(50 + sgn * 12, 40), Vector2(50 + sgn * 20, 24), Vector2(50 + sgn * 36, 16), Vector2(50 + sgn * 40, 2)])
+				ci.draw_polyline(antler, c, 6.0)
+				ci.draw_line(Vector2(50 + sgn * 20, 24), Vector2(50 + sgn * 17, 6), c, 5.0)
+				ci.draw_circle(Vector2(50 + sgn * 27, 45), 10.0, c)
+			ci.draw_circle(Vector2(50, 63), 29.0, c)
+			var fur := Color(UiStyle.INK, 0.75 * c.a)
+			ci.draw_circle(Vector2(39, 57), 4.0, fur)
+			ci.draw_circle(Vector2(61, 57), 4.0, fur)
+			ci.draw_colored_polygon(_v([42, 68, 58, 68, 50, 77]), fur)
+			ci.draw_line(Vector2(50, 76), Vector2(50, 84), fur, 3.0)
 		"mech": # canon rotatif : six fûts en couronne
 			ci.draw_rect(Rect2(14, 38, 30, 24), c)
 			for k in 3:

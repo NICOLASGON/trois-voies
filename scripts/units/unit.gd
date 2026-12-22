@@ -32,6 +32,7 @@ var targetable := true
 var stealth := false ## invisible : l'équipe adverse ne la voit que dans un rayon de révélation (true_sight)
 var prone := false ## couchée (Sniper à plat ventre) : état diffusé aux clients, voir NetWorld.F_PRONE
 var aloft := false ## en altitude (Plein ciel du Dragon) : voit et se voit par-dessus les obstacles ; diffusé, voir NetWorld.F_ALOFT
+var shifted := false ## métamorphosée (Forme d'ours du Druide) : état diffusé aux clients, voir NetWorld.F_SHIFTED
 var true_sight := 0.0 ## rayon où cette unité révèle les unités invisibles adverses (cierge de vérité)
 var dead := false
 var think_interval := 0.25

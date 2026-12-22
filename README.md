@@ -56,7 +56,7 @@ Clic droit pour se déplacer et attaquer, A Z E R pour les sorts (clavier AZERTY
 
 ## Contenu
 
-- **19 héros au choix** (écran de sélection au lancement ; quelques-uns dans le tableau), contre un héros adverse piloté par l'IA (au hasard ou choisi). Sorts Q W E (4 rangs), ultime R (3 rangs, aux niveaux 6, 11 et 16), appris avec les points de compétence : voir « Niveaux et points de compétence » plus bas.
+- **20 héros au choix** (écran de sélection au lancement ; quelques-uns dans le tableau), contre un héros adverse piloté par l'IA (au hasard ou choisi). Sorts Q W E (4 rangs), ultime R (3 rangs, aux niveaux 6, 11 et 16), appris avec les points de compétence : voir « Niveaux et points de compétence » plus bas.
 
 | Héros | Rôle | Q | W | E | R |
 |---|---|---|---|---|---|
@@ -67,6 +67,7 @@ Clic droit pour se déplacer et attaquer, A Z E R pour les sorts (clavier AZERTY
 | **Soldat** | tank | Coup de bouclier (étourdit) | Rempart (bouclier + armure) | Charge (ligne, ralentit) | Étendard de guerre (zone : buff alliés, blesse les ennemis) |
 | **Ingénieur** | contrôle | Tourelle automatique (3 max, 25 s) | Piège à ressort (invisible, immobilise, 3 max) | Grenade (repousse) | Canon d'artillerie (tourelle lourde, tirs en zone) |
 | **Dragon** | sorts, en vol | Braise bondissante (3 rebonds explosifs) | Bourrasque (cône, repousse et ralentit) | Plein ciel (2,5 s : survole et voit par-dessus tout) | Souffle du dragon (bande de 16 × 6 m, le sol brûle 4 s) |
+| **Druide** | métamorphe | Ronces (zone, immobilise) ; ours : Coup de griffes | Sève de vie (soigne les alliés autour) ; ours : Rugissement (ralentit, affaiblit) | Peau d'écorce (bouclier, vitesse) ; ours : Charge (étourdit) | Forme d'ours (18 à 24 s : mêlée, +350 à +850 PV, +30 à +80 dégâts, armure) |
 
 - Effets de contrôle communs (`units/unit.gd`) : étourdissement, immobilisation, ralentissement, repoussement, bouclier, vulnérabilité ; bonus temporaires des héros (`Hero.add_buff`).
 - **Carte 3 voies + jungle** : 2 tours par voie et par équipe, donjons (nexus), églises (soin et réapparition), 8 camps de jungle, 2 monstres épiques (Golem de givre, Golem de givre ancien).
@@ -304,8 +305,8 @@ Sans argument, le jeu s'ouvre sur le menu principal : champ **Votre nom** (mémo
 (occlusion ambiante et halo). Chaque option se règle aussi séparément (`ui/graphics_settings.gd`). Il ne change ni la
 limite d'images par seconde ni la synchronisation verticale.
 
-Derrière le menu, les dix-neuf héros se font face au gué du milieu, au crépuscule : neuf bleus à gauche, neuf
-rouges à droite, et le Dragon en vol au-dessus des bleus (`MenuScene`, une scène 3D à part, sans règles ni unités, montée sous le fond de cuir une fois
+Derrière le menu, les vingt héros se font face au gué du milieu, au crépuscule : neuf bleus à gauche, neuf
+rouges à droite, le Dragon en vol au-dessus des bleus et le Druide auprès des rouges (`MenuScene`, une scène 3D à part, sans règles ni unités, montée sous le fond de cuir une fois
 la fenêtre en place ; le cuir s'efface ensuite).
 
 - **Jouer en réseau local** mène au choix entre **Héberger** et **Rejoindre** :
@@ -442,7 +443,7 @@ format et bots), `--auto-kick=nom` (hôte : expulse ce joueur), `--auto-open=set
 
 ```sh
 tools/net_smoke.sh        # hôte et client sans fenêtre ; « [net-smoke] OK » et code 0
-tools/net_spell_test.sh   # Q W E R des 19 héros et actifs d'objets lancés par un client ; « [net-spell] OK »
+tools/net_spell_test.sh   # Q W E R des 20 héros et actifs d'objets lancés par un client ; « [net-spell] OK »
 SHOTS=/tmp/sorts tools/net_spell_test.sh mage soldier   # même chose, client avec fenêtre et captures
 tools/net_lobby_test.sh   # salon à 4 (découverte + IP), 2 contre 2 complété en 5 contre 5, Rejouer,
                           # refus « Version différente » et « Partie pleine » ; « [lobby-test] OK »
@@ -557,7 +558,7 @@ Godot --headless --path . -- --autotest --autotest-seconds=420
 ```
 
 Simule une partie accélérée (x8, à 480 pas de physique par seconde pour garder le pas de 1/60 s du jeu), les deux héros pilotés par l'IA, et affiche un rapport toutes les 30 s.
-Héros : `--hero=mage --enemy=engineer` (identifiants : archer, mage, barbarian, hunter, sniper, soldier, engineer, vampire, witch, tiefling, caveman, clanker, golem, demon, dragon, mech, blackknight, elf, hiker ; au hasard sinon). Sans argument, le jeu ouvre le menu principal (Solo mène à l'écran de choix des héros).
+Héros : `--hero=mage --enemy=engineer` (identifiants : archer, mage, barbarian, hunter, sniper, soldier, engineer, vampire, witch, tiefling, caveman, clanker, golem, demon, dragon, druid, mech, blackknight, elf, hiker ; au hasard sinon). Sans argument, le jeu ouvre le menu principal (Solo mène à l'écran de choix des héros).
 Options : `--screenshot=capture.png --screenshot-at=30` (capture, avec fenêtre) et `--camera=x,z,distance` (caméra libre sur un point), `--hero-at=x,z` (fait apparaître le héros du joueur en ce point), `--no-fog` (retire le voile du brouillard, pour les vues d'ensemble), `--team-size=1` (duel), `--demo-kill=T` (simule une élimination par le joueur), `--demo-recall=T`, `--demo-recall-cancel=T` et `--demo-blink=T` (rappel, annulation du rappel, Transfert du Mage à l'instant T), `--open=select|shop|chat|pause|victory|defeat` (ouvre un écran de l'interface, pour les captures), `--gold=N`, `--items=a,b,c` et `--level=N` (or, objets et niveau du joueur au départ), `--skills=q,w,q,e,s` (rangs appris par le joueur dans l'ordre, `s` pour le bonus d'attributs ; `--skills=auto` suit l'ordre de l'IA ; sinon les points restent à dépenser), `--open=spell:N` (infobulle du sort N, 4 pour le bonus d'attributs), `--shop=onglet[,objet]` (onglet `comp`, `str`, `agi`, `int` ou `misc` et article montrés par la boutique ; `@2` pour le deuxième emplacement de la besace), `--use-item=N` (déclenche l'objet de l'emplacement N avant la capture), `--dump-portraits=dossier` (enregistre les portraits des héros en PNG), `--fx-demo=dragon --fx-demo-keys=AR` (démo de quelques sorts d'un héros), `--no-portraits` (emblèmes à la place des portraits).
 
 ## Crédits

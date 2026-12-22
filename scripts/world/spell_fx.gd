@@ -1406,6 +1406,72 @@ static func shout(pos: Vector3, radius: float, color: Color) -> void:
 	dust.emitting = true
 
 
+# --- Druide ------------------------------------------------------------------
+
+## Métamorphose : bourrasque de feuilles et de brume verte qui cache le changement de corps.
+static func shapeshift(pos: Vector3, radius: float, color: Color) -> void:
+	NetEvents.fx("sp.shapeshift", [pos, radius, color])
+	var n := _holder(Vector3(pos.x, 0.0, pos.z), 2.4)
+	var mist := _smoke(n, radius * 0.45, Color(0.55, 0.75, 0.4, 1.0), 22, 2.2, radius * 0.75, 0.8)
+	mist.position.y = radius * 0.5
+	mist.one_shot = true
+	mist.explosiveness = 0.95
+	mist.emitting = true
+	var p := _ps("smoke", 44, 1.1, 0.3)
+	var leaf := QuadMesh.new()
+	leaf.size = Vector2(0.42, 0.22)
+	var lm := StandardMaterial3D.new()
+	lm.cull_mode = BaseMaterial3D.CULL_DISABLED
+	lm.vertex_color_use_as_albedo = true
+	leaf.material = lm
+	p.draw_pass_1 = leaf
+	var pm := _pm(p)
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+	pm.emission_sphere_radius = radius * 0.3
+	pm.direction = Vector3.UP
+	pm.spread = 80.0
+	pm.initial_velocity_min = radius * 1.5
+	pm.initial_velocity_max = radius * 3.2
+	pm.damping_min = 2.0
+	pm.damping_max = 4.0
+	pm.gravity = Vector3(0, -5.0, 0)
+	pm.angle_max = 360.0
+	pm.angular_velocity_min = -500.0
+	pm.angular_velocity_max = 500.0
+	pm.particle_flag_rotate_y = true
+	pm.color = Color(0.4, 0.72, 0.22)
+	pm.hue_variation_min = -0.08
+	pm.hue_variation_max = 0.08
+	pm.scale_curve = _curve([Vector2(0, 0.6), Vector2(0.7, 1.0), Vector2(1, 0.0)])
+	p.one_shot = true
+	p.explosiveness = 0.95
+	p.position.y = radius * 0.5
+	n.add_child(p)
+	p.emitting = true
+	TeleportFx.ring(n, color, radius * 0.3, radius * 1.3, 0.45)
+	_flash(n, color, radius * 3.0, 3.5, 0.4)
+
+
+## Coup de griffes : quatre entailles parallèles qui balaient l'éventail devant l'ours.
+static func claws(pos: Vector3, dir: Vector3, reach: float, angle_deg: float, color: Color) -> void:
+	NetEvents.fx("sp.claws", [pos, dir, reach, angle_deg, color])
+	var n := _holder(Vector3(pos.x, 0.0, pos.z), 0.9)
+	n.rotation.y = atan2(dir.x, dir.z)
+	var half := deg_to_rad(angle_deg) * 0.5
+	for k in 4:
+		var outer := reach * (1.0 - 0.17 * k)
+		var m := Effects._glow(color.lerp(Color.WHITE, 0.25), 0.95, 2.2)
+		m.vertex_color_use_as_albedo = true
+		var cut := _mesh(n, Effects._arc_mesh(angle_deg, outer - reach * 0.075, outer), m, Vector3(0, 1.1 + 0.12 * k, 0))
+		cut.rotation.y = half * 0.8
+		cut.scale = Vector3.ONE * 0.8
+		var tw := cut.create_tween().set_parallel(true)
+		tw.tween_property(cut, "rotation:y", 0.0, 0.14).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		tw.tween_property(cut, "scale", Vector3.ONE, 0.2).set_ease(Tween.EASE_OUT)
+		tw.tween_property(m, "albedo_color:a", 0.0, 0.38).set_ease(Tween.EASE_IN)
+	TeleportFx.sparks(n, Vector3(0, 1.0, reach * 0.7), color, 14, 5.0, 0.4)
+
+
 # --- Ombres ------------------------------------------------------------------
 
 ## Déflagration d'ombre : volutes noires qui se referment, mèches violettes qui montent.

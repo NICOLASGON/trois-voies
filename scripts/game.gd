@@ -59,6 +59,7 @@ const HEROES := [
 	{"id": "golem", "name": "Golem", "enemy_name": "Golem ennemi", "role": "Tank", "desc": "Colosse de roche : pics, peau de granit, roulade, éboulement."},
 	{"id": "demon", "name": "Démon de feu", "enemy_name": "Démon de feu ennemi", "role": "Lanceur de sorts", "desc": "Boule de feu, embrasement, souffle infernal, éruption."},
 	{"id": "dragon", "name": "Dragon", "enemy_name": "Dragon ennemi", "role": "Lanceur de sorts", "desc": "Braise qui rebondit, bourrasque, plein ciel et souffle de feu."},
+	{"id": "druid", "name": "Druide", "enemy_name": "Druide ennemi", "role": "Métamorphe", "desc": "Entrave et soigne, puis se change en ours redoutable."},
 	{"id": "mech", "name": "Mécha", "enemy_name": "Mécha ennemi", "role": "Tireur", "desc": "Rafales, missiles, réacteurs et barrage de feu."},
 	{"id": "elf", "name": "Lutin", "enemy_name": "Lutin ennemi", "role": "Contrôleur", "desc": "Sucre d'orge, pot de colle et petit train."},
 	{"id": "hiker", "name": "Randonneur", "enemy_name": "Randonneur ennemi", "role": "Forestier", "desc": "Farme la forêt : hachette, gourde et tente."},
@@ -189,6 +190,8 @@ func create_hero(id: String) -> Hero:
 			h = Demon.new()
 		"dragon":
 			h = Dragon.new()
+		"druid":
+			h = Druid.new()
 		"mech":
 			h = Mech.new()
 		"blackknight":

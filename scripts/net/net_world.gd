@@ -61,6 +61,7 @@ const F_HIDDEN := 2048
 const F_STEALTH := 4096
 const F_PRONE := 8192
 const F_ALOFT := 16384
+const F_SHIFTED := 32768 ## dernier bit libre des drapeaux (u16)
 
 var team_size := 1
 var spell_test: NetSpellTest = null ## hôte : essai des sorts (--net-spell-test)
@@ -769,6 +770,8 @@ func _flags_of(u: Unit) -> int:
 		flags |= F_PRONE
 	if u.aloft:
 		flags |= F_ALOFT
+	if u.shifted:
+		flags |= F_SHIFTED
 	if u is Hero and (u as Hero).recall_left > 0.0:
 		flags |= F_RECALL
 	return flags
@@ -1234,6 +1237,7 @@ func _apply_unit(u: Unit, flags: int, x: float, z: float, yaw: float, hp_frac: f
 	u.stealth = flags & F_STEALTH != 0
 	u.prone = flags & F_PRONE != 0
 	u.aloft = flags & F_ALOFT != 0
+	u.shifted = flags & F_SHIFTED != 0
 	u.stun_time = 0.25 if flags & F_STUN else 0.0
 	u.root_time = 0.25 if flags & F_ROOT else 0.0
 	u.slow_time = 0.25 if flags & F_SLOW else 0.0

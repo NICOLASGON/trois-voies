@@ -23,7 +23,7 @@ const WINDOW := 3.5 ## durée d'observation d'un essai (s)
 
 ## Attentes par héros et par sort : distance au mannequin, effets de jeu vérifiés par l'hôte
 ## (dmg : dégâts de sort au mannequin ; stun, root, slow : état du mannequin ; moved : le lanceur
-## s'est déplacé ; shield ; buff:x ; turret, cannon, trap, zone : objets posés), événements que le
+## s'est déplacé ; shifted : il s'est métamorphosé ; shield ; buff:x ; turret, cannon, trap, zone : objets posés), événements que le
 ## client doit avoir rejoués, et délai de la capture.
 const SPELLS := {
 	"archer": [
@@ -115,6 +115,15 @@ const SPELLS := {
 		{"dist": 4.0, "host": ["dmg", "slow"], "client": ["fx:sp.gust", "anim:gust"], "shot": 0.35},
 		{"dist": 5.0, "host": [], "client": ["fx:sp.wing_dust", "anim:takeoff"], "shot": 0.8},
 		{"dist": 6.0, "host": ["zone", "dmg"], "client": ["fx:sp.strip_telegraph", "fx:sp.dragon_jet", "fx:sp.fire_strip", "zone", "anim:breath"], "shot": 1.0},
+	],
+	"druid": [
+		{"dist": 6.0, "host": ["dmg", "root"], "client": ["fx:telegraph", "fx:thorns", "anim:thorns"], "shot": 0.9},
+		{"dist": 4.0, "host": ["heal"], "client": ["fx:ring", "fx:sp.leaves", "anim:sap"], "shot": 0.4},
+		{"dist": 4.0, "host": ["shield", "buff:ms"], "client": ["fx:sp.shield_dome", "anim:bark"], "shot": 0.4},
+		{"dist": 4.0, "host": ["shifted"], "client": ["fx:sp.leaves", "fx:sp.shapeshift", "anim:shift", "anim:rise"], "shot": 0.9},
+		{"slot": 0, "tag": "ours", "dist": 3.0, "host": ["dmg", "slow"], "client": ["fx:sp.claws", "anim:claws"], "shot": 0.35},
+		{"slot": 1, "tag": "ours", "dist": 3.0, "host": ["slow"], "client": ["fx:sp.shout", "anim:roar"], "shot": 0.5},
+		{"slot": 2, "tag": "ours", "dist": 6.0, "host": ["moved", "dmg", "stun"], "client": ["fx:sp.ground_slam", "anim:charge"], "shot": 0.45},
 	],
 	"mech": [
 		{"dist": 7.0, "host": ["dmg"], "client": ["proj", "anim:burst"], "shot": 0.2},
@@ -329,6 +338,8 @@ func _evaluate() -> Array:
 				parts.append("dégâts %d" % int(d))
 			"stun", "root", "slow", "shield", "zone", "trap":
 				good = bool(t.seen.get(e, false))
+			"shifted":
+				good = _tested.shifted
 			"moved":
 				good = float(t.max_move) >= 2.0
 			"turret":
@@ -415,7 +426,9 @@ func _build_queue() -> void:
 	for i in specs.size():
 		if bool((specs[i] as Dictionary).get("skip", false)):
 			continue # sort passif
-		_queue.append({"label": "%s %s" % [_hero.hero_id, keys[i]], "slot": i, "spec": specs[i]})
+		# « slot » et « tag » : sort d'une autre forme du héros (ours du Druide), après les quatre premiers
+		var slot := int(specs[i].get("slot", i))
+		_queue.append({"label": ("%s %s %s" % [_hero.hero_id, keys[slot], specs[i].get("tag", "")]).strip_edges(), "slot": slot, "spec": specs[i]})
 	for spec: Dictionary in ITEMS:
 		_queue.append({"label": "%s %s" % [_hero.hero_id, spec.active], "item": String(spec.active), "spec": spec})
 

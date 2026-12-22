@@ -1,8 +1,8 @@
 class_name MenuScene
 extends Control
-## Fond du menu principal : face à face des dix-neuf héros au gué du milieu, au crépuscule.
-## Neuf héros bleus à gauche, neuf rouges à droite, de part et d'autre de la rivière, et le Dragon en vol
-## au-dessus du camp bleu ; le panneau
+## Fond du menu principal : face à face des vingt héros au gué du milieu, au crépuscule.
+## Neuf héros bleus à gauche, neuf rouges à droite, de part et d'autre de la rivière, le Dragon en vol
+## au-dessus du camp bleu et le Druide auprès des rouges ; le panneau
 ## du menu occupe le centre de l'image, là où il n'y a que de l'eau.
 ##
 ## La scène vit dans un monde 3D à part (SubViewport) : elle n'a ni règles ni unités, seulement la
@@ -18,6 +18,8 @@ const BLUE_IDS: Array[String] = ["soldier", "blackknight", "barbarian", "golem",
 const RED_IDS: Array[String] = ["clanker", "caveman", "tiefling", "demon", "mech", "hunter", "sniper", "elf", "hiker"]
 const FLYER := "dragon" ## le dix-neuvième : en l'air, derrière les bleus
 const FLYER_POS := Vector3(-11.5, 2.3, 2.8)
+const KEEPER := "druid" ## le vingtième : devant les rangs rouges, son adversaire est le Dragon
+const KEEPER_POS := Vector3(7.5, 0, -1.85)
 const CAM_POS := Vector3(16.26, 9.0, 16.26) ## ALONG_RIVER × 23, à 9 de haut
 const CAM_LOOK := Vector3(0, 1.8, 0)
 const CAM_FOV := 40.0          ## ouverture verticale en 16/9 ; élargie sur un écran moins large
@@ -95,6 +97,7 @@ func _ready() -> void:
 			var along := (col - 1) * 4.4 + (2.2 if rank == 1 else 0.0) - 2.4
 			_slots.append({"id": ids[k], "team": team, "pos": TOWARD_RED * side * depth + ALONG_RIVER * along})
 	_slots.append({"id": FLYER, "team": Game.BLUE, "pos": FLYER_POS})
+	_slots.append({"id": KEEPER, "team": Game.RED, "pos": KEEPER_POS})
 	resized.connect(_fit)
 	_fit()
 
@@ -244,10 +247,10 @@ func _build_set() -> void:
 	_bolt_mesh.rings = 6
 
 
-## Indice du héros d'en face : même place dans l'autre camp (le Dragon vise le premier rang rouge).
+## Indice du héros d'en face : même place dans l'autre camp (le Dragon et le Druide se visent).
 func _foe_of(i: int) -> int:
 	var n := BLUE_IDS.size()
-	return n + 1 if i == n * 2 else (i + n) % (n * 2)
+	return n * 4 + 1 - i if i >= n * 2 else (i + n) % (n * 2)
 
 
 ## Pose le modèle d'un héros, construit comme en jeu mais sans l'unité (voir HeroPortraits).
