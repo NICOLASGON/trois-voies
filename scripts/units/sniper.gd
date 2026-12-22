@@ -666,7 +666,7 @@ func _build_visual() -> void:
 		"prone_attack": "Prone_Shoot",
 		"prone_aim": "Prone_Idle",
 		"channel": "Spellcasting",
-	}, 0.1, ANIM_SOURCE)
+	}, 0.0, ANIM_SOURCE)
 	if model.player != null:
 		for loop in ["Prone_Idle", "Rifle_Aim"]:
 			if model.player.has_animation(loop):
