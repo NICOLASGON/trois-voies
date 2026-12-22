@@ -53,8 +53,8 @@ func _init() -> void:
 			"tip": [["Attaque suivante", "bonus", "+%"], ["Distance", "range", "m"]]},
 		{"id": "r", "name": "Pluie de flèches", "desc": "Zone frappée 4 fois en 2 s, qui ralentit.", "ult": true,
 			"cd": 0.0, "range": 18.0, "aim": "area", "radius": 5.5, "icon": "rain",
-			"ranks": {"damage": [120, 170, 220], "slow": [0.3, 0.4, 0.5], "radius": [5.0, 5.5, 6.0], "cooldown": [80.0, 70.0, 60.0], "mana": [100, 125, 150]},
-			"scale": {"damage": {"lvl": 10.0, "ad": 0.45}},
+			"ranks": {"damage": [105, 150, 195], "slow": [0.3, 0.4, 0.5], "radius": [5.0, 5.5, 6.0], "cooldown": [80.0, 70.0, 60.0], "mana": [100, 125, 150]},
+			"scale": {"damage": {"lvl": 9.0, "ad": 0.4}},
 			"tip": [["Dégâts par vague", "damage", ""], ["Ralentissement", "slow", "%"], ["Rayon", "radius", "m"]]},
 	]
 	bot_skill_order = ["q", "w", "q", "e", "q", "r", "q", "w", "w", "w", "r", "e", "e", "e", "s",
