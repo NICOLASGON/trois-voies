@@ -519,6 +519,7 @@ func set_fog_hidden(hidden: bool) -> void:
 		return
 	fog_hidden = hidden
 	if body != null:
+		TeleportFx.dissolve_abandon(self)
 		body.visible = not hidden
 
 

@@ -301,6 +301,20 @@ static func dissolve_stop(u: Unit) -> void:
 		mi.material_overlay = e[3]
 
 
+## Annule une dissolution restée sans suite, sauf si l'unité est en train de se matérialiser. Un client
+## ne reçoit pas la fin d'un rappel ennemi dont l'arrivée est hors de sa vue : sans cela, le héros
+## reviendrait avec un corps invisible sous sa barre de vie. Local : rien n'est diffusé.
+static func dissolve_abandon(u: Unit) -> void:
+	if u.body == null or not u.body.has_meta(META_DISSOLVE):
+		return
+	var tw := (u.body.get_meta(META_DISSOLVE) as Dictionary).tween as Tween
+	if tw != null and tw.is_valid():
+		return
+	NetEvents.mute()
+	dissolve_stop(u)
+	NetEvents.unmute()
+
+
 ## L'unité se matérialise (de la tête vers les pieds) en `duration` secondes.
 static func materialise(u: Unit, color: Color, duration: float) -> void:
 	NetEvents.fx("tp.materialise", [u, color, duration])

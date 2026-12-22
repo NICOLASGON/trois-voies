@@ -1311,6 +1311,7 @@ func respawn() -> void:
 
 
 func _respawn_visual() -> void:
+	TeleportFx.dissolve_abandon(self)
 	body.visible = not fog_hidden
 	if model != null:
 		model.reset()
