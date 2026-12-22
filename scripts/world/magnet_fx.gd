@@ -1,8 +1,8 @@
 class_name MagnetFx
 extends Node3D
 ## Électro-aimant du Clanker : un fer à cheval géant vibre au-dessus de l'automate, des lignes de
-## champ l'entourent, la ferraille du décor file vers lui et des arcs électriques le relient aux
-## ennemis attirés. Un disque se remplit à ses pieds jusqu'à la surtension finale.
+## champ l'entourent et la ferraille du décor file vers lui. Un disque se remplit à ses pieds jusqu'à
+## la surtension finale, seul moment où la foudre jaillit de l'aimant (voir Clanker._surge).
 ## Purement visuel, chez l'hôte comme chez les clients (voir SpellFx.magnet). Porté par le corps de
 ## l'unité, dont il partage la visibilité dans le brouillard, sans en suivre la rotation ni l'échelle.
 
@@ -16,13 +16,13 @@ const FADE_TIME := 0.2
 const WAVES := 3
 const WAVE_TIME := 0.9 ## durée d'une onde, du bord au centre
 const SCRAPS := 18
-const ARC_REFRESH := 0.05
+const HOVER := 4.5 ## hauteur de l'aimant au-dessus de la tête de l'unité
 const META := "magnet_fx"
 
 var unit: Unit
 var radius := 8.0
 var surge_radius := 3.5
-var duration := 2.5
+var duration := 1.5
 
 var _time := 0.0
 var _ending := -1.0 ## temps écoulé depuis l'arrêt, -1 tant que l'aimant est actif
@@ -33,9 +33,6 @@ var _reach: MeshInstance3D
 var _charge: MeshInstance3D
 var _waves: Array[MeshInstance3D] = []
 var _scraps: Array[Dictionary] = []
-var _arcs: ImmediateMesh
-var _arc_mat: StandardMaterial3D
-var _arc_timer := 0.0
 
 
 static func start(u: Unit, field_radius: float, blast_radius: float, time: float) -> void:
@@ -79,9 +76,6 @@ func _ready() -> void:
 	for k in WAVES:
 		_waves.append(SpellFx._mesh(self, torus, Effects._glow(FIELD, 0.0), Vector3(0, 0.25, 0)))
 	_build_scraps()
-	_arcs = ImmediateMesh.new()
-	_arc_mat = Effects._glow(FIELD.lerp(Color.WHITE, 0.55), 1.0, 2.6)
-	SpellFx._mesh(self, _arcs, _arc_mat)
 	var lamp := TeleportFx.light(FIELD, 7.0, 2.0)
 	lamp.position.y = unit.height
 	add_child(lamp)
@@ -103,10 +97,6 @@ func _process(delta: float) -> void:
 		power = 1.0 - _ending / FADE_TIME
 	global_position = _ground()
 	_animate(power, clampf(_time / duration, 0.0, 1.0))
-	_arc_timer -= delta
-	if _arc_timer <= 0.0:
-		_arc_timer = ARC_REFRESH
-		_draw_arcs()
 
 
 func _end() -> void:
@@ -118,15 +108,16 @@ func _ground() -> Vector3:
 	return Vector3(unit.global_position.x, 0.0, unit.global_position.z)
 
 
-func _magnet_height() -> float:
-	return unit.height + 2.7
+## Point entre les deux pôles de l'aimant porté par `u`, d'où part la foudre de la surtension.
+static func poles(u: Unit) -> Vector3:
+	return u.global_position + Vector3(0, u.height + HOVER - 0.65, 0)
 
 
 ## `power` : 0 à 1, apparition puis extinction ; `charge` : avancement vers la surtension.
 func _animate(power: float, charge: float) -> void:
 	# De plus en plus nerveux à l'approche de la surtension.
 	var shake := 0.02 + 0.1 * charge * charge
-	_magnet.position = Vector3(randf_range(-shake, shake), _magnet_height() + sin(_time * 5.0) * 0.1, randf_range(-shake, shake))
+	_magnet.position = Vector3(randf_range(-shake, shake), unit.height + HOVER + sin(_time * 5.0) * 0.1, randf_range(-shake, shake))
 	_magnet.rotation.y = sin(_time * 2.2) * 0.45
 	_magnet.scale = Vector3.ONE * maxf(power, 0.01) * (1.0 + 0.2 * charge)
 	_field.rotation.y = _time * 0.9
@@ -221,34 +212,3 @@ func _build_scraps() -> void:
 		var node := SpellFx._mesh(self, meshes[k % 3], mats[(k / 3) % 3])
 		_scraps.append({"node": node, "angle": k * 2.39996, "phase": randf(), "time": randf_range(0.7, 1.1),
 			"reach": randf_range(0.7, 1.0), "spin": Vector3(randf_range(-9, 9), randf_range(-9, 9), randf_range(-9, 9))})
-
-
-## Arcs entre les deux pôles, et des pôles vers chaque ennemi attiré que l'on voit.
-func _draw_arcs() -> void:
-	_arcs.clear_surfaces()
-	if _ending >= 0.0:
-		return
-	var tips := [_magnet.transform * Vector3(-0.8, -0.65, 0), _magnet.transform * Vector3(0.8, -0.65, 0)]
-	_arcs.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
-	_arc(tips[0], tips[1], 0.05, 0.22)
-	for u in Game.find_units(global_position, radius, func(v: Unit) -> bool: return Clanker.magnet_can_pull(unit, v)):
-		if u.fog_hidden:
-			continue
-		var at := u.global_position - global_position + Vector3(0, u.height * 0.55, 0)
-		var tip: Vector3 = tips[0] if at.distance_squared_to(tips[0]) < at.distance_squared_to(tips[1]) else tips[1]
-		_arc(tip, at, 0.07 if u.kind == Unit.Kind.HERO else 0.04, 0.35)
-	_arcs.surface_end()
-
-
-func _arc(from: Vector3, to: Vector3, width: float, jitter: float) -> void:
-	var steps := 8
-	var prev := from
-	for k in range(1, steps + 1):
-		var next := from.lerp(to, float(k) / steps)
-		if k < steps:
-			next += Vector3(randf_range(-jitter, jitter), randf_range(-jitter, jitter), randf_range(-jitter, jitter))
-		# Deux rubans croisés : l'arc reste visible sous tous les angles.
-		for w: Vector3 in [Vector3(0, width, 0), Vector3(width, 0, width) * 0.7]:
-			for v: Vector3 in [prev - w, prev + w, next + w, prev - w, next + w, next - w]:
-				_arcs.surface_add_vertex(v)
-		prev = next

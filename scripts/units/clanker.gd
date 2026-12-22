@@ -4,7 +4,7 @@ extends Hero
 ##  Q  Grappin à vapeur : poing lancé en ligne (11 à 14 m selon le rang) ; attire le première unité touchée, alliée comprise (sans dégâts).
 ##  W  Surchauffe : armure renforcée ; brûle les ennemis proches pendant 5 s.
 ##  E  Propulsion : ruée propulsée par ses échappements ; dégâts et ralentissement à l'arrivée.
-##  R  Électro-aimant : pendant 2,5 s, traîne vers lui tous les ennemis à 8 m, sans cesser de marcher ni de se battre ;
+##  R  Électro-aimant : pendant 1,5 s, traîne vers lui tous les ennemis à 8 m, sans cesser de marcher ni de se battre ;
 ##     une surtension blesse et étourdit alors ceux qui sont restés près de lui (niveaux 6, 11 et 16). Un étourdissement le coupe.
 
 const STEAM := Color(0.85, 0.88, 0.9)
@@ -14,8 +14,8 @@ const OVERHEAT_TIME := 5.0
 const OVERHEAT_RADIUS := 3.0
 const BOOST_RADIUS := 2.5
 const MAGNET_RADIUS := 8.0
-const MAGNET_TIME := 2.5
-const MAGNET_TICK := 0.5 ## cinq impulsions de dégâts sur la durée
+const MAGNET_TIME := 1.5
+const MAGNET_TICK := 0.3 ## cinq impulsions de dégâts sur la durée
 const MAGNET_SLOW := 0.3
 ## Traction (m/s) au bord du champ et au contact. Un héros ralenti marche à environ 5,4 m/s : il peut
 ## encore s'échapper par le bord, plus en deçà de 5 m, sauf avec un sort de déplacement.
@@ -73,7 +73,7 @@ func _init() -> void:
 			"ranks": {"damage": [60, 105, 150, 195], "range": [5.5, 6.0, 6.5, 7.0], "cooldown": [15.0, 14.0, 13.0, 12.0], "mana": [50, 50, 50, 50]},
 			"scale": {"damage": {"lvl": 9.0, "ad": 0.4}},
 			"tip": [["Dégâts", "damage", ""], ["Distance", "range", "m"]]},
-		{"id": "r", "name": "Électro-aimant", "desc": "Pendant 2,5 s, devient un aimant géant : tous les ennemis à 8 m sont traînés vers lui, ralentis de 30 % et blessés toutes les 0,5 s, pendant qu'il continue de marcher et de se battre. Une surtension frappe ensuite les ennemis à 3,5 m : dégâts et étourdissement. Être étourdi coupe l'aimant.", "ult": true,
+		{"id": "r", "name": "Électro-aimant", "desc": "Pendant 1,5 s, devient un aimant géant : tous les ennemis à 8 m sont traînés vers lui, ralentis de 30 % et blessés toutes les 0,3 s, pendant qu'il continue de marcher et de se battre. Une surtension frappe ensuite les ennemis à 3,5 m : dégâts et étourdissement. Être étourdi coupe l'aimant.", "ult": true,
 			"cd": 0.0, "range": MAGNET_RADIUS, "aim": "self", "icon": "magnet",
 			"ranks": {"tick": [16, 24, 32], "damage": [140, 210, 280], "stun": [1.0, 1.25, 1.5], "cooldown": [90.0, 80.0, 70.0], "mana": [110, 135, 160]},
 			"scale": {"tick": {"lvl": 1.0}, "damage": {"lvl": 8.0, "ad": 0.5}},
@@ -118,7 +118,7 @@ func _cast_ability(id: String, dir: Vector3, dist: float, _point: Vector3) -> bo
 		"r":
 			anim("magnet", 0.5)
 			magnet_left = MAGNET_TIME
-			_magnet_tick = 0.0
+			_magnet_tick = MAGNET_TICK * 0.5 # pile cinq impulsions, aucune sur l'instant de la surtension
 			SpellFx.magnet(self, MAGNET_RADIUS, SURGE_RADIUS, MAGNET_TIME)
 		_:
 			return false
@@ -177,7 +177,7 @@ func _process_magnet(delta: float) -> void:
 		_surge(spell_value("r", "damage"), spell_value("r", "stun"))
 
 
-## Vrai si l'aimant de `by` déplace `u` : tout ennemi mobile (sert aussi aux arcs de MagnetFx).
+## Vrai si l'aimant de `by` déplace `u` : tout ennemi mobile.
 static func magnet_can_pull(by: Unit, u: Unit) -> bool:
 	return u.team != by.team and u.can_move and u.targetable and not u.invulnerable
 
@@ -197,15 +197,14 @@ func _drag(u: Unit, delta: float) -> void:
 		u.global_position = Vector3(dest.x, u.global_position.y, dest.z)
 
 
-## Fin de l'aimant : l'énergie accumulée se décharge d'un coup autour de lui.
+## Fin de l'aimant : l'énergie accumulée se décharge d'un coup, un éclair frappant chaque ennemi proche.
 func _surge(dmg: float, stun: float) -> void:
 	magnet_left = 0.0
 	anim("surge", 0.6)
 	SpellFx.magnet_stop(self)
 	SpellFx.magnet_surge(global_position, SURGE_RADIUS)
 	for u in Game.find_units(global_position, SURGE_RADIUS, ability_can_hit):
-		if u.kind == Kind.HERO:
-			SpellFx.lightning(global_position + Vector3(0, height, 0), u.global_position + Vector3(0, u.height * 0.5, 0), MagnetFx.FIELD)
+		SpellFx.lightning(MagnetFx.poles(self), u.global_position + Vector3(0, u.height * 0.5, 0), MagnetFx.FIELD)
 		u.take_damage(dmg, self)
 		u.apply_stun(stun)
 
