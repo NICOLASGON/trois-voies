@@ -1,46 +1,46 @@
 # Démon de feu : sources Blender
 
-Le modèle du héros Démon de feu (`assets/characters/demon/Demon.glb`) et les effets de ses quatre
-sorts (`assets/characters/demon/fx/*.glb`) sont entièrement produits par un seul script : maillages,
-squelettes, textures et animations. Rien n'est modelé à la main ; pour changer le démon ou un sort,
-on modifie le script et on reconstruit.
+Le modèle du héros Démon de feu et les effets de ses quatre sorts sont entièrement produits par
+script : maillages, squelettes, textures et animations. Rien n'est modelé à la main ; pour changer
+le démon ou un sort, on modifie le script et on reconstruit.
 
 Testé avec Blender 5.3.
 
-## Reconstruire
+## Reconstruire le héros
 
 ```sh
-cd tools/demon
-blender -b -P generer_demon.py -- .          # écrit demon.blend, demon.glb, sorts/*.glb, textures/*.png
-cp demon.glb ../../assets/characters/demon/Demon.glb
-cp sorts/boule_de_feu.glb ../../assets/characters/demon/fx/fireball.glb
-cp sorts/embrasement.glb ../../assets/characters/demon/fx/ignite.glb
-cp sorts/souffle.glb ../../assets/characters/demon/fx/breath.glb
-cp sorts/eruption.glb ../../assets/characters/demon/fx/eruption.glb
-cd ../.. && /Applications/Godot.app/Contents/MacOS/Godot --headless --path . --import
+blender -b --python tools/demon/build_demon.py     # écrit Demon.blend et Demon.glb ici
+cp tools/demon/Demon.glb assets/characters/demon/Demon.glb
+/Applications/Godot.app/Contents/MacOS/Godot --headless --path . --import
 ```
 
-Options (après `--`) : `--render` (vues `apercu_*.png` du modèle et des sorts), `--video` (petites
-vidéos des animations, avec ffmpeg). Variables : `VUES=devant,tete,…` limite les vues rendues,
-`HALO=0` retire le halo de compositing.
+Options (après `--`) : `--out dossier`, `--no-export`, `--render` (vues du modèle), `--sheets`
+(planches d'images par animation, dans `renders/`), `--sheet-yaws -35,90`, `--sheet-top` (vue
+plongeante, proche de la caméra du jeu), `--only Idle,Death`.
 
-Dans Godot, les fichiers `.import` des cinq `.glb` doivent garder
-`animation/remove_immutable_tracks=false` : chaque animation pose tous les os, pour ne rien laisser
-de la précédente (les flammes changent d'échelle d'une animation à l'autre).
+Dans Godot, `Demon.glb.import` doit garder `animation/remove_immutable_tracks=false` : chaque
+animation pose tous les os, pour ne rien laisser de la précédente (la mort éteint les flammes).
+
+| Fichier | Rôle |
+|---|---|
+| `build_demon.py` | Palette, morceaux du modèle, squelette, assemblage. |
+| `demon_actions.py` | Les animations, pose par pose (30 images/s), et le mouvement des flammes, ailes, queue, mâchoire et pagne (`secondary`). |
+| `demon_anim.py` | Cuisson des animations et export glTF. |
+| `Demon.blend` | Dernière construction, pour ouvrir le modèle sans le reconstruire. |
+
+Ces scripts réutilisent les primitives de `tools/sniper/build_sniper.py` ainsi que le squelette et
+les outils d'animation de `tools/golem` : une modification là-bas peut toucher le démon.
 
 ## Structure du modèle
 
-- Personnage tourné vers -Y dans Blender (vers +Z une fois dans Godot), côté gauche en +X.
-- Un squelette `Demon` de 55 os aux noms français (`Hanches`, `Torse`, `Poitrine`, `Tete`,
-  `Bras.L`…, `Robe.1`, `Robe.2`, `Flamme.*`, `Trainee.*`) et deux maillages : `Demon.Corps` et
-  `Demon.Trainee` (la traînée de flammes, repliée à zéro hors de la marche).
-- Matières lumineuses : `Flamme`, `Lave`, `CoeurDeFeu`, `Braise`, `Orbite`. Leur éclat en jeu est
-  réglé dans `scripts/world/demon_fx.gd` (`GLOW`), pas dans Blender.
-- Points d'accroche : `Sort.Lame` (pointe de l'épée), `Sort.Bouche`, `Sort.Sol`, `Sort.Main.R`.
-  Godot remplace les points par des tirets bas (`Sort_Bouche`, `Sort_BouleDeFeu`…).
-- Animations du héros (24 images/s ; rôles : voir `scripts/units/demon.gd`) : `Repos`, `Marche`
-  (avec la traînée de flammes), `Attaque`, `Canalisation`, `Touche`, `Mort`, `Sort.BouleDeFeu`,
-  `Sort.Embrasement`, `Sort.Souffle`, `Sort.Eruption`.
+- Une brute cornue au style des modèles KayKit, sur le squelette « Rig_Large » (23 os, comme le
+  Chevalier noir et le Golem), plus ses os propres : `flame.*`, `wing.*`, `wingtip.*`, `tail.*`,
+  `jaw`, `cloth.*`, et les points d'accroche `Sort.Bouche` (départ du Souffle) et `Sort.Lame`.
+- Maillages `Demon_Body/Head/ArmLeft/ArmRight/LegLeft/LegRight` (environ 6 000 sommets), une texture
+  en palette de dégradés, et le matériau lumineux `FlammeHeros`. L'éclat des matières lumineuses en
+  jeu est réglé dans `scripts/world/demon_fx.gd` (`GLOW`), pas dans Blender.
+- Animations : `Idle`, `Run`, `Attack`, `Spell_Fireball`, `Spell_Ignite`, `Spell_Breath`,
+  `Spell_Eruption`, `Channel`, `Death` (rôles : voir `scripts/units/demon.gd`).
 
 ## Effets de sort
 
@@ -53,3 +53,14 @@ Chaque sort est une scène à part (squelette, maillage, animations), jouée en 
 | `fx/ignite.glb` | `Embrasement.Debut`, `.Brule` (boucle), `.Fin` | brasier posé sur une unité qui se consume |
 | `fx/breath.glb` | `Souffle.Debut`, `.Boucle`, `.Fin` | cône de flammes du Souffle infernal |
 | `fx/eruption.glb` | `Eruption` | colonne de lave et pics de roche de l'Éruption |
+
+Pour les reconstruire :
+
+```sh
+cd tools/demon
+blender -b -P generer_sorts.py -- .          # écrit sorts/*.glb et textures/*.png
+cp sorts/boule_de_feu.glb ../../assets/characters/demon/fx/fireball.glb
+cp sorts/embrasement.glb ../../assets/characters/demon/fx/ignite.glb
+cp sorts/souffle.glb ../../assets/characters/demon/fx/breath.glb
+cp sorts/eruption.glb ../../assets/characters/demon/fx/eruption.glb
+```

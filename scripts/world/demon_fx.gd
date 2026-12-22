@@ -16,7 +16,7 @@ const HERO := preload("res://assets/characters/demon/Demon.glb")
 const FIRE := Color(1.0, 0.42, 0.1)
 ## Éclat des matières lumineuses en jeu, par nom de matière : les valeurs sorties de Blender, réglées
 ## pour ses rendus, blanchissent sous le rendu filmique du jeu.
-const GLOW := {"Flamme": 1.15, "Lave": 1.4, "CoeurDeFeu": 2.0, "Braise": 1.8, "Orbite": 1.2}
+const GLOW := {"FlammeHeros": 0.75, "Flamme": 1.15, "Lave": 1.4, "CoeurDeFeu": 2.0}
 const ERUPTION_ALPHA := 0.6 ## opacité des flammes de l'Éruption : on doit voir les unités prises dedans
 const IGNITE_BODY := 1.4    ## hauteur du corps (m) que le brasier modelé enveloppe
 const IGNITE_RISE := 0.63   ## durée de l'animation de départ du brasier (s)

@@ -1,6 +1,7 @@
 __pycache__/
 *.blend1
-demon.glb
+Demon.glb
+demon_texture.png
+renders/
 sorts/
 textures/
-apercu_*

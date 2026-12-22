@@ -1,17 +1,16 @@
 class_name Demon
 extends Hero
-## Le Démon de feu : seigneur des braises en armure noire, crâne en flammes et robe de lave.
+## Le Démon de feu : une brute cornue à la peau rouge, crinière de flammes et large épée d'obsidienne.
 ## Il ne lance que des sorts de feu, et ses dégâts gagnent en puissance avec sa mana maximale.
 ##  Q  Boule de feu : part de la pointe de son épée et explose au premier impact (zone).
 ##  W  Embrasement : enflamme les ennemis de la zone visée, qui se consument pendant plusieurs secondes.
 ##  E  Souffle infernal : crache un cône de flammes pendant 1,2 s ; il ne bouge pas tant qu'il souffle.
 ##  R  Éruption : le sol s'ouvre sous la zone visée ; une colonne de lave blesse et étourdit, puis la
 ##     lave répandue brûle et ralentit 4 s (niveaux 6, 11 et 16).
-## Quand il marche, sa robe laisse une traînée de flammes derrière lui (animation du modèle).
 
 const FIRE := Color(1.0, 0.42, 0.1)
 const EMBER := Color(1.0, 0.7, 0.25)
-const MODEL_SCALE := 1.3
+const MODEL_SCALE := 0.68
 const FIREBALL_ANIM := 0.65   ## durée du geste ; la boule quitte l'épée à FIREBALL_DELAY
 const FIREBALL_DELAY := 0.27
 const FIREBALL_RADIUS := 2.4
@@ -42,7 +41,7 @@ func _init() -> void:
 	ranged = false
 	attack_range = 2.0
 	radius = 0.95
-	height = 4.9
+	height = 3.3
 	base_hp = 600.0
 	base_ad = 56.0
 	base_armor = 24.0
@@ -252,17 +251,18 @@ func bot_engage_range() -> float:
 
 
 func _build_visual() -> void:
-	# Modèle maison (Blender, sources dans tools/demon) avec son propre squelette et ses propres
-	# animations ; la traînée de flammes fait partie de l'animation de marche.
+	# Modèle maison (Blender, sources dans tools/demon), au gabarit du rig Large de KayKit, avec
+	# ses propres animations : flammes, ailes, queue et mâchoire ont leurs os.
 	DemonFx.tune()
 	setup_model("demon/Demon", MODEL_SCALE, [], {
-		"idle": "Repos",
-		"move": "Marche",
-		"attack": "Attaque",
-		"death": "Mort",
-		"fireball": "Sort_BouleDeFeu",
-		"ignite": "Sort_Embrasement",
-		"breath": "Sort_Souffle",
-		"eruption": "Sort_Eruption",
-		"channel": "Canalisation",
+		"idle": "Idle",
+		"move": "Run",
+		"attack": "Attack",
+		"death": "Death",
+		"fireball": "Spell_Fireball",
+		"ignite": "Spell_Ignite",
+		"breath": "Spell_Breath",
+		"eruption": "Spell_Eruption",
+		"channel": "Channel",
 	})
+	model.get_slot("Sort_Bouche") # point d'accroche créé d'avance : le Souffle infernal en part
